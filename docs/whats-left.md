@@ -17,7 +17,6 @@ to tell it is done. Delete an item when it ships.
 | Four checks on a real calendar | In `docs/calendar-sync.md`, "Checking it for real" | Google and iCloud are stood in for by fakes in every test. The fourth check (Reconnect sends what was kept) is new. |
 | Google Cloud → OAuth consent screen → Publishing status | Must not say "Testing" | In Testing, Google ends every sign-in after 7 days, which is what makes a calendar ask to be reconnected weekly. |
 | Confirm the data folder move | `scripts/move-data-dir-to-env.sh` reports what it did | Until then, never discard changes to `docker-compose.yml` on the box. |
-| Move the repo out of iCloud-synced Documents, or free disk space | Finder | iCloud offloading made source files read back empty in earlier sessions, and its indexing slowed the Mac enough to time out two browser tests this round. |
 
 ## 2. Backups that survive the drive
 
