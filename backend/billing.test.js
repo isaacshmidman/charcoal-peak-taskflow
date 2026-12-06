@@ -51,19 +51,25 @@ describe("webhook signatures", () => {
   const body = JSON.stringify({ id: "evt_1", type: "checkout.session.completed" });
 
   it("accept only our secret, the exact body, within five minutes", () => {
-    expect(verifyWebhook(body, sign(body), SECRET).id).toBe("evt_1");
+    // One clock reading for signing and checking: reading it twice let the
+    // second tick over between them, so "301 seconds ahead" became 300 —
+    // inside the limit — and the test failed now and then (in CI, 2026-12-06).
+    const now = Math.floor(Date.now() / 1000);
+    expect(verifyWebhook(body, sign(body, { t: now }), SECRET, now).id).toBe("evt_1");
     // Stripe may send several signatures while a secret is being rolled.
-    expect(verifyWebhook(body, `${sign(body)},v1=${"0".repeat(64)}`, SECRET).id).toBe("evt_1");
+    expect(verifyWebhook(body, `${sign(body, { t: now })},v1=${"0".repeat(64)}`, SECRET, now).id).toBe("evt_1");
+    // Right at the limit still counts.
+    expect(verifyWebhook(body, sign(body, { t: now - 300 }), SECRET, now).id).toBe("evt_1");
     for (const [header, raw] of [
-      [sign(body, { secret: "whsec_someone_else" }), body],
-      [sign(body), body.replace("evt_1", "evt_2")],
-      [sign(body, { t: Math.floor(Date.now() / 1000) - 301 }), body],
-      [sign(body, { t: Math.floor(Date.now() / 1000) + 301 }), body],
+      [sign(body, { secret: "whsec_someone_else", t: now }), body],
+      [sign(body, { t: now }), body.replace("evt_1", "evt_2")],
+      [sign(body, { t: now - 301 }), body],
+      [sign(body, { t: now + 301 }), body],
       ["", body],
       ["t=123", body],
       ["v1=abc", body],
     ]) {
-      expect(() => verifyWebhook(raw, header, SECRET)).toThrow("Webhook signature doesn't check out.");
+      expect(() => verifyWebhook(raw, header, SECRET, now)).toThrow("Webhook signature doesn't check out.");
     }
   });
 });
