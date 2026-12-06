@@ -19,21 +19,6 @@ to tell it is done. Delete an item when it ships.
 | Confirm the data folder move | `scripts/move-data-dir-to-env.sh` reports what it did | Until then, never discard changes to `docker-compose.yml` on the box. |
 | Set up the second drive for backups | Pick the drive (a USB disk on the box is free; anything in the cloud costs money), then `docs/backups.md`, "A second copy on another drive" | Until then the backups die with the data drive. |
 
-## 4. A rehearsal every week, by itself
-
-**For:** `rehearse` proves a backup can be put back, but only when someone
-remembers to run it.
-
-**Change:** in `startBackupLoop`, once the newest backup is made and the
-last rehearsal is over 7 days old, run `rehearseRestore` on it and log
-`[backup] rehearsal passed: …` or `[backup] REHEARSAL FAILED: …` with the
-reasons. Remember when in `<backups>/last-rehearsal.json`. It starts a
-second server on a copy for a few seconds, so run it only between 02:00
-and 05:00 server time.
-
-**Done when:** a test with a fake clock sees one rehearsal in eight days,
-not eight; item 3's row shows its result.
-
 ## 6. The offline copy: kept by the browser, and checked on a phone
 
 **For:** two things about the IndexedDB move were not proven.
@@ -89,6 +74,11 @@ re-run passed. It could not be made to happen here: 44 runs, some with the
 browser slowed six times, some leaving the page 0 to 400 ms after the
 delete, all showed one record in the test backend, one on disk, one on
 screen.
+
+On 2026-12-06 it happened once more, in a cloud machine under
+`scripts/verify-as-ci.sh` (two Restore buttons, same line). The next 50
+runs of that test passed, and the failed run's `test-results/` was
+overwritten before it was read: next time, copy that folder aside first.
 
 **Where to look next time:** the test backend (`src/lib/mockBackend.js`)
 ignores the create key the real server uses to refuse a second create

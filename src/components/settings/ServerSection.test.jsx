@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, expect, it } from "vitest";
-import { describeBackups, describeTimings, whenLabel } from "./ServerSection";
+import { describeBackups, describeRehearsal, describeTimings, whenLabel } from "./ServerSection";
 
 const now = new Date(2026, 11, 6, 15, 0);
 const at = (days, hour = 3, minute = 12) => new Date(2026, 11, 6 - days, hour, minute).toISOString();
@@ -37,5 +37,13 @@ describe("the Server row in Settings", () => {
     expect(describeTimings({ requests: 1204, p95_ms: 28, slow: 0, failed: 0 })).toBe("1,204 requests, 95% under 28 ms");
     expect(describeTimings({ requests: 1, p95_ms: 4, slow: 1, failed: 2 })).toBe("1 request, 95% under 4 ms · 1 slow · 2 failed");
     expect(describeTimings({ requests: 0 })).toBe("Nothing asked yet");
+  });
+
+  it("says how the last weekly rehearsal went, red only when it failed", () => {
+    expect(describeRehearsal(null, now)).toEqual({ text: "Not yet: once a week, 02:00–05:00 server time", trouble: [] });
+    expect(describeRehearsal({ at: at(1, 2, 0), backup: "b", ok: true, problems: [] }, now)).toEqual({ text: expect.stringMatching(/^Passed, Yesterday, /), trouble: [] });
+    const failed = describeRehearsal({ at: at(1, 2, 0), backup: "2026-12-05_03-12-40", ok: false, problems: ["A file is missing: a.jpg"] }, now);
+    expect(failed.text).toMatch(/^Failed, Yesterday, /);
+    expect(failed.trouble).toEqual([expect.stringContaining("Putting back 2026-12-05_03-12-40 failed: A file is missing: a.jpg")]);
   });
 });

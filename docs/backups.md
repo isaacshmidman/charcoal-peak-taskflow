@@ -165,6 +165,22 @@ the copy is removed at the end. It exits with 1, and says why, when
 anything is off. Worth running after each update and before relying on a
 backup.
 
+The server also rehearses by itself once a week: when the last rehearsal
+is over 7 days old, the next hourly look between 02:00 and 05:00 server
+time (UTC, unless the container is given a `TZ`) rehearses the newest
+backup. It runs a second server on a copy for a few seconds, which is why
+it waits for the night. The log says:
+
+```
+[zephyrly] [backup] rehearsal passed: 2026-11-15_03-12-40 put back on a server of its own, which gave everyone their things
+[zephyrly] [backup] REHEARSAL FAILED: 2026-11-15_03-12-40: …the reasons
+```
+
+The result is kept in `<backups>/last-rehearsal.json` and shown under
+Settings → Server, red when it failed. A failed one is not retried until
+the next week: run `rehearse` by hand to see it again.
+`TASKFLOW_BACKUP_REHEARSALS=false` turns the weekly one off.
+
 It cannot prove that the `.env` you kept is the right one, or that the
 drive will still be readable on the day.
 

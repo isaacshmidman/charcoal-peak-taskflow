@@ -23,6 +23,10 @@
  *     only when it is whole, so a backup cut short is never taken for one.
  *
  * The server makes one a day and keeps the last 14 (startBackupLoop).
+ * Once a week, between 02:00 and 05:00 server time, the newest is also
+ * rehearsed: put back on a server of its own, which is asked for
+ * everything (backup-rehearsal.js). The result goes to the log and to
+ * <backups>/last-rehearsal.json.
  * With TASKFLOW_BACKUP_COPY_DIR set, each finished backup is also copied
  * to that folder, meant to be another drive (copyBackupTo), so the
  * backups outlive the drive the data is on.
@@ -47,6 +51,12 @@ export const KEEP = 14;
 /** A new one is made when the newest is older than this. */
 export const EVERY_MS = 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS = 60 * 60 * 1000;
+/** A rehearsal is due when the last one is older than this. */
+export const REHEARSE_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+/** Server-time hours a rehearsal may start in: [from, to). It runs a second server for a few seconds. */
+export const REHEARSAL_HOURS = [2, 5];
+/** Where the last rehearsal's result is kept, in the backups folder. */
+export const LAST_REHEARSAL = "last-rehearsal.json";
 const FIRST_CHECK_MS = 2 * 60 * 1000;
 const BACKUP_NAME = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/;
 const PARTIAL = ".partial";
@@ -423,6 +433,19 @@ async function checkAndRemember(root, backup) {
 }
 
 /**
+ * The last rehearsal the loop ran, as kept in the backups folder, or null.
+ * @param {string} root
+ * @returns {Promise<null | { at: string, backup: string, ok: boolean, problems: string[] }>}
+ */
+export async function readLastRehearsal(root) {
+  try {
+    return JSON.parse(await fsp.readFile(join(root, LAST_REHEARSAL), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The backups as the Settings row shows them: the newest, how many, how
  * old, and whether its check passed (null: not checked since the server
  * started). Read from disk each time, so it is never stale.
@@ -450,6 +473,7 @@ export async function backupStatus(config, now = Date.now()) {
     sound: check ? check.ok : null,
     problems: check && !check.ok ? check.problems.slice(0, 5) : [],
     second_drive: second,
+    rehearsal: await readLastRehearsal(root),
   };
 }
 
@@ -478,12 +502,43 @@ export function describeBackup(manifest) {
  * back in catches up; the failure is logged once per backup and reason,
  * not every hour. It never stops the first backup being made.
  *
+ * The weekly rehearsal (rehearseIfDue) runs after the newest is made and
+ * checked, only between 02:00 and 05:00 server time, and only when the
+ * last one, kept in <backups>/last-rehearsal.json, is over 7 days old.
+ *
  * @param {DatabaseSync} db
- * @param {{ dbFile: string, backupDir?: string, backupKeep?: number, backups?: boolean, appId?: string, backupCopyDir?: string, backupCopyKeep?: number }} config
+ * @param {{ dbFile: string, backupDir?: string, backupKeep?: number, backups?: boolean, appId?: string, backupCopyDir?: string, backupCopyKeep?: number, backupRehearsals?: boolean }} config
+ * @param {{ now?: () => number, rehearse?: (folder: string, config: any) => Promise<{ ok: boolean, problems: string[] }> }} [how]
+ *   for tests: a clock, and a stand-in for rehearseRestore
  * @returns {{ stop: () => void, runNow: () => Promise<void> }}
  */
-export function startBackupLoop(db, config) {
+export function startBackupLoop(db, config, how = {}) {
+  const clock = how.now || Date.now;
   let running = false;
+  /**
+   * Rehearse the newest when the last rehearsal is a week old and it is
+   * the quiet hours on the server.
+   * @param {string} root
+   * @param {{ name: string, folder: string }} newest
+   */
+  const rehearseIfDue = async (root, newest) => {
+    if (config.backupRehearsals === false) return;
+    const hour = new Date(clock()).getHours();
+    if (hour < REHEARSAL_HOURS[0] || hour >= REHEARSAL_HOURS[1]) return;
+    const last = await readLastRehearsal(root);
+    if (last && clock() - Date.parse(last.at) < REHEARSE_EVERY_MS) return;
+    const rehearse = how.rehearse || (await import("./backup-rehearsal.js")).rehearseRestore;
+    let result;
+    try {
+      result = await rehearse(newest.folder, config);
+    } catch (error) {
+      result = { ok: false, problems: [`It stopped: ${error instanceof Error ? error.message : error}`], did: [] };
+    }
+    const kept = { at: new Date(clock()).toISOString(), backup: newest.name, ok: result.ok, problems: result.problems.slice(0, 10) };
+    await fsp.writeFile(join(root, LAST_REHEARSAL), JSON.stringify(kept, null, 2) + "\n");
+    if (result.ok) log.info(`[backup] rehearsal passed: ${newest.name} put back on a server of its own, which gave everyone their things`);
+    else log.error(`[backup] REHEARSAL FAILED: ${newest.name}: ${result.problems.join(" ")}`);
+  };
   let lastCopyFailure = "";
   const copyNewest = async () => {
     if (!config.backupCopyDir) return;
@@ -510,8 +565,8 @@ export function startBackupLoop(db, config) {
     const root = backupsRoot(config);
     try {
       let [newest] = await listBackups(root);
-      if (!newest || Date.now() - newest.madeAt >= EVERY_MS) {
-        const made = await makeBackup(config, { db });
+      if (!newest || clock() - newest.madeAt >= EVERY_MS) {
+        const made = await makeBackup(config, { db, now: new Date(clock()) });
         const missing = Number(made.manifest.files.missing_count || 0);
         log.info(
           `[backup] made ${made.name}: ${describeBackup(made.manifest)}${missing ? ` · ${missing} files were already missing` : ""}${made.removed.length ? ` · removed ${made.removed.length} old` : ""}`
@@ -524,6 +579,7 @@ export function startBackupLoop(db, config) {
         const checked = await checkAndRemember(root, newest);
         if (!checked.ok) log.error(`[backup] CHECK FAILED for ${newest.name}: ${checked.problems.join(" ")}`);
       }
+      await rehearseIfDue(root, newest);
     } catch (error) {
       log.error(`[backup] FAILED: ${error instanceof Error ? error.message : error}`);
     }
