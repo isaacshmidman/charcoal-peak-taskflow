@@ -44,13 +44,67 @@ Three things make it a real copy while the app is in use:
 - A backup is written as `<name>.partial` and renamed when whole. One cut
   short by a power cut is never listed, and is cleared a day later.
 
+## A second copy on another drive
+
+Each finished backup can also be copied to another drive, so the backups
+outlive the one the data is on (`copyBackupTo` in `backend/backup.js`).
+
+To set it up, once:
+
+1. Plug the drive into the box and make a folder named `zephyrly-backups`
+   at its top, by hand.
+2. In `.env`, beside `docker-compose.yml`:
+
+   ```
+   COMPOSE_FILE=docker-compose.yml:docker-compose.second-drive.yml
+   TASKFLOW_BACKUP_COPY_HOST_DIR=/media/<the drive>
+   # TASKFLOW_BACKUP_COPY_KEEP=14
+   ```
+
+3. `docker compose up -d taskflow`, then copy the newest backup over and
+   look at it:
+
+   ```
+   docker compose exec taskflow node backend/scripts/backup.js copy
+   docker compose exec taskflow node backend/scripts/backup.js list
+   docker compose exec taskflow node backend/scripts/backup.js check /app/second-drive/zephyrly-backups/<name>
+   ```
+
+From then on, each new backup is copied after it is made, and the last 14
+copies are kept there. Each copy is made of real files, never links (a
+link can't reach another drive). It is written as `<name>.partial`, looked
+over the way `check` does, and only given its real name when it passes.
+The log says:
+
+```
+[zephyrly] [backup] copied 2026-11-15_03-12-40 to the second drive
+[zephyrly] [backup] second copy FAILED for 2026-11-15_03-12-40: …
+```
+
+A failed copy never stops the backup on the first drive. It is tried
+again at each hourly look, and the failure is logged once for each backup
+and reason, not every hour.
+
+- **The drive isn't plugged in:** Docker makes an empty folder where it
+  should be, the server finds no `zephyrly-backups` in it, logs
+  `… isn't there: is the drive connected?` and writes nothing. Plug it
+  in, then `docker compose restart taskflow` so the app sees it (a drive
+  mounted after the app started is hidden from it).
+- **The drive is full:** the half-written copy is removed and the log
+  says `ENOSPC`. Lower `TASKFLOW_BACKUP_COPY_KEEP` or use a bigger drive.
+  Unlike the first drive, every copy here takes its full size: 14 copies
+  of 2 GB is 28 GB.
+
+To put a backup back from the second drive, follow "Putting a backup
+back" below with `/media/<the drive>/zephyrly-backups/<name>` (on the box)
+in place of `$DATA/backups/<name>`.
+
 ## What a backup does not cover
 
-- **The drive itself.** The backups sit on the same drive as the data.
-  They undo a mistake, a bad update or a damaged database; they do not
-  survive the drive dying. For that, copy the `backups` folder somewhere
-  else now and then (another drive, another machine). A finished backup
-  never changes, so any plain copy of the folder is good.
+- **The drive itself, unless a second drive is set up.** The backups sit
+  on the same drive as the data: they undo a mistake, a bad update or a
+  damaged database, but not the drive dying. With a second drive (below),
+  each one is also copied there.
 - **The `.env` file.** Calendar sign-ins are stored locked with
   `INTEGRATIONS_ENCRYPTION_KEY` from `.env`, and the key is deliberately
   not kept beside them. Without the same `.env`, a restored server has

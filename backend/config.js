@@ -128,6 +128,10 @@ export const backendConfig = {
   // How many are kept, and where (empty: a "backups" folder beside the data).
   backupKeep: parseInteger(process.env.TASKFLOW_BACKUP_KEEP, 14),
   backupDir: process.env.TASKFLOW_BACKUP_DIR || "",
+  // A second copy of each backup, on another drive (empty: none), and how
+  // many are kept there (backup.js, copyBackupTo).
+  backupCopyDir: process.env.TASKFLOW_BACKUP_COPY_DIR || "",
+  backupCopyKeep: parseInteger(process.env.TASKFLOW_BACKUP_COPY_KEEP, 14),
   googleClientId,
   googleClientSecret,
   hasGoogleCredentials,

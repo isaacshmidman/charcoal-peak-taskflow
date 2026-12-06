@@ -23,6 +23,9 @@
  *     only when it is whole, so a backup cut short is never taken for one.
  *
  * The server makes one a day and keeps the last 14 (startBackupLoop).
+ * With TASKFLOW_BACKUP_COPY_DIR set, each finished backup is also copied
+ * to that folder, meant to be another drive (copyBackupTo), so the
+ * backups outlive the drive the data is on.
  * `node backend/scripts/backup.js` makes, lists, checks and rehearses
  * them by hand. docs/backups.md says how to put one back.
  *
@@ -32,7 +35,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { promises as fsp } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { attachmentsRoot } from "./attachments.js";
 import { log } from "./log.js";
 
@@ -345,6 +348,50 @@ export async function checkBackup(folder) {
   return { ok: problems.length === 0, problems, manifest };
 }
 
+/**
+ * Copy a finished backup into `secondRoot`, a folder on another disk.
+ *
+ * Real copies, never links: a link can't leave its disk, and the point is
+ * that the copy survives that disk. Written as `<name>.partial`, looked
+ * over with checkBackup, and only then given its real name, so a copy cut
+ * short (or one the second disk spoiled) is never taken for a backup.
+ *
+ * `secondRoot` must already exist: it is not made. A drive that isn't
+ * plugged in leaves an empty folder where it would be mounted, on the
+ * main disk; filling that would look like a second copy and be none.
+ *
+ * @param {string} folder a finished backup
+ * @param {string} secondRoot
+ * @returns {Promise<{ name: string, folder: string, already: boolean }>}
+ */
+export async function copyBackupTo(folder, secondRoot) {
+  const root = resolve(secondRoot);
+  const name = basename(folder);
+  if (!BACKUP_NAME.test(name)) throw new Error(`${name} is not a backup's name.`);
+  const stat = await fsp.stat(root).catch(() => null);
+  if (!stat?.isDirectory()) throw new Error(`The second folder ${root} isn't there: is the drive connected?`);
+  const target = join(root, name);
+  if (await exists(join(target, MANIFEST_NAME))) return { name, folder: target, already: true };
+
+  const partial = target + PARTIAL;
+  await fsp.rm(partial, { recursive: true, force: true });
+  try {
+    // fs.cp copies each file's bytes, so a hard-linked attachment in the
+    // first backup becomes a file of its own here.
+    await fsp.cp(folder, partial, { recursive: true, errorOnExist: true, force: false });
+    const checked = await checkBackup(partial);
+    // A file the server had already lost is named in the manifest and
+    // isn't the copy's fault; anything else is.
+    const problems = checked.problems.filter((problem) => !/already missing from the server/.test(problem));
+    if (problems.length) throw new Error(`the copy failed its check: ${problems.join(" ")}`);
+    await fsp.rename(partial, target);
+  } catch (error) {
+    await fsp.rm(partial, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+  return { name, folder: target, already: false };
+}
+
 /** One line saying what a backup holds. @param {any} manifest */
 export function describeBackup(manifest) {
   const tables = manifest?.tables || {};
@@ -364,25 +411,53 @@ export function describeBackup(manifest) {
  * and makes one when the newest is over a day old, so a server that was
  * off at the usual time catches up.
  *
+ * With `backupCopyDir` set, the newest backup is then copied there
+ * (copyBackupTo) and the last `backupCopyKeep` copies are kept. A copy
+ * that fails is tried again at the next hourly look, so a drive plugged
+ * back in catches up; the failure is logged once per backup and reason,
+ * not every hour. It never stops the first backup being made.
+ *
  * @param {DatabaseSync} db
- * @param {{ dbFile: string, backupDir?: string, backupKeep?: number, backups?: boolean, appId?: string }} config
+ * @param {{ dbFile: string, backupDir?: string, backupKeep?: number, backups?: boolean, appId?: string, backupCopyDir?: string, backupCopyKeep?: number }} config
  * @returns {{ stop: () => void, runNow: () => Promise<void> }}
  */
 export function startBackupLoop(db, config) {
   let running = false;
+  let lastCopyFailure = "";
+  const copyNewest = async () => {
+    if (!config.backupCopyDir) return;
+    const [newest] = await listBackups(backupsRoot(config));
+    if (!newest) return;
+    try {
+      const copied = await copyBackupTo(newest.folder, config.backupCopyDir);
+      if (copied.already) return;
+      const removed = await removeOldBackups(resolve(config.backupCopyDir), Math.max(1, config.backupCopyKeep || KEEP));
+      lastCopyFailure = "";
+      log.info(`[backup] copied ${copied.name} to the second drive${removed.length ? ` · removed ${removed.length} old` : ""}`);
+    } catch (error) {
+      const reason = `${newest.name}: ${error instanceof Error ? error.message : error}`;
+      if (reason === lastCopyFailure) return;
+      lastCopyFailure = reason;
+      log.error(`[backup] second copy FAILED for ${reason}`);
+    }
+  };
   const run = async () => {
     if (running) return;
     running = true;
     try {
       const [newest] = await listBackups(backupsRoot(config));
-      if (newest && Date.now() - newest.madeAt < EVERY_MS) return;
-      const made = await makeBackup(config, { db });
-      const missing = Number(made.manifest.files.missing_count || 0);
-      log.info(
-        `[backup] made ${made.name}: ${describeBackup(made.manifest)}${missing ? ` · ${missing} files were already missing` : ""}${made.removed.length ? ` · removed ${made.removed.length} old` : ""}`
-      );
+      if (!newest || Date.now() - newest.madeAt >= EVERY_MS) {
+        const made = await makeBackup(config, { db });
+        const missing = Number(made.manifest.files.missing_count || 0);
+        log.info(
+          `[backup] made ${made.name}: ${describeBackup(made.manifest)}${missing ? ` · ${missing} files were already missing` : ""}${made.removed.length ? ` · removed ${made.removed.length} old` : ""}`
+        );
+      }
     } catch (error) {
       log.error(`[backup] FAILED: ${error instanceof Error ? error.message : error}`);
+    }
+    try {
+      await copyNewest();
     } finally {
       running = false;
     }
