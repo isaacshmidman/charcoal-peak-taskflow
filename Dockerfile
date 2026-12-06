@@ -13,11 +13,22 @@
 #     minutes instead of once, and reuses what it downloaded before;
 #   - nothing is installed from Debian: the app never used those
 #     packages (see backend/lib/heic.js).
-# CI builds this image twice, the second time with no network at all,
-# to prove the first point (.github/workflows/verify.yml, job "docker").
+#   - the base image is named by its exact ID (the sha256 after the @),
+#     not only by its tag. To use a tag, Docker must ask Docker Hub what
+#     the tag means right now, and it only skips asking for a short while
+#     after the last time; deploys are days apart, so an offline deploy
+#     failed right there (CI showed it on 2026-12-06). With the ID it uses
+#     the copy it already has. The two FROM lines must name the same ID.
+#     To move to a newer Node, change the version and the ID together:
+#       docker buildx imagetools inspect node:<version>-slim
+#     prints the ID ("Digest:") to paste after the @.
+# CI builds this image twice, the second time with no network at all and
+# with Docker restarted in between so it remembers no recent lookup, to
+# prove the first and last points (.github/workflows/verify.yml, job
+# "docker").
 
 # ── Build stage ──────────────────────────────────────────────
-FROM node:22.14.0-slim AS build
+FROM node:22.14.0-slim@sha256:1c18d9ab3af4585870b92e4dbc5cac5a0dc77dd13df1a5905cea89fc720eb05b AS build
 
 ARG VITE_APP_ID=69b71a4b57ba76a74090fc6e
 ENV VITE_APP_ID=$VITE_APP_ID
@@ -41,7 +52,7 @@ COPY . .
 RUN rm -rf dist && npm run build
 
 # ── Production stage ─────────────────────────────────────────
-FROM node:22.14.0-slim
+FROM node:22.14.0-slim@sha256:1c18d9ab3af4585870b92e4dbc5cac5a0dc77dd13df1a5905cea89fc720eb05b
 
 ENV npm_config_fetch_retries=5 \
     npm_config_fetch_retry_mintimeout=10000 \

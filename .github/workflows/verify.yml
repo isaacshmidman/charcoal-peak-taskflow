@@ -97,6 +97,15 @@ jobs:
       - name: Build again with the network switched off
         run: |
           docker rm -f zephyrly-check
+          # Every base image named by its exact ID (see the Dockerfile's
+          # header): a tag needs Docker Hub to be read, which is what
+          # failed here intermittently and would fail on the box.
+          if grep -E '^FROM ' Dockerfile | grep -v '@sha256:'; then echo "A FROM line above names its image by tag only. Add @sha256:<ID>."; exit 1; fi
+          # Docker remembers a recent lookup for a while. Restart it so it
+          # remembers none, as on the box, where deploys are days apart.
+          # (Build steps it already did are kept on disk and still reused.)
+          sudo systemctl restart docker
+          for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
           # Docker Hub, npm and Debian made unreachable for the whole machine
           # (the build's own steps have no network at all on top of that),
           # as the box is when its internet drops.

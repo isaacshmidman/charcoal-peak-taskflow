@@ -317,6 +317,8 @@ docker compose up -d --build
 
 Don't add `--no-cache` to the build: it throws away the installed packages Docker would otherwise reuse, so every deploy has to download them again and fails whenever the internet drops for a minute. Nothing goes stale without it; every step after `COPY . .` in the `Dockerfile` is rebuilt whenever any file changes.
 
+The Dockerfile names its base image by exact ID (`node:…@sha256:…`), not just its tag, for the same reason: a tag makes Docker ask Docker Hub what it means at every build, and that question fails when the internet is down. Change the version and the ID together (the Dockerfile's header says how).
+
 ### Importing Base44 Data
 
 To import CSV exports from Base44 into the production database:
