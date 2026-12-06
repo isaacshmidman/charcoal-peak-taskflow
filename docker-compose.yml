@@ -41,6 +41,9 @@ services:
       # copy on another drive: docker-compose.second-drive.yml.
       - TASKFLOW_BACKUPS=${TASKFLOW_BACKUPS:-true}
       - TASKFLOW_BACKUP_KEEP=${TASKFLOW_BACKUP_KEEP:-14}
+      # Once a week, at night, the newest is put back on a server of its own
+      # to prove it can be (docs/backups.md, "The rehearsal").
+      - TASKFLOW_BACKUP_REHEARSALS=${TASKFLOW_BACKUP_REHEARSALS:-true}
       - TASKFLOW_SUPPORT_EMAIL=${TASKFLOW_SUPPORT_EMAIL:-}
       # Zephyrly Plus (docs/plus.md). Leave unset and buying is off.
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./db.js";
 import { promises as fsp } from "node:fs";
 import { log } from "./log.js";
-import { backupsRoot, checkBackup, copyBackupTo, describeBackup, listBackups, makeBackup, startBackupLoop } from "./backup.js";
+import { backupStatus, backupsRoot, checkBackup, copyBackupTo, describeBackup, listBackups, makeBackup, readLastRehearsal, startBackupLoop } from "./backup.js";
 import { rehearseRestore } from "./backup-rehearsal.js";
 
 const APP = "test-app";
@@ -47,6 +47,9 @@ beforeEach(() => {
     host: "127.0.0.1", port: 0, appId: APP, appName: "Zephyrly Test", publicAppUrl: "http://127.0.0.1:4173",
     dbFile: join(tempDir, "taskflow.sqlite"), sessionCookieName: "s", sessionTtlDays: 30, deletedTaskRetentionDays: 7,
     allowAnyPassword: false, googleMode: "disabled", integrationsEnabled: false, syncIntervalMs: 60000,
+    // Only the tests about it rehearse: otherwise one run between 02:00
+    // and 05:00 would.
+    backupRehearsals: false,
   };
   db = createDatabase(config);
   db.prepare(`INSERT INTO users (id, app_id, email, role, auth_provider, created_date, updated_date) VALUES ('user_1', ?, 'someone@example.com', 'admin', 'local', ?, ?)`).run(APP, iso(), iso());
@@ -325,5 +328,114 @@ describe("rehearsing putting a backup back", () => {
     expect(result.ok).toBe(false);
     expect(result.problems.join("\n")).toContain("A file is missing");
     expect(readdirSync(backupsRoot(config))).toEqual([made.name]);
+  });
+});
+
+describe("a rehearsal every week, by itself", () => {
+  /** A clock the test moves; starts at 01:00 server time on 1 Dec. */
+  const fakeClock = () => {
+    let time = new Date(2026, 11, 1, 1, 0).getTime();
+    return { now: () => time, pass: (ms) => { time += ms; } };
+  };
+  const HOUR = 3_600_000;
+
+  it("over eight days of hourly looks, rehearses once a week in the night, not every night or every hour", async () => {
+    addTask("task_1");
+    vi.spyOn(log, "info").mockImplementation(() => {});
+    const clock = fakeClock();
+    const rehearsed = [];
+    const loop = startBackupLoop(db, { ...config, backups: true, backupRehearsals: true }, {
+      now: clock.now,
+      rehearse: async (folder) => {
+        rehearsed.push({ folder, hour: new Date(clock.now()).getHours() });
+        return { ok: true, problems: [], did: [] };
+      },
+    });
+    try {
+      for (let hour = 0; hour < 8 * 24; hour += 1) {
+        await loop.runNow();
+        clock.pass(HOUR);
+      }
+    } finally {
+      loop.stop();
+      vi.restoreAllMocks();
+    }
+    // The first night, and then not again until a week has passed: day 8's
+    // night is 7 days and 0 hours later, which is due again.
+    expect(rehearsed.map((r) => r.hour)).toEqual([2, 2]);
+    expect(new Date(clock.now()).getDate()).toBe(9);
+    // It was the newest backup each time.
+    const last = await readLastRehearsal(backupsRoot(config));
+    expect(rehearsed[1].folder.endsWith(last.backup)).toBe(true);
+  });
+
+  it("puts the newest back for real, and says so in the log, in last-rehearsal.json and in Settings", async () => {
+    addTask("task_1");
+    addFile("att_1", "task_1", "the photo's bytes");
+    const info = vi.spyOn(log, "info").mockImplementation(() => {});
+    const clock = fakeClock();
+    clock.pass(2 * HOUR); // 03:00
+    const loop = startBackupLoop(db, { ...config, backups: true, backupRehearsals: true }, { now: clock.now });
+    try {
+      await loop.runNow();
+    } finally {
+      loop.stop();
+    }
+    const [newest] = await listBackups(backupsRoot(config));
+    expect(info.mock.calls.map((call) => call.join(" "))).toContain(
+      `[backup] rehearsal passed: ${newest.name} put back on a server of its own, which gave everyone their things`
+    );
+    expect(await readLastRehearsal(backupsRoot(config))).toEqual({ at: new Date(clock.now()).toISOString(), backup: newest.name, ok: true, problems: [] });
+    // The file beside the backups is not taken for one, and the rehearsal left nothing else.
+    expect(readdirSync(backupsRoot(config)).sort()).toEqual([newest.name, "last-rehearsal.json"]);
+    expect((await backupStatus(config)).rehearsal).toMatchObject({ backup: newest.name, ok: true });
+    vi.restoreAllMocks();
+  });
+
+  it("a failed rehearsal is said loudly with its reasons, and isn't tried again every hour", async () => {
+    vi.spyOn(log, "info").mockImplementation(() => {});
+    const error = vi.spyOn(log, "error").mockImplementation(() => {});
+    const clock = fakeClock();
+    clock.pass(2 * HOUR);
+    let tries = 0;
+    const loop = startBackupLoop(db, { ...config, backups: true, backupRehearsals: true }, {
+      now: clock.now,
+      rehearse: async () => {
+        tries += 1;
+        return { ok: false, problems: ["The server gave Someone 2 tasks; the database holds 3."], did: [] };
+      },
+    });
+    try {
+      await loop.runNow();
+      clock.pass(HOUR);
+      await loop.runNow();
+    } finally {
+      loop.stop();
+    }
+    expect(tries).toBe(1);
+    expect(error.mock.calls.map((call) => call.join(" "))).toEqual([
+      expect.stringMatching(/^\[backup\] REHEARSAL FAILED: \S+: The server gave Someone 2 tasks; the database holds 3\.$/),
+    ]);
+    expect((await readLastRehearsal(backupsRoot(config))).ok).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it("outside 02:00 to 05:00, or turned off, it waits", async () => {
+    vi.spyOn(log, "info").mockImplementation(() => {});
+    const clock = fakeClock();
+    clock.pass(4 * HOUR); // 05:00
+    let tries = 0;
+    const rehearse = async () => { tries += 1; return { ok: true, problems: [] }; };
+    const loop = startBackupLoop(db, { ...config, backups: true, backupRehearsals: true }, { now: clock.now, rehearse });
+    const off = startBackupLoop(db, { ...config, backups: true, backupRehearsals: false }, { now: () => clock.now() - 2 * HOUR, rehearse });
+    try {
+      await loop.runNow();
+      await off.runNow();
+    } finally {
+      loop.stop();
+      off.stop();
+      vi.restoreAllMocks();
+    }
+    expect(tries).toBe(0);
   });
 });

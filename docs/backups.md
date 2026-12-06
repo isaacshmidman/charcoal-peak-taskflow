@@ -30,6 +30,13 @@ docker compose logs taskflow | grep backup
 `TASKFLOW_BACKUP_KEEP` changes how many are kept; `TASKFLOW_BACKUPS=false`
 turns them off.
 
+The admin (the first person who signed up on the server) also sees it in
+the app, under Settings → Server: when the newest backup was made, how
+many are kept, and whether its check passed. It turns red when the newest
+is over 48 hours old, its check failed, or the copy to the second drive
+failed. Nobody else sees that row, and it has no button that makes or
+puts back a backup.
+
 Three things make it a real copy while the app is in use:
 
 - The database is copied with SQLite's `VACUUM INTO`: one moment of it,
@@ -157,6 +164,22 @@ never start), the live data is not opened, the backup is not changed, and
 the copy is removed at the end. It exits with 1, and says why, when
 anything is off. Worth running after each update and before relying on a
 backup.
+
+The server also rehearses by itself once a week: when the last rehearsal
+is over 7 days old, the next hourly look between 02:00 and 05:00 server
+time (UTC, unless the container is given a `TZ`) rehearses the newest
+backup. It runs a second server on a copy for a few seconds, which is why
+it waits for the night. The log says:
+
+```
+[zephyrly] [backup] rehearsal passed: 2026-11-15_03-12-40 put back on a server of its own, which gave everyone their things
+[zephyrly] [backup] REHEARSAL FAILED: 2026-11-15_03-12-40: …the reasons
+```
+
+The result is kept in `<backups>/last-rehearsal.json` and shown under
+Settings → Server, red when it failed. A failed one is not retried until
+the next week: run `rehearse` by hand to see it again.
+`TASKFLOW_BACKUP_REHEARSALS=false` turns the weekly one off.
 
 It cannot prove that the `.env` you kept is the right one, or that the
 drive will still be readable on the day.

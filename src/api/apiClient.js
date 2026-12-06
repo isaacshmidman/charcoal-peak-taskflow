@@ -82,6 +82,9 @@ import { loadFromCache, saveSnapshot, saveToCache } from "@/lib/offlineCache";
  *     checkout: () => Promise<{ url: string }>,
  *     confirm: (sessionId: string) => Promise<any>,
  *   },
+ *   server: {
+ *     status: () => Promise<{ backup: any, timings: any }>,
+ *   },
  *   sessions: {
  *     list: () => Promise<any[]>,
  *     signOut: (id: string) => Promise<any>,
@@ -789,6 +792,12 @@ const liveApiClient = {
   },
   // Where the account is signed in. Online only, like AI access: signing
   // someone out is never left in a queue.
+  // The backups and the server's speed, for its admin (ServerSection).
+  server: {
+    async status() {
+      return apiRequest(`/apps/${appConfig.appId}/server-status`);
+    },
+  },
   sessions: {
     async list() {
       return (await apiRequest(`/apps/${appConfig.appId}/sessions`)).sessions || [];

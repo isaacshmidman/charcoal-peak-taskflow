@@ -30,6 +30,7 @@ import { handleEntitiesRoute, purgeOldCreateKeys } from "./routes/entities.js";
 import { handleExportRoute } from "./routes/export.js";
 import { handleRestoreRoute } from "./routes/restore.js";
 import { handleAiRoute } from "./routes/ai.js";
+import { handleServerStatusRoute } from "./routes/server-status.js";
 
 const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -304,7 +305,7 @@ export function createRequestHandler(config = backendConfig, db = getDatabase(co
       const requestUrl = getRequestUrl(request);
       const segments = parsePath(requestUrl.pathname);
 
-      const ctx = { config, db, url: requestUrl, segments };
+      const ctx = { config, db, url: requestUrl, segments, timings };
       // OAuth discovery documents live at the site root, and must not fall
       // through to the SPA's index.html.
       if (requestUrl.pathname.startsWith("/.well-known/")) {
@@ -366,6 +367,7 @@ export function createRequestHandler(config = backendConfig, db = getDatabase(co
       if (await handleHomeLayoutRoute(request, response, ctx)) return;
       if (await handleSessionsRoute(request, response, ctx)) return;
       if (await handleBillingRoute(request, response, ctx)) return;
+      if (await handleServerStatusRoute(request, response, ctx)) return;
       // Attachments before entities so /tasks/:id/attachments wins over
       // the generic /tasks/:id PUT/DELETE dispatch in entities.
       if (await handleAttachmentsRoute(request, response, ctx)) return;

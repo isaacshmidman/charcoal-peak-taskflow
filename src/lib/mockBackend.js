@@ -412,6 +412,19 @@ export function createE2EApiClient() {
         return clone(state.billing || {});
       },
     },
+    server: {
+      async status() {
+        const state = /** @type {any} */ (backend.state);
+        if (!state.currentUser) throw Object.assign(new Error("Authentication required."), { status: 401 });
+        if (state.currentUser.role !== "admin") throw Object.assign(new Error("Only the server's admin can see this."), { status: 403 });
+        return clone(
+          state.serverStatus || {
+            backup: { on: true, newest: new Date().toISOString(), count: 14, age_hours: 0, sound: true, problems: [], second_drive: null, rehearsal: null },
+            timings: { requests: 1204, half_ms: 9, p95_ms: 28, slow: 0, failed: 0, since: new Date().toISOString() },
+          }
+        );
+      },
+    },
     sessions: {
       async list() {
         const state = /** @type {any} */ (backend.state);

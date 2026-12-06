@@ -132,6 +132,9 @@ export const backendConfig = {
   // many are kept there (backup.js, copyBackupTo).
   backupCopyDir: process.env.TASKFLOW_BACKUP_COPY_DIR || "",
   backupCopyKeep: parseInteger(process.env.TASKFLOW_BACKUP_COPY_KEEP, 14),
+  // The weekly rehearsal of putting the newest back (backup.js).
+  // TASKFLOW_BACKUP_REHEARSALS=false turns it off.
+  backupRehearsals: parseBoolean(process.env.TASKFLOW_BACKUP_REHEARSALS, true),
   googleClientId,
   googleClientSecret,
   hasGoogleCredentials,

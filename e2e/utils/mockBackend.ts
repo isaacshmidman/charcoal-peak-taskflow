@@ -20,6 +20,8 @@ export interface MockState {
   /** The account's plan, as GET /billing says it; Plus (founding) when left out. */
   billing?: EntityRecord;
   currentUser?: EntityRecord | null;
+  /** What GET /server-status answers an admin; a healthy server when left out. */
+  serverStatus?: EntityRecord;
 }
 
 export interface MockController {
@@ -93,6 +95,7 @@ export async function installMockBackend(page: Page, initialState: MockState = {
             aiConnectRequests: state.aiConnectRequests ?? {},
             homeLayout: state.homeLayout ?? null,
             billing: state.billing,
+            serverStatus: state.serverStatus,
             currentUser: state.currentUser === undefined ? defaultUser : state.currentUser,
           },
           counters: {
