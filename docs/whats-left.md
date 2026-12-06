@@ -75,6 +75,11 @@ browser slowed six times, some leaving the page 0 to 400 ms after the
 delete, all showed one record in the test backend, one on disk, one on
 screen.
 
+On 2026-12-06 it happened once more, in a cloud machine under
+`scripts/verify-as-ci.sh` (two Restore buttons, same line). The next 50
+runs of that test passed, and the failed run's `test-results/` was
+overwritten before it was read: next time, copy that folder aside first.
+
 **Where to look next time:** the test backend (`src/lib/mockBackend.js`)
 ignores the create key the real server uses to refuse a second create
 (`created_once`), so a create sent twice makes two records there but not
