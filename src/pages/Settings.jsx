@@ -65,6 +65,7 @@ import FilesSection from "@/components/settings/FilesSection";
 import ExportSection from "@/components/settings/ExportSection";
 import ConnectedAppsSection from "@/components/settings/ConnectedAppsSection";
 import SessionsSection from "@/components/settings/SessionsSection";
+import ServerSection from "@/components/settings/ServerSection";
 import PlusSection from "@/components/settings/PlusSection";
 import { useBilling } from "@/hooks/useBilling";
 import DefaultsSection from "@/components/settings/DefaultsSection";
@@ -323,6 +324,13 @@ export default function Settings() {
             onClick={() => openSection("recentlyDeleted")}
           />
         </SettingsGroup>
+
+        {/* The server's own health: for the person who runs it, nobody else. */}
+        {user?.role === "admin" ? (
+          <SettingsSection label="Server">
+            <ServerSection />
+          </SettingsSection>
+        ) : null}
 
         <SettingsGroup label="Account">
           <SettingsLink

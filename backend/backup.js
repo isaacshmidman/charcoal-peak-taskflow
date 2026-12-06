@@ -392,6 +392,67 @@ export async function copyBackupTo(folder, secondRoot) {
   return { name, folder: target, already: false };
 }
 
+/**
+ * What the backup loop last learned, kept in memory for the Settings row
+ * (routes/server-status.js): the last check of the newest backup, and the
+ * last failure to copy one to the second drive. Keyed by backups folder,
+ * so two servers in one process (tests) don't mix.
+ * @type {Map<string, { check?: { name: string, ok: boolean, problems: string[], at: string }, copyFailure?: string }>}
+ */
+const lastSeen = new Map();
+
+/** @param {string} root */
+function seen(root) {
+  let entry = lastSeen.get(root);
+  if (!entry) {
+    entry = {};
+    lastSeen.set(root, entry);
+  }
+  return entry;
+}
+
+/**
+ * Check a backup and remember the answer for backupStatus.
+ * @param {string} root
+ * @param {{ name: string, folder: string }} backup
+ */
+async function checkAndRemember(root, backup) {
+  const result = await checkBackup(backup.folder);
+  seen(root).check = { name: backup.name, ok: result.ok, problems: result.problems, at: new Date().toISOString() };
+  return result;
+}
+
+/**
+ * The backups as the Settings row shows them: the newest, how many, how
+ * old, and whether its check passed (null: not checked since the server
+ * started). Read from disk each time, so it is never stale.
+ *
+ * @param {{ dbFile: string, backupDir?: string, backups?: boolean, backupCopyDir?: string }} config
+ * @param {number} [now]
+ */
+export async function backupStatus(config, now = Date.now()) {
+  const root = backupsRoot(config);
+  const backups = await listBackups(root);
+  const newest = backups[0] || null;
+  const remembered = lastSeen.get(root) || {};
+  const check = newest && remembered.check?.name === newest.name ? remembered.check : null;
+  /** @type {null | { newest: string | null, failure: string | null }} */
+  let second = null;
+  if (config.backupCopyDir) {
+    const [copy] = await listBackups(resolve(config.backupCopyDir));
+    second = { newest: copy?.name || null, failure: remembered.copyFailure || null };
+  }
+  return {
+    on: config.backups === true,
+    newest: newest ? new Date(newest.madeAt).toISOString() : null,
+    count: backups.length,
+    age_hours: newest ? Math.round(((now - newest.madeAt) / 3_600_000) * 10) / 10 : null,
+    sound: check ? check.ok : null,
+    problems: check && !check.ok ? check.problems.slice(0, 5) : [],
+    second_drive: second,
+  };
+}
+
 /** One line saying what a backup holds. @param {any} manifest */
 export function describeBackup(manifest) {
   const tables = manifest?.tables || {};
@@ -433,9 +494,11 @@ export function startBackupLoop(db, config) {
       if (copied.already) return;
       const removed = await removeOldBackups(resolve(config.backupCopyDir), Math.max(1, config.backupCopyKeep || KEEP));
       lastCopyFailure = "";
+      seen(backupsRoot(config)).copyFailure = undefined;
       log.info(`[backup] copied ${copied.name} to the second drive${removed.length ? ` · removed ${removed.length} old` : ""}`);
     } catch (error) {
       const reason = `${newest.name}: ${error instanceof Error ? error.message : error}`;
+      seen(backupsRoot(config)).copyFailure = reason;
       if (reason === lastCopyFailure) return;
       lastCopyFailure = reason;
       log.error(`[backup] second copy FAILED for ${reason}`);
@@ -444,14 +507,22 @@ export function startBackupLoop(db, config) {
   const run = async () => {
     if (running) return;
     running = true;
+    const root = backupsRoot(config);
     try {
-      const [newest] = await listBackups(backupsRoot(config));
+      let [newest] = await listBackups(root);
       if (!newest || Date.now() - newest.madeAt >= EVERY_MS) {
         const made = await makeBackup(config, { db });
         const missing = Number(made.manifest.files.missing_count || 0);
         log.info(
           `[backup] made ${made.name}: ${describeBackup(made.manifest)}${missing ? ` · ${missing} files were already missing` : ""}${made.removed.length ? ` · removed ${made.removed.length} old` : ""}`
         );
+        newest = { name: made.name, folder: made.folder, madeAt: Date.parse(made.manifest.made_at) };
+      }
+      // Looked over once (after it is made, or after a restart), so
+      // Settings can say whether the newest is sound.
+      if (seen(root).check?.name !== newest.name) {
+        const checked = await checkAndRemember(root, newest);
+        if (!checked.ok) log.error(`[backup] CHECK FAILED for ${newest.name}: ${checked.problems.join(" ")}`);
       }
     } catch (error) {
       log.error(`[backup] FAILED: ${error instanceof Error ? error.message : error}`);

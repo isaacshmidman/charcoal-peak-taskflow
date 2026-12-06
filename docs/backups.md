@@ -30,6 +30,13 @@ docker compose logs taskflow | grep backup
 `TASKFLOW_BACKUP_KEEP` changes how many are kept; `TASKFLOW_BACKUPS=false`
 turns them off.
 
+The admin (the first person who signed up on the server) also sees it in
+the app, under Settings → Server: when the newest backup was made, how
+many are kept, and whether its check passed. It turns red when the newest
+is over 48 hours old, its check failed, or the copy to the second drive
+failed. Nobody else sees that row, and it has no button that makes or
+puts back a backup.
+
 Three things make it a real copy while the app is in use:
 
 - The database is copied with SQLite's `VACUUM INTO`: one moment of it,

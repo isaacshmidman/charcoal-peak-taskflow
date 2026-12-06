@@ -124,6 +124,22 @@ export function createTimings(how = {}) {
     return lines;
   }
 
+  /**
+   * The same as summary(), as numbers (the Settings row for an admin,
+   * routes/server-status.js). Counts since the last hourly summary.
+   */
+  function numbers() {
+    const all = [...routes.values()].flatMap((route) => route.times).sort((a, b) => a - b);
+    return {
+      requests: count,
+      half_ms: count ? Math.round(under(all, 0.5)) : null,
+      p95_ms: count ? Math.round(under(all, 0.95)) : null,
+      slow,
+      failed,
+      since: new Date(since).toISOString(),
+    };
+  }
+
   /** Write the summary and start counting afresh. */
   function flush() {
     for (const line of summary()) out.info(line);
@@ -190,5 +206,5 @@ export function createTimings(how = {}) {
     });
   }
 
-  return { watch, record, summary, flush };
+  return { watch, record, summary, numbers, flush };
 }

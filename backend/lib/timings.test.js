@@ -116,3 +116,15 @@ describe("timings", () => {
     expect(route).toContain("GET /api/apps/:app/entities/Task ·");
   });
 });
+
+describe("numbers, for the Settings row", () => {
+  it("says the same as the summary, as numbers, and starts afresh with it", () => {
+    const { timings } = setup({ slowMs: 100 });
+    expect(timings.numbers()).toEqual({ requests: 0, half_ms: null, p95_ms: null, slow: 0, failed: 0, since: "2026-11-15T10:00:00.000Z" });
+    for (let i = 1; i <= 20; i += 1) timings.record("GET", "/api/apps/a1/entities/Task", i, 200);
+    timings.record("GET", "/api/apps/a1/entities/Task", 300, 500);
+    expect(timings.numbers()).toEqual({ requests: 21, half_ms: 11, p95_ms: 20, slow: 1, failed: 1, since: "2026-11-15T10:00:00.000Z" });
+    timings.flush();
+    expect(timings.numbers().requests).toBe(0);
+  });
+});

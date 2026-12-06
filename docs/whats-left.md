@@ -19,29 +19,6 @@ to tell it is done. Delete an item when it ships.
 | Confirm the data folder move | `scripts/move-data-dir-to-env.sh` reports what it did | Until then, never discard changes to `docker-compose.yml` on the box. |
 | Set up the second drive for backups | Pick the drive (a USB disk on the box is free; anything in the cloud costs money), then `docs/backups.md`, "A second copy on another drive" | Until then the backups die with the data drive. |
 
-## 3. Backups and speed, visible in the app
-
-**For:** both now exist only as log lines. A backup that stopped being
-made three weeks ago should be seen without opening a terminal.
-
-**Change:**
-- `backend/routes/server-status.js`: `GET /api/apps/:appId/server-status`,
-  admins only (`user.role === "admin"`, from the session), answering
-  `{ backup: { newest, count, age_hours, sound }, timings: { requests, half_ms, p95_ms, slow, failed, since } }`.
-  `sound` is the result of the last `checkBackup`, kept in memory by the
-  backup loop. `timings` is `createTimings().summary()` given as numbers
-  (add a `numbers()` beside `summary()` in `backend/lib/timings.js`).
-- `src/components/settings/ServerSection.jsx`, shown in Settings only to
-  an admin: "Last backup: today, 03:12 · 14 kept" and "Last hour: 1,204
-  requests, 95% under 28 ms". Red (the only place red is allowed: trouble)
-  when the newest backup is over 48 hours old or the last check failed.
-- No button that makes or restores a backup: a restore stays a deliberate
-  act at the terminal.
-
-**Done when:** a server test covers the route (admin sees it, anyone else
-gets 403, signed out 401) and a browser test shows the row for an admin
-and not for another person.
-
 ## 4. A rehearsal every week, by itself
 
 **For:** `rehearse` proves a backup can be put back, but only when someone
