@@ -6,6 +6,19 @@
  */
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isMacLike } from "@/lib/shortcuts";
+import { isGoToShown, readHiddenViews, readNavOrder, shownPlaces } from "@/lib/navigation";
+
+/** The g-keys, each shown only while its page is on (Settings → Appearance). */
+const GO_TO = [
+  ["h", "/Home", "Go to Home"],
+  ["t", "/Today", "Go to Today"],
+  ["a", "/Active", "Go to Tasks"],
+  ["g", "/Groupings", "Go to the board"],
+  ["c", "/Calendar", "Go to Calendar"],
+  ["d", "/Completed", "Go to completed tasks"],
+  ["n", "/Notes", "Go to Notes"],
+  ["s", "/Settings", "Go to Settings"],
+];
 
 function Kbd({ children }) {
   return (
@@ -45,6 +58,8 @@ function Section({ title, children }) {
 export default function ShortcutsHelp({ open, onOpenChange }) {
   const mod = isMacLike() ? "⌘" : "Ctrl";
   const alt = isMacLike() ? "⌥" : "Alt";
+  const hidden = open ? readHiddenViews() : [];
+  const places = open ? shownPlaces(readNavOrder(), hidden).length : 5;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
@@ -56,15 +71,10 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
 
         <div className="space-y-4">
           <Section title="Navigation">
-            <Row keys={["1"]} label="Jump to a place (in your sidebar order, 1–5)" />
-            <Row keys={["g", "h"]} label="Go to Home" />
-            <Row keys={["g", "t"]} label="Go to Today" />
-            <Row keys={["g", "a"]} label="Go to Tasks" />
-            <Row keys={["g", "g"]} label="Go to the board" />
-            <Row keys={["g", "c"]} label="Go to Calendar" />
-            <Row keys={["g", "d"]} label="Go to completed tasks" />
-            <Row keys={["g", "n"]} label="Go to Notes" />
-            <Row keys={["g", "s"]} label="Go to Settings" />
+            <Row keys={["1"]} label={places > 1 ? `Jump to a place (in your sidebar order, 1–${places})` : "Jump to your one place"} />
+            {GO_TO.filter(([, path]) => isGoToShown(path, hidden)).map(([key, , label]) => (
+              <Row key={key} keys={["g", key]} label={label} />
+            ))}
           </Section>
 
           <Section title="Actions">

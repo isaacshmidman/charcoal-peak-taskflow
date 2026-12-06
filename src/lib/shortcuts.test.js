@@ -61,6 +61,17 @@ describe("shortcuts core", () => {
       expect(navPathForDigit("x", order)).toBe(null);
     });
 
+    it("skips places that are turned off, so 1 is still what's first on screen", () => {
+      localStorage.setItem("hiddenViews", JSON.stringify(["/Home", "/Today"]));
+      try {
+        expect(navPathForDigit("1")).toBe("/Calendar");
+        expect(navPathForDigit("3")).toBe("/Notes");
+        expect(navPathForDigit("4")).toBe(null);
+      } finally {
+        localStorage.removeItem("hiddenViews");
+      }
+    });
+
     it("falls back to the default order without localStorage", () => {
       // happy-dom provides localStorage; no navOrder key set → defaults.
       localStorage.removeItem("navOrder");

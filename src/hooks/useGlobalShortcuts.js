@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { placePath } from "@/lib/navigation";
+import { isGoToShown, placePath } from "@/lib/navigation";
 import {
   SHORTCUT_EVENTS,
   G_SEQUENCES,
@@ -82,7 +82,8 @@ export function useGlobalShortcuts() {
       if (pending && Date.now() <= pending.until) {
         pendingGRef.current = null;
         const path = G_SEQUENCES[key.toLowerCase()];
-        if (path) {
+        // A page turned off in Settings has no "go to" key either.
+        if (path && isGoToShown(path)) {
           e.preventDefault();
           // "Go to Tasks" opens Tasks the way the person set it to open.
           navigate(placePath(path));

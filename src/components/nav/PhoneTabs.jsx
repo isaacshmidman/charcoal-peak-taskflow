@@ -27,7 +27,7 @@ const tabOn = "font-semibold text-ink-900 dark:text-ink-50";
 const tabOff = "font-medium text-ink-400 dark:text-ink-500";
 const moreRow = "flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm text-ink-700 dark:text-ink-200";
 
-export default function PhoneTabs({ items, counts, tagsTo = "/Active", onAdd, addLabel }) {
+export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel }) {
   const { pathname, search } = useLocation();
   const tag = useTagFilter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -37,6 +37,11 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", onAdd, ad
 
   const current = navRouteFor(pathname);
   const tabs = items.slice(0, TABS);
+  // With places turned off there can be fewer than three tabs; empty
+  // cells keep + in the middle and More at the end.
+  const left = tabs.slice(0, 2);
+  const right = tabs.slice(2);
+  const gap = (n) => Array.from({ length: n }, (_, i) => <span key={`gap-${i}`} aria-hidden />);
   const others = items.slice(TABS);
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
   const inMore = !tabs.some((item) => item.path === current);
@@ -65,7 +70,8 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", onAdd, ad
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border-hairline bg-surface-page/95 px-2 pb-5 pt-2 backdrop-blur-xl sm:hidden"
     >
       <div className="grid grid-cols-5 items-center">
-        {tabs.slice(0, 2).map(renderTab)}
+        {left.map(renderTab)}
+        {gap(2 - left.length)}
         <button
           type="button"
           onClick={onAdd}
@@ -74,7 +80,8 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", onAdd, ad
         >
           <Plus className="h-5 w-5" />
         </button>
-        {tabs.slice(2).map(renderTab)}
+        {right.map(renderTab)}
+        {gap(1 - right.length)}
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
           <PopoverTrigger asChild>
             <button type="button" aria-label="More" className={cn(tab, inMore || moreOpen ? tabOn : tabOff)}>
@@ -102,7 +109,7 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", onAdd, ad
                 {counts.byPath[item.path] > 0 && <span className="text-xs tabular-nums text-ink-400 dark:text-ink-500">{counts.byPath[item.path]}</span>}
               </Link>
             ))}
-            {counts.tags.length > 0 && (
+            {showTags && counts.tags.length > 0 && (
               <>
                 <p className="px-2.5 pb-1 pt-3 text-[11px] font-medium text-ink-400 dark:text-ink-500">Tags</p>
                 {counts.tags.slice(0, TAGS_SHOWN).map(({ tag: name, count }) => (

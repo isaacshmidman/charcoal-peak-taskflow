@@ -16,7 +16,7 @@
  *  - Mac shows ⌘ in help; the code treats metaKey/ctrlKey as "Mod".
  */
 
-import { DEFAULT_NAV_ORDER, sanitizeNavOrder } from "@/lib/navigation";
+import { readNavOrder, shownPlaces } from "@/lib/navigation";
 
 /** Semantic events pages can subscribe to (via useShortcutEvent). */
 export const SHORTCUT_EVENTS = {
@@ -76,8 +76,8 @@ export function isModalOpen() {
 
 /**
  * Resolve a digit key (1–5) to a nav path following the user's SIDEBAR
- * ORDER (the same localStorage `navOrder` the sidebar renders from), so
- * 1 is always whatever is first on screen.
+ * ORDER (the same localStorage `navOrder` the sidebar renders from, less
+ * the places turned off), so 1 is always whatever is first on screen.
  *
  * @param {string} digit  "1".."5"
  * @param {string[]} [order]  injectable for tests
@@ -86,15 +86,7 @@ export function isModalOpen() {
 export function navPathForDigit(digit, order) {
   const idx = Number.parseInt(digit, 10) - 1;
   if (!Number.isInteger(idx) || idx < 0) return null;
-  let navOrder = order;
-  if (!navOrder) {
-    try {
-      const saved = localStorage.getItem("navOrder");
-      navOrder = saved ? sanitizeNavOrder(JSON.parse(saved)) : DEFAULT_NAV_ORDER;
-    } catch {
-      navOrder = DEFAULT_NAV_ORDER;
-    }
-  }
+  const navOrder = order || shownPlaces(readNavOrder());
   return navOrder[idx] || null;
 }
 

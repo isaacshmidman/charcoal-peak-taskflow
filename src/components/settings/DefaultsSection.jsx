@@ -6,7 +6,9 @@
  *   Theme                 three pictures of the app: system, light, dark
  *   When Zephyrly opens   the page it starts on, and the view each place
  *                         with more than one view (Tasks, Calendar) opens in
- *   Order of places       the sidebar's order, which is also the phone's
+ *   Places and views      which pages are on, and the sidebar's order
+ *                         (which is also the phone's). Tasks' three views
+ *                         sit under it, each with its own switch.
  *
  * All of it is kept on this device (localStorage), so a phone and a
  * laptop can each open their own way. The theme goes through
@@ -18,13 +20,20 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  DEFAULT_NAV_ORDER,
+  HIDEABLE_VIEWS,
   NAV_LABELS,
   TASKS_VIEW_OPTIONS,
+  TASK_VIEWS,
+  isPlaceShown,
+  readHiddenViews,
+  readNavOrder,
   readStartSettings,
-  sanitizeNavOrder,
+  saveHiddenViews,
   saveStartSettings,
+  shownPlaces,
+  shownTaskViews,
 } from "@/lib/navigation";
+import Switch from "./SettingsToggle";
 import { useTheme } from "@/lib/ThemeProvider";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
@@ -46,13 +55,14 @@ const THEMES = [
   { value: "dark", label: "Dark", says: "Always dark" },
 ];
 
-function getSavedNavOrder() {
-  try {
-    const saved = localStorage.getItem("navOrder");
-    if (saved) return sanitizeNavOrder(JSON.parse(saved));
-  } catch { /* unreadable: the default order */ }
-  return DEFAULT_NAV_ORDER;
-}
+/** What each view of Tasks is, in a few words, under its name. */
+const TASK_VIEW_SAYS = {
+  "/Active": "Every open task, as a list",
+  "/Groupings": "Open tasks in columns",
+  "/Completed": "Finished tasks",
+};
+
+const LAST_ONE = "At least one page stays on";
 
 function getSavedCalendarView() {
   try {
@@ -95,8 +105,28 @@ function ThemePicture({ dark }) {
 
 export default function DefaultsSection() {
   const { appearance, setAppearance } = useTheme();
-  const [navOrder, setNavOrder] = useState(getSavedNavOrder);
+  const [navOrder, setNavOrder] = useState(readNavOrder);
+  const [hidden, setHidden] = useState(readHiddenViews);
   const [start, setStart] = useState(readStartSettings);
+
+  // Pages turned on or off. A change that would leave nothing on isn't
+  // offered (its switch is disabled), and saveHiddenViews refuses it too.
+  const allOff = (next) => HIDEABLE_VIEWS.every((path) => next.includes(path));
+  const setShown = (paths, on) => {
+    const next = on ? hidden.filter((path) => !paths.includes(path)) : [...new Set([...hidden, ...paths])];
+    if (allOff(next)) return;
+    setHidden(saveHiddenViews(next));
+  };
+  const canTurnOff = (paths) => !allOff([...new Set([...hidden, ...paths])]);
+
+  const places = shownPlaces(navOrder, hidden);
+  const taskViews = shownTaskViews(hidden);
+  const taskPaths = TASK_VIEWS.map((view) => view.path);
+  // What the app will really do, when a chosen page has been turned off.
+  const startShown = isPlaceShown(start.start, hidden) ? start.start : places[0];
+  const tasksViewShown = taskViews.some((view) => view.path === TASKS_VIEW_OPTIONS.find((o) => o.value === start.tasksView)?.path)
+    ? start.tasksView
+    : TASKS_VIEW_OPTIONS.find((o) => o.path === taskViews[0]?.path)?.value;
   const [calendarView, setCalendarView] = useState(getSavedCalendarView);
 
   const moveNav = (idx, dir) => {
@@ -173,30 +203,32 @@ export default function DefaultsSection() {
       >
         <div className="ds-list">
           <SettingRow label="Start page">
-            <Select value={start.start} onValueChange={(value) => setStart(saveStartSettings({ start: value }))}>
+            <Select value={startShown} onValueChange={(value) => setStart(saveStartSettings({ start: value }))}>
               <SelectTrigger className="w-36" aria-label="Start page">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {navOrder.map((path) => (
+                {places.map((path) => (
                   <SelectItem key={path} value={path}>{NAV_LABELS[path]}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </SettingRow>
-          <SettingRow label="Tasks opens as">
-            <Select value={start.tasksView} onValueChange={(value) => setStart(saveStartSettings({ tasksView: value }))}>
-              <SelectTrigger className="w-36" aria-label="Tasks opens as">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TASKS_VIEW_OPTIONS.map((view) => (
-                  <SelectItem key={view.value} value={view.value}>{view.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </SettingRow>
-          <SettingRow label="Calendar opens as">
+          {taskViews.length > 1 && (
+            <SettingRow label="Tasks opens as">
+              <Select value={tasksViewShown} onValueChange={(value) => setStart(saveStartSettings({ tasksView: value }))}>
+                <SelectTrigger className="w-36" aria-label="Tasks opens as">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASKS_VIEW_OPTIONS.filter((view) => taskViews.some((shown) => shown.path === view.path)).map((view) => (
+                    <SelectItem key={view.value} value={view.value}>{view.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </SettingRow>
+          )}
+          {isPlaceShown("/Calendar", hidden) && <SettingRow label="Calendar opens as">
             <Select value={calendarView} onValueChange={saveCalendarView}>
               <SelectTrigger className="w-36" aria-label="Calendar opens as">
                 <SelectValue />
@@ -207,29 +239,68 @@ export default function DefaultsSection() {
                 ))}
               </SelectContent>
             </Select>
-          </SettingRow>
+          </SettingRow>}
         </div>
       </SettingsSection>
 
       <SettingsSection
-        label="Order of places"
-        hint={`The sidebar lists them in this order. On a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom, and the rest are under More.`}
+        label="Places and views"
+        hint={`Turn off anything you don't use. It leaves the sidebar, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
       >
         <div className="ds-list" data-testid="nav-order">
           {navOrder.map((path, idx) => {
             const Icon = NAV_ICONS[path];
+            const isTasks = path === "/Active";
+            const on = isPlaceShown(path, hidden);
+            const own = isTasks ? taskPaths : [path];
+            const offAllowed = canTurnOff(own);
+            const label = NAV_LABELS[path] || path;
             return (
-              <div key={path} className="flex min-h-[2.75rem] items-center gap-3 py-1.5 pl-4 pr-2">
-                {Icon ? <Icon className="h-[18px] w-[18px] shrink-0 text-ink-500 dark:text-ink-400" /> : null}
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-900 dark:text-ink-100">{NAV_LABELS[path]}</span>
-                {idx < PHONE_TABS && <span className={settingsTag}>Phone tab</span>}
-                <ReorderButtons
-                  name={NAV_LABELS[path] || path}
-                  onUp={() => moveNav(idx, -1)}
-                  onDown={() => moveNav(idx, 1)}
-                  first={idx === 0}
-                  last={idx === navOrder.length - 1}
-                />
+              <div key={path} data-testid={`place-${path.slice(1)}`}>
+                <div className="flex min-h-[2.75rem] items-center gap-3 py-1.5 pl-4 pr-2">
+                  {Icon ? <Icon className={cn("h-[18px] w-[18px] shrink-0", on ? "text-ink-500 dark:text-ink-400" : "text-ink-300 dark:text-ink-600")} /> : null}
+                  <span className={cn("min-w-0 flex-1 truncate text-sm font-medium", on ? "text-ink-900 dark:text-ink-100" : "text-ink-400 dark:text-ink-500")}>{label}</span>
+                  {on && places.indexOf(path) > -1 && places.indexOf(path) < PHONE_TABS && <span className={settingsTag}>Phone tab</span>}
+                  <span title={on && !offAllowed ? LAST_ONE : undefined}>
+                    <Switch
+                      checked={on}
+                      disabled={on && !offAllowed}
+                      onChange={(next) => setShown(own, next)}
+                      label={`Show ${label}`}
+                    />
+                  </span>
+                  <ReorderButtons
+                    name={label}
+                    onUp={() => moveNav(idx, -1)}
+                    onDown={() => moveNav(idx, 1)}
+                    first={idx === 0}
+                    last={idx === navOrder.length - 1}
+                  />
+                </div>
+                {isTasks && (
+                  <div role="group" aria-label="Views of Tasks" className="pb-1.5">
+                    {TASK_VIEWS.map((view) => {
+                      const viewOn = !hidden.includes(view.path);
+                      const viewOffAllowed = canTurnOff([view.path]);
+                      return (
+                        <div key={view.path} className="flex min-h-[2.5rem] items-center gap-3 py-1 pl-[3.25rem] pr-[4.75rem]">
+                          <span className="min-w-0 flex-1">
+                            <span className={cn("block truncate text-[13px] font-medium", viewOn ? "text-ink-800 dark:text-ink-200" : "text-ink-400 dark:text-ink-500")}>{view.label}</span>
+                            <span className="block truncate text-xs text-ink-500 dark:text-ink-400">{TASK_VIEW_SAYS[view.path]}</span>
+                          </span>
+                          <span title={viewOn && !viewOffAllowed ? LAST_ONE : undefined}>
+                            <Switch
+                              checked={viewOn}
+                              disabled={viewOn && !viewOffAllowed}
+                              onChange={(next) => setShown([view.path], next)}
+                              label={`Show Tasks: ${view.label.toLowerCase()}`}
+                            />
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}

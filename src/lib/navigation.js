@@ -54,6 +54,116 @@ function read(key) {
 }
 
 /**
+ * Pages someone can turn off (Settings → Appearance → Places and views):
+ * every place, and each of the three views of Tasks. A page that is off
+ * leaves the sidebar, the phone's tabs and More, the command palette,
+ * the keyboard's "go to" keys and the start-page choices. It still opens
+ * from a link (a Home block's "Open in Calendar", a bookmark), because a
+ * link that stopped working would be a broken link, not a preference.
+ *
+ * Tasks is on while any of its views is on, and leads to the first of
+ * them that is. At least one page always stays on.
+ */
+export const HIDEABLE_VIEWS = ["/Home", "/Today", "/Calendar", "/Active", "/Groupings", "/Completed", "/Notes"];
+export const HIDDEN_VIEWS_KEY = "hiddenViews";
+
+/**
+ * The pages that are off, cleaned up: known pages only, once each. A list
+ * that would turn everything off (hand-edited, or from a newer version)
+ * turns nothing off instead.
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+export function sanitizeHiddenViews(value) {
+  if (!Array.isArray(value)) return [];
+  const hidden = [...new Set(value.filter((path) => HIDEABLE_VIEWS.includes(path)))];
+  return hidden.length >= HIDEABLE_VIEWS.length ? [] : hidden;
+}
+
+/** @returns {string[]} */
+export function readHiddenViews() {
+  try {
+    return sanitizeHiddenViews(JSON.parse(read(HIDDEN_VIEWS_KEY) || "[]"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Keep which pages are off, and tell the navigation so it follows at once.
+ * Refuses (keeps the old list) a change that would turn everything off.
+ * @param {string[]} hidden
+ * @returns {string[]} what is now off
+ */
+export function saveHiddenViews(hidden) {
+  const wanted = [...new Set((Array.isArray(hidden) ? hidden : []).filter((path) => HIDEABLE_VIEWS.includes(path)))];
+  if (wanted.length >= HIDEABLE_VIEWS.length) return readHiddenViews();
+  const clean = sanitizeHiddenViews(wanted);
+  try {
+    window.localStorage.setItem(HIDDEN_VIEWS_KEY, JSON.stringify(clean));
+  } catch { /* storage refused: the choice lasts for this visit only */ }
+  window.dispatchEvent(new Event("navOrderChanged"));
+  return clean;
+}
+
+/**
+ * Whether one page is on. For the views of Tasks this is the view itself:
+ * "/Active" here is the list.
+ * @param {string} path
+ * @param {string[]} [hidden]
+ */
+export function isViewShown(path, hidden = readHiddenViews()) {
+  return !hidden.includes(path);
+}
+
+/** The views of Tasks that are on, in the switch's order. @param {string[]} [hidden] */
+export function shownTaskViews(hidden = readHiddenViews()) {
+  return TASK_VIEWS.filter((view) => isViewShown(view.path, hidden));
+}
+
+/**
+ * Whether a place belongs in the navigation. Tasks does while any of its
+ * views is on; every other place is a single page.
+ * @param {string} path
+ * @param {string[]} [hidden]
+ */
+export function isPlaceShown(path, hidden = readHiddenViews()) {
+  if (path === "/Active") return shownTaskViews(hidden).length > 0;
+  return isViewShown(path, hidden);
+}
+
+/**
+ * Whether a "go to" (the command palette, the keyboard's g-keys) is
+ * offered for a page: never for one that is off. "/Active" there means
+ * Tasks, the place. Pages that can't be turned off always are.
+ * @param {string} path
+ * @param {string[]} [hidden]
+ */
+export function isGoToShown(path, hidden = readHiddenViews()) {
+  if (!HIDEABLE_VIEWS.includes(path)) return true;
+  return isPlaceShown(path, hidden);
+}
+
+/** The person's order of places, from this device. */
+export function readNavOrder() {
+  try {
+    const saved = read("navOrder");
+    if (saved) return sanitizeNavOrder(JSON.parse(saved));
+  } catch { /* unreadable: the default order */ }
+  return DEFAULT_NAV_ORDER;
+}
+
+/**
+ * The places in the navigation: the person's order, without the ones
+ * that are off.
+ * @param {string[]} [order]
+ * @param {string[]} [hidden]
+ */
+export function shownPlaces(order = readNavOrder(), hidden = readHiddenViews()) {
+  return order.filter((path) => isPlaceShown(path, hidden));
+}
+
+/**
  * The page the app opens on, and the view Tasks opens in.
  *
  * The opening page used to be able to name the board or Completed
@@ -88,10 +198,16 @@ export function saveStartSettings(change) {
   return { start, tasksView };
 }
 
-/** The address of Tasks as the person set it to open. */
+/**
+ * The address of Tasks as the person set it to open: the chosen view, or,
+ * if that view is off, the first of its views that is on.
+ */
 export function tasksPath() {
   const { tasksView } = readStartSettings();
-  return TASKS_VIEW_OPTIONS.find((option) => option.value === tasksView)?.path || "/Active";
+  const chosen = TASKS_VIEW_OPTIONS.find((option) => option.value === tasksView)?.path || "/Active";
+  const hidden = readHiddenViews();
+  if (isViewShown(chosen, hidden)) return chosen;
+  return shownTaskViews(hidden)[0]?.path || chosen;
 }
 
 /**
@@ -109,12 +225,32 @@ export function placePath(path) {
  * the list otherwise (a tag's count is of open tasks, so never Completed).
  */
 export function tagsPath() {
-  return tasksPath() === "/Groupings" ? "/Groupings" : "/Active";
+  const hidden = readHiddenViews();
+  const preferred = tasksPath() === "/Groupings" ? "/Groupings" : "/Active";
+  if (isViewShown(preferred, hidden)) return preferred;
+  return preferred === "/Active" ? "/Groupings" : "/Active";
+}
+
+/**
+ * Whether tags belong in the navigation: a tag opens its open tasks on the
+ * list or the board, so with both of those off there is nowhere to show them.
+ */
+export function tagsShown(hidden = readHiddenViews()) {
+  return isViewShown("/Active", hidden) || isViewShown("/Groupings", hidden);
+}
+
+/**
+ * The place the app opens on: the chosen one, or, if it is off, the first
+ * place in the navigation (so turning Home off moves the start along).
+ */
+export function startPlace() {
+  const { start } = readStartSettings();
+  return isPlaceShown(start) ? start : shownPlaces()[0] || start;
 }
 
 /** The address the app opens on. */
 export function startPath() {
-  return placePath(readStartSettings().start);
+  return placePath(startPlace());
 }
 
 /** Pages the app may open on: every place, and the two other task views. */

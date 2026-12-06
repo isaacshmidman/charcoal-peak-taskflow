@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, House, ListTodo, NotebookPen, Sun } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
-import { DEFAULT_NAV_ORDER, NAV_LABELS, sanitizeNavOrder, startPath, tagsPath, tasksPath } from "@/lib/navigation";
+import { NAV_LABELS, readHiddenViews, readNavOrder, shownPlaces, startPath, tagsPath, tagsShown, tasksPath } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { isDueByToday, openTasks, tagCounts } from "@/lib/task-views";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
@@ -23,39 +23,52 @@ export const NAV_ICONS = {
   "/Notes": NotebookPen,
 };
 
-function readNavOrder() {
-  try {
-    const saved = localStorage.getItem("navOrder");
-    if (saved) return sanitizeNavOrder(JSON.parse(saved));
-  } catch { /* unreadable: use the default order */ }
-  return DEFAULT_NAV_ORDER;
+/**
+ * Which pages are off (Settings → Appearance), kept current: it changes
+ * with the setting, and with another tab of the app changing it.
+ */
+export function useHiddenViews() {
+  const [hidden, setHidden] = useState(readHiddenViews);
+  useEffect(() => {
+    const onChange = () => setHidden(readHiddenViews());
+    window.addEventListener("navOrderChanged", onChange);
+    window.addEventListener("storage", onChange);
+    return () => {
+      window.removeEventListener("navOrderChanged", onChange);
+      window.removeEventListener("storage", onChange);
+    };
+  }, []);
+  return hidden;
 }
 
 /**
- * The places, in the person's order (Settings → Appearance), each with
- * where it leads (`to`: Tasks leads to the view it is set to open in),
- * the page the app opens on, and where a tag leads from outside Tasks.
+ * The places, in the person's order (Settings → Appearance) and without
+ * the ones turned off there, each with where it leads (`to`: Tasks leads
+ * to the view it is set to open in), the page the app opens on, where a
+ * tag leads from outside Tasks, and whether tags belong in it at all.
  */
 export function useNavItems() {
-  const [order, setOrder] = useState(readNavOrder);
-  const [defaultNav, setDefaultNav] = useState(startPath);
-  const [tasksTo, setTasksTo] = useState(tasksPath);
-  const [tagsTo, setTagsTo] = useState(tagsPath);
+  const read = () => ({ order: shownPlaces(readNavOrder()), defaultNav: startPath(), tasksTo: tasksPath(), tagsTo: tagsPath(), showTags: tagsShown() });
+  const [nav, setNav] = useState(read);
 
   useEffect(() => {
-    const onChange = () => { setOrder(readNavOrder()); setDefaultNav(startPath()); setTasksTo(tasksPath()); setTagsTo(tagsPath()); };
+    const onChange = () => setNav(read());
     window.addEventListener("navOrderChanged", onChange);
-    return () => window.removeEventListener("navOrderChanged", onChange);
+    window.addEventListener("storage", onChange);
+    return () => {
+      window.removeEventListener("navOrderChanged", onChange);
+      window.removeEventListener("storage", onChange);
+    };
   }, []);
 
   const items = useMemo(
     () =>
-      order
-        .map((path) => ({ path, to: path === "/Active" ? tasksTo : path, label: NAV_LABELS[path], icon: NAV_ICONS[path] }))
+      nav.order
+        .map((path) => ({ path, to: path === "/Active" ? nav.tasksTo : path, label: NAV_LABELS[path], icon: NAV_ICONS[path] }))
         .filter((item) => item.icon),
-    [order, tasksTo],
+    [nav.order, nav.tasksTo],
   );
-  return { items, defaultNav, tagsTo };
+  return { items, defaultNav: nav.defaultNav, tagsTo: nav.tagsTo, showTags: nav.showTags };
 }
 
 /**

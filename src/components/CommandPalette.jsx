@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
 import { fuzzyFilter } from "@/lib/fuzzy";
-import { placePath } from "@/lib/navigation";
+import { isGoToShown, placePath, readHiddenViews } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { cn } from "@/lib/utils";
 
@@ -109,21 +109,24 @@ export default function CommandPalette({ open, onOpenChange }) {
 
   const sections = useMemo(() => {
     const actionsHere = ACTION_COMMANDS.filter((a) => a.routes.includes(path));
+    // Pages turned off in Settings → Appearance aren't offered.
+    const hidden = readHiddenViews();
+    const goTo = NAV_COMMANDS.filter((c) => isGoToShown(c.path, hidden));
     const q = query.trim();
 
     if (!q) {
       const recentKeys = loadRecents();
-      const byKey = new Map([...actionsHere, ...NAV_COMMANDS].map((c) => [c.key, c]));
+      const byKey = new Map([...actionsHere, ...goTo].map((c) => [c.key, c]));
       const recents = recentKeys.map((k) => byKey.get(k)).filter(Boolean).slice(0, 4);
       const recentSet = new Set(recents.map((c) => c.key));
       return [
         recents.length && { title: "Recent", items: recents },
         { title: "Actions", items: actionsHere.filter((c) => !recentSet.has(c.key)) },
-        { title: "Go to", items: NAV_COMMANDS.filter((c) => !recentSet.has(c.key)) },
+        { title: "Go to", items: goTo.filter((c) => !recentSet.has(c.key)) },
       ].filter(Boolean);
     }
 
-    const commandMatches = fuzzyFilter(q, [...actionsHere, ...NAV_COMMANDS], (c) => c.label, 6);
+    const commandMatches = fuzzyFilter(q, [...actionsHere, ...goTo], (c) => c.label, 6);
     const tasks = excludeExternalEvents(queryClient.getQueryData(["tasks"]) || []).filter(
       (t) => !t.parent_id && t.status !== "done"
     );

@@ -27,7 +27,7 @@ const TAGS_SHOWN = 8;
 const rest = "text-ink-600 hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100";
 const chosen = "bg-selected font-semibold text-ink-900 dark:text-ink-50";
 
-export default function Sidebar({ items, counts, defaultNav, tagsTo = "/Active", collapsed, onToggleCollapsed, onSearch, online }) {
+export default function Sidebar({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, collapsed, onToggleCollapsed, onSearch, online }) {
   const { pathname } = useLocation();
   const tag = useTagFilter();
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
@@ -41,7 +41,8 @@ export default function Sidebar({ items, counts, defaultNav, tagsTo = "/Active",
     collapsed ? "mx-auto w-10 justify-center" : "mx-auto w-10 justify-center lg:mx-0 lg:w-auto lg:justify-start lg:px-2.5",
   );
 
-  const tags = counts.tags;
+  // With the list and the board both turned off, a tag has nowhere to open.
+  const tags = showTags ? counts.tags : [];
   const shownTags = allTags ? tags : tags.slice(0, TAGS_SHOWN);
 
   return (

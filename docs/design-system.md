@@ -84,8 +84,20 @@ its address so links and Back land where they meant.
   means the list itself (Home's "still due") may. A tag from outside
   Tasks opens the board for someone who chose the board, otherwise the
   list (its count is of open tasks, so never Completed).
+- **Any page can be turned off** (Settings → Appearance → Places and
+  views): every place, and List, Board and Completed one by one. Off
+  means out of the navigation: the sidebar, the phone's tabs and More,
+  the palette, the g-keys, the digit keys, the start-page and "opens as"
+  choices. A link to it still works. Tasks stays while any of its views
+  is on and leads to the first that is; a start page or view that is off
+  moves along to the next one that's on; tags go with the list and the
+  board both off; the last page on can't be turned off. Ask
+  `navigation.js` (`shownPlaces`, `isPlaceShown`, `isGoToShown`,
+  `shownTaskViews`) rather than listing places by hand, or a new list of
+  places will offer pages people turned off.
 - **Appearance is per device** (`settings/DefaultsSection.jsx`): theme
-  as three pictures of the app, how it opens, the order of places. The
+  as three pictures of the app, how it opens, which places are on and
+  their order. The
   pictures use fixed palette colours on purpose; they are the one place
   a light surface is drawn in dark mode.
 - **A count is the rows behind it.** The sidebar and the pages ask the

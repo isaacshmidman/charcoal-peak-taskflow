@@ -9,6 +9,16 @@ import {
   startPath,
   tagsPath,
   tasksPath,
+  HIDEABLE_VIEWS,
+  isGoToShown,
+  isPlaceShown,
+  readHiddenViews,
+  sanitizeHiddenViews,
+  saveHiddenViews,
+  shownPlaces,
+  shownTaskViews,
+  startPlace,
+  tagsShown,
 } from "./navigation";
 
 describe("navigation helpers", () => {
@@ -115,6 +125,104 @@ describe("how the app and Tasks open", () => {
     const heard = () => { told += 1; };
     window.addEventListener("navOrderChanged", heard);
     saveStartSettings({ tasksView: "board" });
+    window.removeEventListener("navOrderChanged", heard);
+    expect(told).toBe(1);
+  });
+});
+
+describe("turning pages off", () => {
+  beforeEach(() => window.localStorage.clear());
+  const off = (...paths: string[]) => saveHiddenViews(paths);
+
+  it("has everything on until something is turned off", () => {
+    expect(readHiddenViews()).toEqual([]);
+    expect(shownPlaces()).toEqual(DEFAULT_NAV_ORDER);
+    expect(shownTaskViews().map((view) => view.path)).toEqual(["/Active", "/Groupings", "/Completed"]);
+  });
+
+  it("takes a place out of the navigation, keeping the person's order", () => {
+    window.localStorage.setItem("navOrder", JSON.stringify(["/Notes", "/Home", "/Today", "/Calendar", "/Active"]));
+    off("/Home");
+    expect(shownPlaces()).toEqual(["/Notes", "/Today", "/Calendar", "/Active"]);
+    expect(isPlaceShown("/Home")).toBe(false);
+    expect(isGoToShown("/Home")).toBe(false);
+    // Pages that can't be turned off are always offered.
+    expect(isGoToShown("/Settings")).toBe(true);
+    expect(isGoToShown("/RecentlyDeleted")).toBe(true);
+  });
+
+  it("opens on the next place when the start page is turned off — Home, for someone who never chose", () => {
+    off("/Home");
+    expect(startPlace()).toBe("/Today");
+    expect(startPath()).toBe("/Today");
+    // A chosen start page that is still on is kept.
+    saveStartSettings({ start: "/Notes" });
+    expect(startPath()).toBe("/Notes");
+    off("/Home", "/Notes");
+    expect(startPath()).toBe("/Today");
+    // Turning it back on brings the choice back.
+    off("/Home");
+    expect(startPath()).toBe("/Notes");
+  });
+
+  it("keeps Tasks while any of its views is on, leading to the first one that is", () => {
+    off("/Active");
+    expect(isPlaceShown("/Active")).toBe(true);
+    expect(tasksPath()).toBe("/Groupings");
+    off("/Active", "/Groupings");
+    expect(tasksPath()).toBe("/Completed");
+    expect(shownPlaces()).toContain("/Active");
+    off("/Active", "/Groupings", "/Completed");
+    expect(isPlaceShown("/Active")).toBe(false);
+    expect(isGoToShown("/Active")).toBe(false);
+    expect(shownPlaces()).not.toContain("/Active");
+  });
+
+  it("follows Tasks' chosen view while it is on, and steps past it when it is off", () => {
+    saveStartSettings({ start: "/Active", tasksView: "board" });
+    expect(startPath()).toBe("/Groupings");
+    off("/Groupings");
+    expect(tasksPath()).toBe("/Active");
+    expect(startPath()).toBe("/Active");
+  });
+
+  it("sends tags to whichever of the list and the board is on, and drops them with both off", () => {
+    off("/Active");
+    expect(tagsPath()).toBe("/Groupings");
+    expect(tagsShown()).toBe(true);
+    saveStartSettings({ tasksView: "board" });
+    off("/Groupings");
+    expect(tagsPath()).toBe("/Active");
+    off("/Active", "/Groupings");
+    expect(tagsShown()).toBe(false);
+  });
+
+  it("never lets everything be turned off", () => {
+    off("/Today");
+    expect(saveHiddenViews([...HIDEABLE_VIEWS])).toEqual(["/Today"]);
+    expect(readHiddenViews()).toEqual(["/Today"]);
+    // A stored list that hides everything (hand-edited) hides nothing.
+    window.localStorage.setItem("hiddenViews", JSON.stringify(HIDEABLE_VIEWS));
+    expect(readHiddenViews()).toEqual([]);
+    // Everything but one is fine.
+    const allButNotes = HIDEABLE_VIEWS.filter((path) => path !== "/Notes");
+    off(...allButNotes);
+    expect(shownPlaces()).toEqual(["/Notes"]);
+    expect(startPath()).toBe("/Notes");
+  });
+
+  it("ignores pages it doesn't know, repeats and junk", () => {
+    expect(sanitizeHiddenViews(["/Today", "/Today", "/Settings", "/Bogus", 4])).toEqual(["/Today"]);
+    expect(sanitizeHiddenViews("nope")).toEqual([]);
+    window.localStorage.setItem("hiddenViews", "{not json");
+    expect(readHiddenViews()).toEqual([]);
+  });
+
+  it("tells the navigation about a change", () => {
+    let told = 0;
+    const heard = () => { told += 1; };
+    window.addEventListener("navOrderChanged", heard);
+    off("/Calendar");
     window.removeEventListener("navOrderChanged", heard);
     expect(told).toBe(1);
   });

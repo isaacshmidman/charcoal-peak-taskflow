@@ -230,6 +230,98 @@ test("appearance: Tasks opens in the view chosen for it, everywhere that leads t
   await expect(order.locator("> div").nth(2)).toContainText("Phone tab");
 });
 
+test("appearance: a page turned off leaves the navigation, search and the keyboard, and still opens from a link", async ({ page }) => {
+  await installMockBackend(page, { tasks, priorities: [priority] });
+  await page.goto("/Settings");
+  await page.getByRole("button", { name: /^Appearance/ }).click();
+  const sidebar = page.getByTestId("sidebar");
+  const places = page.getByTestId("nav-order");
+
+  // Home off: gone from the sidebar, and the app opens on the next place instead.
+  await places.getByRole("switch", { name: "Show Home" }).click();
+  await expect(places.getByRole("switch", { name: "Show Home" })).toHaveAttribute("aria-checked", "false");
+  await expect(sidebar.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Start page" })).toHaveText("Today");
+  // The rows that are left move up into the phone's three tabs.
+  await expect(places.getByText("Phone tab")).toHaveCount(3);
+  await expect(places.getByTestId("place-Active")).toContainText("Phone tab");
+
+  // The board off: it leaves the Tasks switch and "Tasks opens as".
+  await places.getByRole("switch", { name: "Show Tasks: board" }).click();
+  await page.getByRole("combobox", { name: "Tasks opens as" }).click();
+  await expect(page.getByRole("option")).toHaveText(["List", "Completed"]);
+  await page.keyboard.press("Escape");
+
+  // Remembered across a reload, and "/" opens on Today.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/Today$/);
+  await sidebar.getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/\/Active$/);
+  const views = page.getByRole("navigation", { name: "Task views" });
+  await expect(views.getByRole("link")).toHaveText(["List", "Completed"]);
+
+  // Not offered by the keyboard or the command palette.
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/Active$/);
+  await sidebar.getByRole("button", { name: "Search everything" }).click();
+  await page.keyboard.type("go to");
+  const palette = page.getByRole("dialog");
+  await expect(palette.getByText("Go to Today")).toBeVisible();
+  await expect(palette.getByText("Go to Home")).toHaveCount(0);
+  await expect(palette.getByText("Go to Tasks: board")).toHaveCount(0);
+  await closeDialogWithEscape(page);
+
+  // A link still opens it: off means out of the way, not broken.
+  await page.goto("/Groupings");
+  await expect(page.getByRole("heading", { name: /Tasks/ }).first()).toBeVisible();
+  await expect(views.getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+
+  // With only Completed left, Tasks leads there, the switch goes and so do tags.
+  await page.goto("/Settings");
+  await page.getByRole("button", { name: /^Appearance/ }).click();
+  await places.getByRole("switch", { name: "Show Tasks: list" }).click();
+  await expect(sidebar.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/Completed");
+  await expect(sidebar.getByRole("navigation", { name: "Tags" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Tasks opens as" })).toHaveCount(0);
+
+  // The last page that's on can't be turned off.
+  for (const name of ["Show Today", "Show Calendar", "Show Tasks", "Show Notes"]) {
+    const toggle = places.getByRole("switch", { name, exact: true });
+    if (name === "Show Notes") {
+      await expect(toggle).toBeDisabled();
+    } else {
+      await toggle.click();
+    }
+  }
+  await expect(sidebar.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Notes"]);
+  await expect(page.getByRole("combobox", { name: "Start page" })).toHaveText("Notes");
+
+  // Turning Tasks back on brings all three of its views.
+  await places.getByRole("switch", { name: "Show Tasks", exact: true }).click();
+  for (const view of ["list", "board", "completed"]) {
+    await expect(places.getByRole("switch", { name: `Show Tasks: ${view}` })).toHaveAttribute("aria-checked", "true");
+  }
+  await expect(places.getByRole("switch", { name: "Show Notes" })).toBeEnabled();
+});
+
+test("phone: with a place turned off, the next one takes its tab", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => window.localStorage.setItem("hiddenViews", JSON.stringify(["/Home", "/Calendar", "/Active", "/Groupings", "/Completed"])));
+  await installMockBackend(page, { tasks, priorities: [priority] });
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/Today$/);
+  const tabs = page.getByTestId("phone-tabs");
+  await expect(tabs.getByRole("link")).toHaveText(["Today", "Notes"]);
+  // + stays in the middle and More at the end, even with two tabs.
+  const add = await tabs.getByRole("button", { name: "New task" }).boundingBox();
+  expect(Math.abs(add!.x + add!.width / 2 - 195)).toBeLessThan(4);
+  await tabs.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("link", { name: "Tag home" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+});
+
 test("appearance: an old start page of the board still opens the board", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("defaultNav", "/Groupings"));
   await installMockBackend(page, { tasks, priorities: [priority] });

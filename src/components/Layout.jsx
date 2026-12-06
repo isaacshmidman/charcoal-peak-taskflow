@@ -24,6 +24,7 @@ import PhoneTabs from "@/components/nav/PhoneTabs";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { useNavCounts, useNavItems } from "@/components/nav/useNav";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { isViewShown } from "@/lib/navigation";
 
 /**
  * How wide a page may grow. Pages you look across (the calendar, the
@@ -52,7 +53,7 @@ function readCollapsed() {
 export default function Layout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { items, defaultNav, tagsTo } = useNavItems();
+  const { items, defaultNav, tagsTo, showTags } = useNavItems();
   const counts = useNavCounts();
   const online = useOnlineStatus();
   useOfflineData();
@@ -65,10 +66,11 @@ export default function Layout() {
   }, [collapsed]);
 
   // The phone's + button. A page with a form of its own opens it; from
-  // anywhere else (Settings, Completed) it goes to Today and opens there.
+  // anywhere else (Settings, Completed) it goes to Today and opens there,
+  // or to Home for someone who turned Today off and kept Home.
   const add = () => {
     if (ADDS_HERE.has(pathname)) emitShortcut(SHORTCUT_EVENTS.newTask);
-    else navigate("/Today", { state: { newTask: true } });
+    else navigate(!isViewShown("/Today") && isViewShown("/Home") ? "/Home" : "/Today", { state: { newTask: true } });
   };
 
   return (
@@ -78,12 +80,13 @@ export default function Layout() {
         counts={counts}
         defaultNav={defaultNav}
         tagsTo={tagsTo}
+        showTags={showTags}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onSearch={() => setPaletteOpen(true)}
         online={online}
       />
-      <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} onAdd={add} addLabel={pathname === "/Notes" ? "New note" : "New task"} />
+      <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={pathname === "/Notes" ? "New note" : "New task"} />
       {!online && (
         <OfflineStatus
           side="top"
