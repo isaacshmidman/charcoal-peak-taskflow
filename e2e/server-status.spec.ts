@@ -15,7 +15,10 @@ test("the admin sees the last backup and the last hour in Settings", async ({ pa
     priorities: [],
     currentUser: admin,
     serverStatus: {
-      backup: { on: true, newest: hoursAgo(0.5), count: 14, age_hours: 0.5, sound: true, problems: [], second_drive: { newest: "x", failure: null } },
+      backup: {
+        on: true, newest: hoursAgo(0.5), count: 14, age_hours: 0.5, sound: true, problems: [], second_drive: { newest: "x", failure: null },
+        rehearsal: { at: hoursAgo(1), backup: "x", ok: true, problems: [] },
+      },
       timings: { requests: 1204, half_ms: 9, p95_ms: 28, slow: 0, failed: 0, since: hoursAgo(0.5) },
     },
   });
@@ -23,18 +26,23 @@ test("the admin sees the last backup and the last hour in Settings", async ({ pa
   const backup = page.getByTestId("server-status-backup");
   await expect(backup).toContainText(/Last backup\s*Today, .* · 14 kept · on the second drive/);
   await expect(backup).toHaveAttribute("data-trouble", "false");
+  await expect(page.getByTestId("server-status-rehearsal")).toContainText(/Last rehearsal\s*Passed, /);
+  await expect(page.getByTestId("server-status-rehearsal")).toHaveAttribute("data-trouble", "false");
   await expect(page.getByTestId("server-status-timings")).toContainText("Last hour1,204 requests, 95% under 28 ms");
   // Nothing here makes or puts back a backup.
   await expect(page.getByTestId("server-status").getByRole("button")).toHaveCount(0);
 });
 
-test("a backup that stopped three days ago is red, with what to do", async ({ page }) => {
+test("a backup that stopped three days ago, and a failed rehearsal, are red, with what to do", async ({ page }) => {
   await installMockBackend(page, {
     tasks: [],
     priorities: [],
     currentUser: admin,
     serverStatus: {
-      backup: { on: true, newest: hoursAgo(75), count: 14, age_hours: 75, sound: true, problems: [], second_drive: null },
+      backup: {
+        on: true, newest: hoursAgo(75), count: 14, age_hours: 75, sound: true, problems: [], second_drive: null,
+        rehearsal: { at: hoursAgo(80), backup: "2026-12-03_03-12-40", ok: false, problems: ["A file is missing: a.jpg"] },
+      },
       timings: { requests: 0, half_ms: null, p95_ms: null, slow: 0, failed: 0, since: hoursAgo(0.2) },
     },
   });
@@ -42,6 +50,9 @@ test("a backup that stopped three days ago is red, with what to do", async ({ pa
   const backup = page.getByTestId("server-status-backup");
   await expect(backup).toHaveAttribute("data-trouble", "true");
   await expect(backup).toContainText("No new backup for 3 days");
+  const rehearsal = page.getByTestId("server-status-rehearsal");
+  await expect(rehearsal).toHaveAttribute("data-trouble", "true");
+  await expect(rehearsal).toContainText("Putting back 2026-12-03_03-12-40 failed: A file is missing: a.jpg");
   await expect(page.getByTestId("server-status-timings")).toContainText("Nothing asked yet");
 });
 

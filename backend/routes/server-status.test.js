@@ -28,7 +28,7 @@ beforeEach(async () => {
     host: "127.0.0.1", port: 0, appId: APP_ID, appName: "Zephyrly Test", publicAppUrl: "http://127.0.0.1:4173",
     dbFile: join(tempDir, "taskflow.sqlite"), sessionCookieName: "taskflow_test_session", sessionTtlDays: 30,
     deletedTaskRetentionDays: 7, allowAnyPassword: false, googleMode: "disabled", integrationsEnabled: false,
-    syncIntervalMs: 60000, notificationPollMs: 60000, backups: true,
+    syncIntervalMs: 60000, notificationPollMs: 60000, backups: true, backupRehearsals: false,
   };
   db = createDatabase(config);
   server = http.createServer(createRequestHandler(config, db));
@@ -73,7 +73,7 @@ describe("GET /server-status", () => {
     const res = await status(cookie);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.backup).toEqual({ on: true, newest: null, count: 0, age_hours: null, sound: null, problems: [], second_drive: null });
+    expect(body.backup).toEqual({ on: true, newest: null, count: 0, age_hours: null, sound: null, problems: [], second_drive: null, rehearsal: null });
     // This very request isn't counted until it is answered; the ones before it are.
     expect(body.timings).toMatchObject({ slow: 0, failed: 0 });
     expect(typeof body.timings.requests).toBe("number");

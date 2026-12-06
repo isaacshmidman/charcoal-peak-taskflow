@@ -5,10 +5,12 @@
  * backend/routes/server-status.js).
  *
  *   Last backup   Today, 03:12 · 14 kept · on the second drive
+ *   Last rehearsal  Passed, Yesterday, 02:00
  *   Last hour     1,204 requests, 95% under 28 ms
  *
  * Red, the colour for trouble only, when the newest backup is over 48
- * hours old, its check failed, or the copy to the second drive failed.
+ * hours old, its check failed, the copy to the second drive failed, or
+ * the last weekly rehearsal of putting one back failed.
  * There is no button that makes or restores a backup: a restore stays a
  * deliberate act at the terminal (docs/backups.md).
  */
@@ -47,6 +49,21 @@ export function describeBackups(backup, now = new Date()) {
   if (backup.sound === false) trouble.push(`The newest backup failed its check: ${(backup.problems || []).join(" ")}`);
   if (backup.second_drive?.failure) trouble.push(`The copy to the second drive failed: ${backup.second_drive.failure}`);
   return { text: parts.join(" · "), trouble };
+}
+
+/**
+ * What the rehearsal line says: the weekly proof that the newest backup
+ * can be put back (backend/backup.js, rehearseIfDue).
+ * @returns {{ text: string, trouble: string[] }}
+ */
+export function describeRehearsal(rehearsal, now = new Date()) {
+  if (!rehearsal) return { text: "Not yet: once a week, 02:00–05:00 server time", trouble: [] };
+  const when = whenLabel(rehearsal.at, now);
+  if (rehearsal.ok) return { text: `Passed, ${when}`, trouble: [] };
+  return {
+    text: `Failed, ${when}`,
+    trouble: [`Putting back ${rehearsal.backup} failed: ${(rehearsal.problems || []).join(" ")} Try it at the terminal: docker compose exec taskflow node backend/scripts/backup.js rehearse`],
+  };
 }
 
 /** "1,204 requests, 95% under 28 ms" */
@@ -93,9 +110,13 @@ export default function ServerSection() {
     );
   }
   const backups = describeBackups(data.backup);
+  const rehearsal = describeRehearsal(data.backup?.rehearsal);
   return (
     <div className="ds-list" data-testid="server-status">
       <Row label="Last backup" value={backups.text} trouble={backups.trouble} testId="server-status-backup" />
+      {data.backup?.on || data.backup?.rehearsal ? (
+        <Row label="Last rehearsal" value={rehearsal.text} trouble={rehearsal.trouble} testId="server-status-rehearsal" />
+      ) : null}
       <Row label="Last hour" value={describeTimings(data.timings)} testId="server-status-timings" />
     </div>
   );
