@@ -84,34 +84,6 @@ and 05:00 server time.
 **Done when:** a test with a fake clock sees one rehearsal in eight days,
 not eight; item 3's row shows its result.
 
-## 5. Tests that run here the way CI runs them
-
-**For:** this round CI failed twice on things that passed here. Both
-causes were differences between this Mac and CI: a settings file CI
-doesn't have (`.env.local`, `.env.e2e` name an app id; both are
-git-ignored), and speed (CI's browser is several times slower, so a key
-pressed the instant a dialog appeared was lost).
-
-**Change:**
-- `scripts/verify-as-ci.sh`: `VITE_APP_ID= npx vitest run`, then
-  `CI=1 VITE_APP_ID= npx playwright test --project=chromium --workers=2`
-  with `node_modules/.vite` moved aside for the run and put back after.
-  Add it to the pre-push gates in the README.
-- `.github/workflows/*.yml`, e2e job: after "Run Playwright", an
-  `actions/upload-artifact@v4` step with `if: failure()` and
-  `path: test-results/`, so a CI failure comes with its screenshot and
-  video. This round the cause had to be guessed and then reproduced.
-- `e2e/utils/dialogs.ts`: move `closeDialogWithEscape` (now in
-  `e2e/navigation.spec.ts`) and `dismissByClickingOutside` (in
-  `e2e/task-flows.spec.ts`) there, and use the first at the 18 other
-  places a test presses Escape straight after a dialog or popover appears
-  (`home.spec.ts`, `task-flows.spec.ts`, `notes.spec.ts`). They pass in
-  CI today; they have the same race.
-
-**Done when:** the script passes here, and breaking either thing on
-purpose (remove the app id line from the test, press Escape once) makes
-it fail here before CI sees it.
-
 ## 6. The offline copy: kept by the browser, and checked on a phone
 
 **For:** two things about the IndexedDB move were not proven.
@@ -171,9 +143,9 @@ screen.
 **Where to look next time:** the test backend (`src/lib/mockBackend.js`)
 ignores the create key the real server uses to refuse a second create
 (`created_once`), so a create sent twice makes two records there but not
-on the real server. If it fails again, have the e2e job keep
-`test-results/` (item 5) and read whether the backend held two records or
-the page drew one twice.
+on the real server. If it fails again, the e2e job now keeps
+`test-results/` (the run's `playwright-results` artifact): read whether
+the backend held two records or the page drew one twice.
 
 ## 9. Decisions that are Isaac's, not work to start
 

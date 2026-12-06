@@ -136,6 +136,16 @@ TASKFLOW_GOOGLE_REDIRECT_URL=http://127.0.0.1:8787/api/apps/auth/google/callback
 
 GitHub Actions now runs `.github/workflows/verify.yml` on pushes and pull requests. It runs the standard verification pipeline plus a Playwright Chromium job for browser-level coverage.
 
+When the Playwright job fails, its screenshots, videos and the HTML report are kept as the run's `playwright-results` artifact (Actions → the run → Artifacts) for 14 days.
+
+### Before you push
+
+```bash
+./scripts/verify-as-ci.sh
+```
+
+It runs `npm run verify` and then the Playwright suite the way CI does: with `CI=1`, two workers, no git-ignored `.env*` files (they are moved aside and put back), an empty `VITE_APP_ID`, and Vite's dependency cache rebuilt from nothing. `npm run verify:all` is quicker but uses this machine's settings files, so a test can pass there and fail on CI.
+
 ## Backend Contract
 
 The frontend expects a backend that exposes:

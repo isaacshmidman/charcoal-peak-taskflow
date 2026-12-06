@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockBackend } from "./utils/mockBackend";
+import { closeDialogWithEscape, dismissByClickingOutside } from "./utils/dialogs";
 import { holdToast, toastSays } from "./utils/toast";
 
 // A day as the app writes it, in this machine's own time. (Read through
@@ -43,21 +44,6 @@ const getPendingMutationCount = (page: Page) =>
     const key = Object.keys(localStorage).find((entry) => entry.startsWith("taskflow_pending_mutations"));
     return JSON.parse(localStorage.getItem(key || "") || "[]").length;
   });
-
-/**
- * Click outside a Radix dialog until it closes. Radix starts listening for
- * outside presses one tick after the dialog mounts (setTimeout 0), so a
- * click fired the instant it becomes visible can land before the listener
- * exists and be ignored — which a slow CI runner hit. Retrying still fails
- * if outside clicks stop dismissing; it just can't lose that race.
- */
-async function dismissByClickingOutside(page: Page, dialogText: string) {
-  const dialog = page.getByText(dialogText);
-  await expect(async () => {
-    await page.mouse.click(10, 10);
-    await expect(dialog).toHaveCount(0, { timeout: 500 });
-  }).toPass({ timeout: 10_000 });
-}
 
 async function swipeTaskCard(page: Page, card: Locator) {
   const box = await card.boundingBox();
@@ -612,7 +598,7 @@ test("cancelling the new-task form creates nothing, and the create button is the
   await page.getByRole("button", { name: /new task/i }).click();
   await page.getByTestId("task-form-title").fill("escaped task");
   await page.waitForTimeout(900);
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId("task-form-dialog"));
   await expect(page.getByTestId("task-form-dialog")).toBeHidden();
   expect((await api.getState()).tasks.length).toBe(0);
 
@@ -961,7 +947,7 @@ test("Escape in the link box closes the link box, not the whole form", async ({ 
 
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByTestId("richtext-link-input")).toBeFocused();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId("richtext-link-input"));
   await expect(page.getByTestId("richtext-link-input")).toBeHidden();
   // The half-written task is still there.
   await expect(form).toBeVisible();
@@ -973,7 +959,7 @@ test("Escape in the link box closes the link box, not the whole form", async ({ 
   // All of it shows: the form's scrolling body used to cut the top off.
   await expect(page.getByTestId("richtext-style-paragraph")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("richtext-clear-formatting")).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId("richtext-style-h1"));
   await expect(page.getByTestId("richtext-style-h1")).toBeHidden();
   await expect(form).toBeVisible();
 });
@@ -1102,7 +1088,7 @@ test("undoing a delete brings the task back with its files", async ({ page }) =>
   await expect(card.getByTitle("1 attachment")).toBeVisible();
   await card.click();
   await expect(page.getByText("Return.pdf")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page);
 
   await page.goto("/Settings");
   await page.getByText("Search attachments and check storage").click();
