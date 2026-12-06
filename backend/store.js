@@ -932,6 +932,29 @@ export function findUserByEmail(db, appId, email) {
   return db.prepare("SELECT * FROM users WHERE app_id = ? AND LOWER(email) = ?").get(appId, String(email).toLowerCase());
 }
 
+/**
+ * Admins of an app: the people who see Settings → Server. The first
+ * account made by signing up becomes one (auth.js); accounts that came in
+ * by import don't, so a server filled by import has none until someone is
+ * made one (scripts/make-admin.js).
+ */
+export function listAdmins(db, appId) {
+  return db.prepare("SELECT id, email FROM users WHERE app_id = ? AND role = 'admin' ORDER BY created_date").all(appId);
+}
+
+/**
+ * Make an account admin, or a regular user again. Takes effect at the
+ * person's next request: the role is read from the database each time.
+ * @returns {{ email: string, role: string, was: string } | null} null when no account has that email
+ */
+export function setUserRole(db, { appId, email, role }) {
+  if (role !== "admin" && role !== "user") throw new Error(`A role is "admin" or "user", not "${role}".`);
+  const user = findUserByEmail(db, appId, String(email || "").trim());
+  if (!user) return null;
+  db.prepare("UPDATE users SET role = ?, updated_date = ? WHERE id = ?").run(role, new Date().toISOString(), user.id);
+  return { email: user.email, role, was: user.role || "user" };
+}
+
 export function upsertImportedUser(db, { appId, id, email, fullName = "", role = "user", provider = "import" }) {
   if (!email) return null;
   const now = new Date().toISOString();
@@ -943,7 +966,15 @@ export function upsertImportedUser(db, { appId, id, email, fullName = "", role =
         SET full_name = ?, role = ?, auth_provider = ?, updated_date = ?
         WHERE app_id = ? AND LOWER(email) = ?
       `
-    ).run(fullName || existing.full_name || "", role || existing.role || "user", provider, now, appId, String(email).toLowerCase());
+    ).run(
+      fullName || existing.full_name || "",
+      // Importing again never takes admin away from someone who has it.
+      existing.role === "admin" ? "admin" : role || existing.role || "user",
+      provider,
+      now,
+      appId,
+      String(email).toLowerCase()
+    );
     return db.prepare("SELECT * FROM users WHERE app_id = ? AND LOWER(email) = ?").get(appId, String(email).toLowerCase());
   }
 
