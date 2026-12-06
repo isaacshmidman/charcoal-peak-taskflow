@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMockBackend } from "./utils/mockBackend";
+import { closeDialogWithEscape } from "./utils/dialogs";
 
 /**
  * Getting around: the sidebar on a wide screen, the tab bar on a phone,
@@ -116,19 +117,6 @@ test("sidebar: folding it to icons is remembered, and the page takes the room", 
   await page.getByRole("button", { name: "Unfold the sidebar" }).click();
   await expect.poll(width).toBe(240);
 });
-
-/**
- * Close the open dialog with Escape. A dialog starts hearing keys a moment
- * after it is drawn, so on a slow machine (CI) a key pressed the instant it
- * appears is lost: nobody types that fast, but a test does. Pressing again
- * still fails if Escape ever stops closing it.
- */
-async function closeDialogWithEscape(page: Page) {
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
-}
 
 test("phone: tabs have words, + adds from anywhere, and More holds the rest", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

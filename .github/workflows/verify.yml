@@ -50,6 +50,20 @@ jobs:
       - name: Run Playwright
         run: npm run test:e2e
 
+      # A failure comes with its screenshot, video and report, instead of
+      # having to be guessed at and reproduced (playwright.config keeps
+      # them for failed tests only).
+      - name: Keep what the failed tests saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
   # The image the server runs: it builds, starts, converts an iPhone photo,
   # and builds again after a source change with no network at all, which
   # is what lets a deploy survive the box losing its internet (Dockerfile).

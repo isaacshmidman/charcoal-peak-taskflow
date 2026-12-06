@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMockBackend } from "./utils/mockBackend";
+import { closeDialogWithEscape } from "./utils/dialogs";
 import { holdToast, toastSays } from "./utils/toast";
 
 /**
@@ -265,7 +266,7 @@ test("Advanced settings: a 5-minute gap ends every slot 5 minutes before the nex
 
   // Only the slot next to a change moves, when chosen.
   await page.getByRole("radio", { name: /Only change the slot next to it/ }).click();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId("schedule-settings-panel"));
   await page.getByRole("textbox", { name: "End of 7:00 AM – 7:55 AM, minutes" }).click();
   await page.keyboard.type("25");
   expect((await slotRanges(page)).slice(7, 10)).toEqual(["7:00 AM – 7:25 AM", "7:30 AM – 8:55 AM", "9:00 AM – 9:55 AM"]);
@@ -323,7 +324,7 @@ test("a pinned setting is where every new schedule starts", async ({ page }) => 
   await page.getByRole("button", { name: "Pin when the day starts for every new schedule" }).click();
   await expect(page.getByRole("button", { name: "Pin when the day starts for every new schedule" })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => ((await api.getState()) as any).scheduleDefaults).toEqual({ dayStart: 7 * 60 });
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId("schedule-settings-panel"));
 
   await page.getByTestId("new-note-button").click();
   await page.getByRole("switch", { name: "Schedule builder" }).click();

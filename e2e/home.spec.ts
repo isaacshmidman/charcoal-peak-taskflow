@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMockBackend } from "./utils/mockBackend";
+import { closeDialogWithEscape } from "./utils/dialogs";
 
 /**
  * Home: a page of blocks the person arranges. What each block shows is
@@ -112,7 +113,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   await block(page, "overdue").getByRole("button", { name: "Send the invoice", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByTestId("task-form-title")).toHaveValue("Send the invoice");
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Done this week lists what was finished; unticking one there puts it back.
@@ -124,7 +125,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   // An event on the schedule opens, like a task does.
   await block(page, "schedule").getByRole("button", { name: /Team check-in/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // A bar of the week opens its day: what is on it, usable there, and a task can be added on it.
@@ -147,7 +148,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   await todayCell.click();
   await expect(page.getByTestId(`home-peek-${day(0)}`).getByText("Team check-in")).toBeVisible();
   await expect(page.getByTestId(`home-peek-${day(0)}`).getByText("Back up the laptop")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-peek-/));
   const thisMonth = await page.getByTestId("home-month-label").textContent();
   await block(page, "month").getByRole("button", { name: "Next month" }).click();
   await expect(page.getByTestId("home-month-label")).not.toHaveText(thisMonth!);
@@ -189,16 +190,16 @@ test("Home: Customize moves, widens, removes and adds blocks, and the page stays
   // Everything else about a block is in its settings panel.
   await openSettings(page, "Today");
   await expect(page.getByRole("button", { name: "Move Today earlier" })).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
   await openSettings(page, "Month");
   await expect(page.getByRole("button", { name: "Move Month later" })).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
 
   await openSettings(page, "Schedule");
   await page.getByRole("button", { name: "Move Schedule earlier" }).click();
   // The page redraws a moment after the press: wait for it, don't read at once.
   await expect.poll(async () => (await order(page)).slice(0, 2)).toEqual(["schedule", "today"]);
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
 
   // With the keyboard on a grip, the arrow keys move the block. (The panel
   // hands the keyboard back to its button as it closes: wait for that.)
@@ -217,7 +218,7 @@ test("Home: Customize moves, widens, removes and adds blocks, and the page stays
   await expect.poll(() => width("today")).toBeGreaterThan(half * 1.9);
   await page.getByRole("group", { name: "Width of Today" }).getByRole("button", { name: "Narrow" }).click();
   await expect.poll(() => width("today")).toBeLessThan(half * 0.75);
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
 
   await page.getByRole("button", { name: "Remove By tag" }).click();
   await expect(block(page, "tags")).toHaveCount(0);
@@ -271,7 +272,7 @@ test("Home on a phone: one column, and + opens the task form here", async ({ pag
   await tabs.getByRole("button", { name: "New task" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(/\/Home$/);
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page);
 
   // Width is a laptop's business: on a phone only order and removal are offered.
   await page.getByRole("button", { name: "Customize", exact: true }).click();
@@ -314,15 +315,15 @@ test("Home: drag a block to a new place, set a block's own rows and days, and gi
   await openSettings(page, "Today");
   expect((await block(page, "today").boundingBox())!.height).toBe(before);
   await page.getByRole("group", { name: "Rows in Today" }).getByRole("button", { name: "3", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
   await openSettings(page, "Deadlines");
   await page.getByRole("group", { name: "Days ahead in Deadlines" }).getByRole("button", { name: "7", exact: true }).click();
   await expect(page.getByTestId("home-count-deadlines")).toHaveText("next 7 days");
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
   // A block with nothing of its own to set still has its width and its place.
   await openSettings(page, "Month");
   await expect(page.getByTestId("home-settings-month").getByRole("group")).toHaveCount(1);
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
 
   // "One tag" arrives pointed at the busiest tag, and can be pointed elsewhere.
   await page.getByRole("button", { name: "Add One tag" }).click();
@@ -333,7 +334,7 @@ test("Home: drag a block to a new place, set a block's own rows and days, and gi
   await page.getByRole("option", { name: "home", exact: true }).click();
   await expect(page.getByRole("region", { name: "#home" })).toBeVisible();
   await expect(page.getByTestId("home-count-tag")).toHaveText("4");
-  await page.keyboard.press("Escape");
+  await closeDialogWithEscape(page, page.getByTestId(/^home-settings-/));
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
 
