@@ -27,7 +27,7 @@ const DEPLOYING = { site: { kind: "http", status: 502 }, local: false };
  *
  * @param {any} [options]
  */
-function setup({ env = {}, saved = null, host = { image: "sha256:img", project: "taskflow" }, saveWorks = true, tunnel = TUNNEL, restartFails = false, uptimeMs = 2 * 24 * HOUR, appHealthyInDocker = false } = {}) {
+function setup({ env = {}, saved = null, host = { image: "sha256:img", project: "taskflow" }, saveWorks = true, tunnel = TUNNEL, restartFails = false, uptimeMs = 2 * 24 * HOUR, appHealthyInDocker = false, tunnelExit = { exitCode: 0, error: "", oomKilled: false, restartPolicy: "always" } } = {}) {
   let minute = 0;
   /** @type {any} */
   let world = UP;
@@ -39,6 +39,8 @@ function setup({ env = {}, saved = null, host = { image: "sha256:img", project: 
   let stored = saved;
   /** @type {any} what Docker says about the tunnel container right now */
   let tunnelNow = tunnel;
+  /** @type {any} how Docker says it last stopped */
+  let exitNow = tunnelExit;
   const config = readConfig({ WATCHDOG_SITE_URL: "https://example.test/api/health", WATCHDOG_ALLOW_BOX_RESTART: "true", ...env });
   const watchdog = createWatchdog({
     config,
@@ -59,6 +61,11 @@ function setup({ env = {}, saved = null, host = { image: "sha256:img", project: 
         expect([project, service]).toEqual(["taskflow", "taskflow"]);
         if (appHealthyInDocker instanceof Error) throw appHealthyInDocker;
         return appHealthyInDocker;
+      },
+      exitInfo: async (id) => {
+        expect(id).toBe(tunnelNow?.id);
+        if (exitNow instanceof Error) throw exitNow;
+        return exitNow;
       },
       tailLogs: async () => ["ERR Connection terminated", "INF Retrying connection in up to 1m4s"],
       restart: async (id) => {
@@ -91,6 +98,7 @@ function setup({ env = {}, saved = null, host = { image: "sha256:img", project: 
     stored: () => stored,
     set: (next) => { world = next; },
     setTunnel: (next) => { tunnelNow = next; },
+    setExit: (next) => { exitNow = next; },
     /** Check once a minute for `minutes`, starting with a check right now. */
     async run(minutes) {
       for (let i = 0; i < minutes; i += 1) {
@@ -211,7 +219,78 @@ describe("when Docker's networking is what broke", () => {
   });
 });
 
+describe("a tunnel that crashed and was never started again", () => {
+  // 2026-12-01: cloudflared couldn't look up Cloudflare's addresses a minute
+  // after the box restarted, gave up (exit code 1), and nothing restarted it.
+  const CRASHED = { exitCode: 1, error: "", oomKilled: false, restartPolicy: "no" };
+
+  it("is started again after five minutes — where it once stayed down for 4½ days", async () => {
+    const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: CRASHED });
+    t.set(TUNNEL_DOWN);
+    await t.run(6);
+    expect(t.actions).toEqual(["5: restart tunnel1"]);
+    const said = t.log.find((line) => line.startsWith("5: The site has been unreachable"));
+    expect(said).toContain("The tunnel container (taskflow-cloudflared-1) isn't running: it crashed (exit code 1; restart policy: no) and nothing started it again, so it's being started now.");
+    expect(t.log.some((line) => line.includes("being left alone"))).toBe(false);
+
+    // Back up: nothing more happens.
+    t.setTunnel(TUNNEL);
+    t.set(UP);
+    await t.run(60);
+    expect(t.actions).toEqual(["5: restart tunnel1"]);
+  });
+
+  it("says what Docker said went wrong, and counts running out of memory", async () => {
+    const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: { exitCode: 137, error: "", oomKilled: true, restartPolicy: "always" } });
+    t.set(TUNNEL_DOWN);
+    await t.run(6);
+    expect(t.actions).toEqual(["5: restart tunnel1"]);
+    expect(t.log.join("\n")).toContain("it crashed (it ran out of memory; restart policy: always)");
+
+    const u = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: { ...CRASHED, exitCode: 2, error: "failed to create task: no space left on device" } });
+    u.set(TUNNEL_DOWN);
+    await u.run(6);
+    expect(u.log.join("\n")).toContain("it crashed (exit code 2: failed to create task: no space left on device; restart policy: no)");
+  });
+
+  it("if it crashes again, the usual next step still follows: the box is restarted", async () => {
+    const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: CRASHED });
+    t.set(TUNNEL_DOWN);
+    await t.run(20);
+    expect(t.actions.map((a) => a.replace(/ \(recorded.*/, ""))).toEqual(["5: restart tunnel1", "15: host systemctl reboot"]);
+  });
+
+  it("but not if a person stops it in the meantime", async () => {
+    const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: CRASHED });
+    t.set(TUNNEL_DOWN);
+    await t.run(10); // started again at minute 5
+    t.setExit({ exitCode: 0, error: "", oomKilled: false, restartPolicy: "always" });
+    await t.run(20);
+    expect(t.actions).toEqual(["5: restart tunnel1"]);
+    expect(t.log.filter((line) => line.includes("Not restarting the box: the tunnel container has since been stopped"))).toHaveLength(1);
+  });
+
+  it("when Docker can't say how it stopped, it's treated as stopped by a person and left alone", async () => {
+    for (const exit of [new Error("Docker didn't answer within 20s"), { exitCode: Number.NaN, error: "", oomKilled: false, restartPolicy: "none" }]) {
+      const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: exit });
+      t.set(TUNNEL_DOWN);
+      await t.run(90);
+      expect(t.actions).toEqual([]);
+      expect(t.log.filter((line) => line.includes("has been stopped, not crashed"))).toHaveLength(1);
+    }
+  });
+});
+
 describe("a tunnel someone stopped on purpose", () => {
+  it("is left alone whatever exit code a stop leaves behind", async () => {
+    for (const exitCode of [0, 130, 137, 143]) {
+      const t = setup({ tunnel: { ...TUNNEL, state: "exited" }, tunnelExit: { exitCode, error: "", oomKilled: false, restartPolicy: "always" } });
+      t.set(TUNNEL_DOWN);
+      await t.run(60);
+      expect(t.actions, String(exitCode)).toEqual([]);
+    }
+  });
+
   for (const state of ["exited", "created", "paused"]) {
     it(`is left alone when it's "${state}" — not started again, and the box isn't restarted over it`, async () => {
       const t = setup({ tunnel: { ...TUNNEL, state } });

@@ -17,7 +17,7 @@
  */
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { uptime } from "node:os";
-import { classify, decide, nextIncident, NEVER_REBOOTED, NO_INCIDENT } from "./decide.js";
+import { classify, decide, exitedByCrash, nextIncident, NEVER_REBOOTED, NO_INCIDENT } from "./decide.js";
 import { CHECK_COMMAND, createDockerClient, REBOOT_COMMAND } from "./docker.js";
 import { networkEvidence, probeInternet, probeLocal, probeSite } from "./probes.js";
 
@@ -163,7 +163,10 @@ export function createLog(dir, now) {
   };
 }
 
-/** Container states that mean "a person stopped this", not "it crashed". */
+/**
+ * Container states that can mean "a person stopped this". An exited one may
+ * instead have crashed — its exit code says which (crashOf).
+ */
 const STOPPED_ON_PURPOSE = ["exited", "created", "paused"];
 /**
  * The box is only restarted for a tunnel that was already in place this
@@ -190,7 +193,7 @@ const VERDICT_TEXT = {
  *     internet: () => Promise<boolean>,
  *     evidence: () => Record<string, string>,
  *   },
- *   docker: Pick<ReturnType<typeof createDockerClient>, "findService" | "isHealthy" | "tailLogs" | "restart" | "runOnHost">,
+ *   docker: Pick<ReturnType<typeof createDockerClient>, "findService" | "isHealthy" | "exitInfo" | "tailLogs" | "restart" | "runOnHost">,
  *   store: ReturnType<typeof createStore>,
  *   log: (message: string) => void,
  *   clock: { mono: () => number, wall: () => number, uptimeMs: () => number },
@@ -215,6 +218,26 @@ export function createWatchdog({ config, probes, docker, store, log, clock, host
   /** @param {Record<string, string>} evidence */
   const summarize = (evidence) => Object.entries(evidence).map(([key, value]) => `${key}: ${value}`).join("; ");
 
+  /**
+   * For a tunnel container that has exited: what went wrong, if it crashed.
+   * Null if a person stopped it — or if Docker can't say, so it's left
+   * alone as before.
+   *
+   * @param {{ id: string, state: string }} tunnel
+   * @returns {Promise<string | null>}
+   */
+  async function crashOf(tunnel) {
+    if (tunnel.state !== "exited") return null;
+    try {
+      const exit = await docker.exitInfo(tunnel.id);
+      if (!exitedByCrash(exit)) return null;
+      const what = exit.oomKilled ? "it ran out of memory" : `exit code ${exit.exitCode}${exit.error ? `: ${exit.error.slice(0, 200)}` : ""}`;
+      return `${what}; restart policy: ${exit.restartPolicy}`;
+    } catch {
+      return null;
+    }
+  }
+
   async function restartTunnel(/** @type {string} */ why) {
     /** @type {Awaited<ReturnType<Deps["docker"]["findService"]>>} */
     let tunnel = null;
@@ -231,17 +254,24 @@ export function createWatchdog({ config, probes, docker, store, log, clock, host
       lastNote = "no-tunnel";
       return;
     }
+    let crashNote = "";
     if (STOPPED_ON_PURPOSE.includes(tunnel.state)) {
-      // Docker restarts a crashed tunnel by itself (restart: always), so a
-      // stopped one was stopped by a person. Leave it — and since nothing
-      // was tried, the box isn't restarted over it either.
-      if (lastNote !== "tunnel-stopped") {
-        log(`${why} But the tunnel container (${tunnel.name}) has been stopped, not crashed (state: ${tunnel.state}), so it's being left alone. To bring it back: docker compose start ${config.tunnelService}`);
+      const crash = await crashOf(tunnel);
+      if (!crash) {
+        // Stopped by a person. Leave it — and since nothing was tried, the
+        // box isn't restarted over it either.
+        if (lastNote !== "tunnel-stopped") {
+          log(`${why} But the tunnel container (${tunnel.name}) has been stopped, not crashed (state: ${tunnel.state}), so it's being left alone. To bring it back: docker compose start ${config.tunnelService}`);
+        }
+        lastNote = "tunnel-stopped";
+        return;
       }
-      lastNote = "tunnel-stopped";
-      return;
+      // Docker was meant to bring a crashed tunnel back by itself (restart:
+      // always), and doesn't always: on 2026-12-01 one that failed to look
+      // up Cloudflare's addresses just after a restart stayed down 4½ days.
+      crashNote = ` The tunnel container (${tunnel.name}) isn't running: it crashed (${crash}) and nothing started it again, so it's being started now.`;
     }
-    log(`${why} Network: ${summarize(probes.evidence())}.`);
+    log(`${why}${crashNote} Network: ${summarize(probes.evidence())}.`);
     try {
       const lines = await docker.tailLogs(tunnel.id, 15);
       log(`Tunnel (${tunnel.name}, ${tunnel.state}) last said:\n${lines.map((line) => `    ${line.slice(0, 300)}`).join("\n")}`);
@@ -276,7 +306,7 @@ export function createWatchdog({ config, probes, docker, store, log, clock, host
       return `Docker couldn't be asked about the tunnel container (${/** @type {Error} */ (error).message})`;
     }
     if (!tunnel) return `there's no longer a single "${config.tunnelService}" container`;
-    if (STOPPED_ON_PURPOSE.includes(tunnel.state)) return "the tunnel container has since been stopped";
+    if (STOPPED_ON_PURPOSE.includes(tunnel.state) && !(await crashOf(tunnel))) return "the tunnel container has since been stopped";
     if (!(tunnel.createdAt <= /** @type {number} */ (incident.downSinceWall) - TUNNEL_SETTLED_MS)) {
       return "the tunnel container was created or replaced around the time this outage began, which means someone is working on it";
     }

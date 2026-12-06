@@ -160,3 +160,24 @@ export function decide({ verdict, incident, saved, rules, nowMono, nowWall, upti
   }
   return { action: "none", why: `Not restarting the box: ${blocked}.` };
 }
+
+/**
+ * Exit codes a deliberate stop leaves behind: a clean exit, or the signal
+ * `docker stop` sends (SIGTERM, 143) and the one it follows up with
+ * (SIGKILL, 137); 130 is Ctrl-C in a terminal.
+ */
+const DELIBERATE_EXIT_CODES = new Set([0, 130, 137, 143]);
+
+/**
+ * Whether a container that has exited crashed, rather than being stopped by
+ * a person. Docker reports both as "exited"; the exit code tells them apart.
+ * Running out of memory counts as a crash. When Docker can't say, the answer
+ * is no: leave it to the person.
+ *
+ * @param {{ exitCode: number, oomKilled?: boolean } | null | undefined} exit
+ */
+export function exitedByCrash(exit) {
+  if (!exit) return false;
+  if (exit.oomKilled === true) return true;
+  return Number.isInteger(exit.exitCode) && !DELIBERATE_EXIT_CODES.has(exit.exitCode);
+}

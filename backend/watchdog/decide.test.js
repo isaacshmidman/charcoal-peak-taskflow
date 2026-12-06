@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 import { describe, expect, it } from "vitest";
-import { classify, decide, nextIncident, NEVER_REBOOTED, NO_INCIDENT, rebootBlock } from "./decide.js";
+import { classify, decide, exitedByCrash, nextIncident, NEVER_REBOOTED, NO_INCIDENT, rebootBlock } from "./decide.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -158,5 +158,26 @@ describe("rebootBlock", () => {
     expect(rebootBlock({ ...base, saved: { lastRebootAt: "garbage", recoveredSinceReboot: true } })).toBe(
       "the record of the last restart can't be read"
     );
+  });
+});
+
+describe("exitedByCrash", () => {
+  it("tells a crash from a person's stop by the exit code", () => {
+    // cloudflared giving up on 2026-12-01: "Initiating shutdown error=… server misbehaving".
+    expect(exitedByCrash({ exitCode: 1 })).toBe(true);
+    expect(exitedByCrash({ exitCode: 2 })).toBe(true);
+    expect(exitedByCrash({ exitCode: 255 })).toBe(true);
+    // docker stop / docker compose stop / Ctrl-C.
+    for (const code of [0, 130, 137, 143]) expect(exitedByCrash({ exitCode: code }), String(code)).toBe(false);
+  });
+
+  it("counts running out of memory as a crash, whatever the code", () => {
+    expect(exitedByCrash({ exitCode: 137, oomKilled: true })).toBe(true);
+  });
+
+  it("says no when Docker can't tell", () => {
+    expect(exitedByCrash(null)).toBe(false);
+    expect(exitedByCrash(undefined)).toBe(false);
+    expect(exitedByCrash({ exitCode: Number.NaN })).toBe(false);
   });
 });

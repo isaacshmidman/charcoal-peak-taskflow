@@ -173,6 +173,25 @@ export function createDockerClient({ socketPath = "/var/run/docker.sock", timeou
     },
 
     /**
+     * How a container last stopped: its exit code and Docker's error for
+     * it, whether it ran out of memory, and its restart policy.
+     *
+     * @param {string} id
+     * @returns {Promise<{ exitCode: number, error: string, oomKilled: boolean, restartPolicy: string }>}
+     *   `exitCode` is NaN when Docker didn't say
+     */
+    async exitInfo(id) {
+      const info = await json("GET", `/containers/${id}/json`);
+      const code = info?.State?.ExitCode;
+      return {
+        exitCode: typeof code === "number" ? code : Number.NaN,
+        error: String(info?.State?.Error || ""),
+        oomKilled: info?.State?.OOMKilled === true,
+        restartPolicy: String(info?.HostConfig?.RestartPolicy?.Name || "none"),
+      };
+    },
+
+    /**
      * @param {string} id
      * @param {number} lines
      */

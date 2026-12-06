@@ -56,7 +56,12 @@ beforeAll(async () => {
         return send(200, {
           Image: found.ImageID,
           Config: { Labels: found.Labels },
-          State: { Running: found.State === "running", ...(found.Health ? { Health: { Status: found.Health } } : {}) },
+          State: {
+            Running: found.State === "running",
+            ...(found.Health ? { Health: { Status: found.Health } } : {}),
+            ...(found.Exit ? { ExitCode: found.Exit.code, Error: found.Exit.error, OOMKilled: found.Exit.oom } : {}),
+          },
+          ...(found.Restart ? { HostConfig: { RestartPolicy: { Name: found.Restart } } } : {}),
         });
       }
       if (req.method === "GET" && url.pathname.endsWith("/logs")) {
@@ -131,6 +136,24 @@ describe("docker client", () => {
     app.State = "exited";
     expect(await docker().isHealthy("taskflow", "taskflow"), "stopped, with a stale healthy").toBe(false);
     expect(await docker().isHealthy("taskflow", "nope")).toBe(false);
+  });
+
+  it("reads how a container last stopped", async () => {
+    const tunnel = containers.find((c) => c.Id === "tunnel1");
+    tunnel.State = "exited";
+    tunnel.Exit = { code: 1, error: "", oom: false };
+    tunnel.Restart = "no";
+    expect(await docker().exitInfo("tunnel1")).toEqual({ exitCode: 1, error: "", oomKilled: false, restartPolicy: "no" });
+    tunnel.Exit = { code: 137, error: "", oom: true };
+    tunnel.Restart = "always";
+    expect(await docker().exitInfo("tunnel1")).toEqual({ exitCode: 137, error: "", oomKilled: true, restartPolicy: "always" });
+    // Nothing reported: the code is unknown, never a made-up 0.
+    delete tunnel.Exit;
+    delete tunnel.Restart;
+    const unknown = await docker().exitInfo("tunnel1");
+    expect(unknown.exitCode).toBeNaN();
+    expect(unknown.restartPolicy).toBe("none");
+    await expect(docker().exitInfo("nope")).rejects.toThrow("No such container");
   });
 
   it("reads the tunnel's last log lines", async () => {
