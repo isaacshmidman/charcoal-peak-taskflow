@@ -30,9 +30,19 @@ docker compose logs taskflow | grep backup
 `TASKFLOW_BACKUP_KEEP` changes how many are kept; `TASKFLOW_BACKUPS=false`
 turns them off.
 
-The admin (the first person who signed up on the server) also sees it in
-the app, under Settings → Server: when the newest backup was made, how
-many are kept, and whether its check passed. It turns red when the newest
+The admin also sees it in the app, under Settings → Server (on the main
+Settings page, between "Your data" and "Account"). The first person who
+signs up on a server is admin; accounts that came in by import are not,
+and the server says so at startup (`[admin] None of the … accounts is an
+admin`). To see who is, and make yourself one:
+
+```
+docker compose exec taskflow node backend/scripts/make-admin.js
+docker compose exec taskflow node backend/scripts/make-admin.js you@example.com
+```
+
+The row shows when the newest backup was made, how many are kept, and
+whether its check passed. It turns red when the newest
 is over 48 hours old, its check failed, or the copy to the second drive
 failed. Nobody else sees that row, and it has no button that makes or
 puts back a backup.

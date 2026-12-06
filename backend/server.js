@@ -12,7 +12,7 @@ import { anyPasswordAllowed, purgeExpiredAuthRecords } from "./auth.js";
 import { contentSecurityPolicy, scriptNonce, securityHeaders } from "./security-headers.js";
 import { purgeExpiredAiRecords } from "./ai/grants.js";
 import { purgeExpiredOAuthRecords } from "./ai/oauth.js";
-import { purgeExpiredDeletedTasks } from "./store.js";
+import { listAdmins, purgeExpiredDeletedTasks } from "./store.js";
 import { startSyncLoop } from "./sync.js";
 import { createTimings } from "./lib/timings.js";
 import { startBackupLoop } from "./backup.js";
@@ -216,6 +216,24 @@ function serveStaticFile(response, filePath) {
   });
 }
 
+/**
+ * Say so at startup when people have accounts but nobody is admin: then
+ * nobody sees Settings → Server (backups, speed). It happens when every
+ * account came in by import, which never makes an admin.
+ */
+export function warnIfNoAdmin(db, config, out = log) {
+  try {
+    const people = Number(/** @type {any} */ (db.prepare("SELECT COUNT(*) AS n FROM users WHERE app_id = ?").get(config.appId))?.n || 0);
+    if (people === 0 || listAdmins(db, config.appId).length > 0) return false;
+    out.warn(
+      `[admin] None of the ${people} accounts is an admin, so nobody sees Settings → Server (backups, speed). Make yours one: docker compose exec taskflow node backend/scripts/make-admin.js you@example.com`
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createTaskflowServer(config = backendConfig) {
   const db = getDatabase(config);
   const requestHandler = createRequestHandler(config, db);
@@ -240,6 +258,7 @@ export function createTaskflowServer(config = backendConfig) {
               `TASKFLOW_ALLOW_ANY_PASSWORD is set but IGNORED: it only works when the app's address is this machine (${config.publicAppUrl} isn't). Remove it from the server's .env.`
             );
           }
+          warnIfNoAdmin(db, config);
           syncHandle = startSyncLoop(db, config);
           // A backup a day (backup.js).
           backupHandle = startBackupLoop(db, config);
