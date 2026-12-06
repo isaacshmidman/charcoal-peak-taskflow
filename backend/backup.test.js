@@ -8,9 +8,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./db.js";
-import { backupsRoot, checkBackup, describeBackup, listBackups, makeBackup, startBackupLoop } from "./backup.js";
+import { promises as fsp } from "node:fs";
+import { log } from "./log.js";
+import { backupsRoot, checkBackup, copyBackupTo, describeBackup, listBackups, makeBackup, startBackupLoop } from "./backup.js";
 import { rehearseRestore } from "./backup-rehearsal.js";
 
 const APP = "test-app";
@@ -176,6 +178,113 @@ describe("the daily backup", () => {
       expect(await listBackups(root)).toHaveLength(1);
     } finally {
       loop.stop();
+    }
+  });
+});
+
+describe("a second copy, on another drive", () => {
+  const second = () => join(tempDir, "second-drive");
+
+  it("copies a finished backup whole, as real files, and checks the copy", async () => {
+    addTask("task_1");
+    const file = addFile("att_1", "task_1", "the photo's bytes", { thumb: true });
+    const made = await makeBackup(config, { db, now: new Date("2026-11-15T03:12:40Z") });
+    mkdirSync(second());
+
+    const copied = await copyBackupTo(made.folder, second());
+    expect(copied).toMatchObject({ name: "2026-11-15_03-12-40", already: false });
+    expect(readdirSync(second())).toEqual(["2026-11-15_03-12-40"]);
+    expect((await checkBackup(copied.folder)).ok).toBe(true);
+    const copy = join(copied.folder, "attachments", file.relPath);
+    expect(readFileSync(copy, "utf8")).toBe("the photo's bytes");
+    // Its own file, not a second name for the first backup's (which is
+    // itself a second name for the server's file).
+    expect(statSync(copy).ino).not.toBe(statSync(join(made.folder, "attachments", file.relPath)).ino);
+    expect(statSync(copy).nlink).toBe(1);
+
+    // Asked again, it is already there.
+    expect((await copyBackupTo(made.folder, second())).already).toBe(true);
+  });
+
+  it("refuses a second folder that isn't there, instead of making one on the main disk", async () => {
+    const made = await makeBackup(config, { db });
+    await expect(copyBackupTo(made.folder, second())).rejects.toThrow(/isn't there: is the drive connected/);
+    expect(existsSync(second())).toBe(false);
+  });
+
+  it("a copy that can't be finished (a full drive) leaves nothing that looks like a backup", async () => {
+    const made = await makeBackup(config, { db, now: new Date("2026-11-15T03:12:40Z") });
+    mkdirSync(second());
+    const full = Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    vi.spyOn(fsp, "cp").mockImplementationOnce(async (from, to) => {
+      mkdirSync(to, { recursive: true });
+      writeFileSync(join(to, "taskflow.sqlite"), "half");
+      throw full;
+    });
+    await expect(copyBackupTo(made.folder, second())).rejects.toThrow(/ENOSPC/);
+    expect(readdirSync(second())).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("a copy spoiled on the way fails its check and is not kept", async () => {
+    addTask("task_1");
+    const file = addFile("att_1", "task_1", "the photo's bytes");
+    const made = await makeBackup(config, { db, now: new Date("2026-11-15T03:12:40Z") });
+    mkdirSync(second());
+    const realCp = fsp.cp.bind(fsp);
+    vi.spyOn(fsp, "cp").mockImplementationOnce(async (from, to, options) => {
+      await realCp(from, to, options);
+      writeFileSync(join(to, "attachments", file.relPath), "short");
+    });
+    await expect(copyBackupTo(made.folder, second())).rejects.toThrow(/failed its check: A file is the wrong size/);
+    expect(readdirSync(second())).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("the daily backup copies each new one there and keeps the last few", async () => {
+    mkdirSync(second());
+    // Three old copies already there; keep 2.
+    for (let day = 1; day <= 3; day += 1) {
+      const old = await makeBackup(config, { db, now: new Date(`2026-11-0${day}T03:00:00Z`) });
+      await copyBackupTo(old.folder, second());
+    }
+    const info = vi.spyOn(log, "info").mockImplementation(() => {});
+    const loop = startBackupLoop(db, { ...config, backups: true, backupCopyDir: second(), backupCopyKeep: 2 });
+    try {
+      await loop.runNow();
+      const [newest] = await listBackups(backupsRoot(config));
+      expect((await listBackups(second())).map((backup) => backup.name)).toEqual([newest.name, "2026-11-03_03-00-00"]);
+      expect(info.mock.calls.map((call) => call.join(" "))).toEqual([
+        expect.stringMatching(/^\[backup\] made /),
+        `[backup] copied ${newest.name} to the second drive · removed 2 old`,
+      ]);
+    } finally {
+      loop.stop();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("a missing second drive is said loudly, once, without stopping the first backup; plugged in, it catches up", async () => {
+    vi.spyOn(log, "info").mockImplementation(() => {});
+    const error = vi.spyOn(log, "error").mockImplementation(() => {});
+    const loop = startBackupLoop(db, { ...config, backups: true, backupCopyDir: second() });
+    try {
+      await loop.runNow();
+      const [newest] = await listBackups(backupsRoot(config));
+      expect(newest).toBeTruthy();
+      expect(error.mock.calls.map((call) => call.join(" "))).toEqual([
+        expect.stringMatching(new RegExp(`^\\[backup\\] second copy FAILED for ${newest.name}: The second folder .* isn't there`)),
+      ]);
+      // The next hourly look: same backup, same reason, no second line.
+      await loop.runNow();
+      expect(error).toHaveBeenCalledTimes(1);
+
+      mkdirSync(second());
+      await loop.runNow();
+      expect((await listBackups(second())).map((backup) => backup.name)).toEqual([newest.name]);
+    } finally {
+      loop.stop();
+      vi.restoreAllMocks();
     }
   });
 });

@@ -37,7 +37,8 @@ services:
       # An answer slower than this (milliseconds) gets a [slow] line in the log.
       - TASKFLOW_SLOW_REQUEST_MS=${TASKFLOW_SLOW_REQUEST_MS:-500}
       # A backup a day into <data folder>/backups, keeping this many
-      # (docs/backups.md). TASKFLOW_BACKUPS=false turns them off.
+      # (docs/backups.md). TASKFLOW_BACKUPS=false turns them off. A second
+      # copy on another drive: docker-compose.second-drive.yml.
       - TASKFLOW_BACKUPS=${TASKFLOW_BACKUPS:-true}
       - TASKFLOW_BACKUP_KEEP=${TASKFLOW_BACKUP_KEEP:-14}
       - TASKFLOW_SUPPORT_EMAIL=${TASKFLOW_SUPPORT_EMAIL:-}

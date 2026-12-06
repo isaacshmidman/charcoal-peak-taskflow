@@ -1,0 +1,24 @@
+# A second copy of every backup, on another drive (docs/backups.md,
+# "A second copy on another drive"). Only used when .env asks for it:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.second-drive.yml
+#   TASKFLOW_BACKUP_COPY_HOST_DIR=/media/<the other drive>
+#
+# and a folder named zephyrly-backups made by hand at the top of that
+# drive. The copies go in there.
+#
+# Why a folder made by hand: when the drive isn't plugged in, Docker makes
+# an empty folder where it would be, on the main disk. The server finds no
+# zephyrly-backups in it, says so in the log, and writes nothing, instead
+# of filling the main disk with "second" copies.
+#
+# It is a file of its own, not part of docker-compose.yml, because Docker
+# refuses a volume with an empty host folder: a default there would break
+# every box without a second drive.
+services:
+  taskflow:
+    volumes:
+      - "${TASKFLOW_BACKUP_COPY_HOST_DIR:?Set TASKFLOW_BACKUP_COPY_HOST_DIR in .env to where the second drive is mounted, or take docker-compose.second-drive.yml out of COMPOSE_FILE}:/app/second-drive"
+    environment:
+      - TASKFLOW_BACKUP_COPY_DIR=/app/second-drive/zephyrly-backups
+      - TASKFLOW_BACKUP_COPY_KEEP=${TASKFLOW_BACKUP_COPY_KEEP:-14}

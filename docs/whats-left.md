@@ -17,34 +17,7 @@ to tell it is done. Delete an item when it ships.
 | Four checks on a real calendar | In `docs/calendar-sync.md`, "Checking it for real" | Google and iCloud are stood in for by fakes in every test. The fourth check (Reconnect sends what was kept) is new. |
 | Google Cloud → OAuth consent screen → Publishing status | Must not say "Testing" | In Testing, Google ends every sign-in after 7 days, which is what makes a calendar ask to be reconnected weekly. |
 | Confirm the data folder move | `scripts/move-data-dir-to-env.sh` reports what it did | Until then, never discard changes to `docker-compose.yml` on the box. |
-
-## 2. Backups that survive the drive
-
-**For:** the daily backups sit on the same drive as the data. They undo a
-mistake or a bad update; they do not survive that drive dying.
-
-**Change:**
-- `backend/backup.js`: `copyBackupTo(folder, secondRoot)` copies a finished
-  backup (real copies, never links: the second place is another disk) as
-  `<name>.partial`, renames it when whole, then runs `checkBackup` on the
-  copy. `startBackupLoop` calls it after each backup and keeps
-  `TASKFLOW_BACKUP_COPY_KEEP` (default 14) there with `removeOldBackups`.
-- `backend/config.js`: `backupCopyDir` from `TASKFLOW_BACKUP_COPY_DIR`.
-- `docker-compose.yml`: a second volume,
-  `${TASKFLOW_BACKUP_COPY_HOST_DIR}:/app/backups-copy`, and
-  `TASKFLOW_BACKUP_COPY_DIR=/app/backups-copy` only when it is set. Docker
-  refuses an empty mount, so this needs a compose override file or a
-  profile rather than a default; decide which when building it.
-- Log: `[backup] copied 2026-… to the second drive` or `[backup] second copy FAILED: …`.
-- `docs/backups.md`: the drive is no longer listed under what a backup
-  doesn't cover.
-
-**Done when:** a test makes a backup with a second folder set and finds a
-whole, checked copy there; a second folder that is missing or full fails
-loudly in the log without stopping the first backup.
-
-**Needs from Isaac:** which drive or machine. A USB disk on the box is
-free; anything in the cloud costs money and is his call.
+| Set up the second drive for backups | Pick the drive (a USB disk on the box is free; anything in the cloud costs money), then `docs/backups.md`, "A second copy on another drive" | Until then the backups die with the data drive. |
 
 ## 3. Backups and speed, visible in the app
 
