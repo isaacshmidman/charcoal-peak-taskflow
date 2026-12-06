@@ -39,6 +39,18 @@ export async function syncAppleIntegration(db, config, integrationRow) {
   try {
     await refreshIntegrationCalendars(db, config, integrationRow);
   } catch (err) {
+    if (/** @type {any} */ (err)?.statusCode === 401) {
+      // iCloud refused the app-specific password (revoked, or the Apple
+      // ID's password changed). Asking again every minute changes nothing,
+      // and repeated failed sign-ins can get an Apple ID locked: wait for
+      // a reconnect in Settings, as Google connections do. Reconnecting
+      // (apple-connect.js) sets the connection active again.
+      markNeedsReconnect(db, integrationRow.id, err.message);
+      log.warn(
+        `[sync] iCloud refused the app-specific password for integration ${integrationRow.id}; syncing waits until it is reconnected in Settings.`
+      );
+      return;
+    }
     log.warn(
       `[sync] apple refresh calendars for integration ${integrationRow.id} failed: ${err.message}`
     );
@@ -93,6 +105,21 @@ export async function syncAppleIntegration(db, config, integrationRow) {
   }
 
   markSyncOutcome(db, integrationRow.id, { calendars: calendars.length, failed, firstError });
+}
+
+/**
+ * Stop syncing a connection until it's connected again. The sync loop
+ * (sync/state.js) only picks up active connections; Settings shows the
+ * reason and offers Reconnect (src/lib/integrationNotices.js).
+ *
+ * @param {DB} db
+ * @param {string} integrationId
+ * @param {string} reason
+ */
+function markNeedsReconnect(db, integrationId, reason) {
+  db.prepare(
+    `UPDATE calendar_integrations SET status = 'needs_reauth', last_error = ?, updated_date = ? WHERE id = ? AND status = 'active'`
+  ).run(String(reason || "sign-in refused").slice(0, 200), new Date().toISOString(), integrationId);
 }
 
 async function syncOneAppleCalendar(db, config, { integration, creds, user, calendarRow }) {

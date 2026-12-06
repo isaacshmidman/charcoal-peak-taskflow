@@ -652,3 +652,53 @@ describe("a calendar server that doesn't answer", () => {
     await expect(fetchWithTimeout("iCloud Calendar", "https://example.com")).rejects.toMatchObject({ statusCode: 503, message: "Couldn't reach iCloud Calendar." });
   });
 });
+
+describe("when iCloud refuses the app-specific password", () => {
+  /** iCloud turning the password away: every call answers 401. */
+  function appleRefusing(calls = []) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url, options = {}) => {
+        calls.push(String(options.method || "GET"));
+        return new Response("", { status: 401 });
+      })
+    );
+    return calls;
+  }
+
+  it("stops asking and waits for a reconnect, instead of trying every minute", async () => {
+    // 2026-12: a revoked password was sent to iCloud once a minute, about
+    // 1,440 times a day, for weeks — enough to risk the Apple ID being locked.
+    const { id } = seedIntegration("apple");
+    const calls = appleRefusing();
+
+    await syncIntegration(db, config, integration(id));
+
+    // One sign-in check, refused; the calendars aren't asked for at all.
+    expect(calls).toEqual(["PROPFIND"]);
+    expect(integration(id)).toMatchObject({ status: "needs_reauth" });
+    expect(integration(id).last_error).toContain("rejected the credentials");
+    // The sync loop only picks up active connections (sync/state.js).
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM calendar_integrations WHERE status = 'active'`).get().n).toBe(0);
+    // Settings still lists it, with the reason, so Reconnect can be offered.
+    const [listed] = listIntegrationsForUser(db, { appId: APP, userId: "user_1" });
+    expect(listed).toMatchObject({ id, status: "needs_reauth" });
+  });
+
+  it("an iCloud hiccup that isn't a refusal keeps it syncing", async () => {
+    // The usual stand-in: discovery fails with 500, the changes come through.
+    const { id } = seedIntegration("apple");
+    const calls = apple({ changes: "" });
+    await syncIntegration(db, config, integration(id));
+    expect(integration(id).status).toBe("active");
+    expect(calls).toContain("changes");
+  });
+
+  it("Google connections already worked this way, and still do", async () => {
+    const { id } = seedIntegration("google");
+    db.prepare(`UPDATE calendar_integrations SET token_expires_at = ? WHERE id = ?`).run(iso(Date.now() - 1000), id);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "invalid_grant" }, 400)));
+    await syncIntegration(db, config, integration(id)).catch(() => {});
+    expect(integration(id).status).toBe("needs_reauth");
+  });
+});
