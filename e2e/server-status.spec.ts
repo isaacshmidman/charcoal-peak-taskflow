@@ -8,15 +8,27 @@ import { installMockBackend } from "./utils/mockBackend";
 
 const admin = { id: "admin-user", email: "admin@example.com", role: "admin" };
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+/**
+ * A moment that has passed and is still today on this machine's clock (the
+ * browser's too: same time zone). "Half an hour ago" is yesterday for the
+ * first half hour after midnight, which failed CI at 00:20 UTC.
+ */
+const earlierToday = () => {
+  const now = Date.now();
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  const at = Math.max(now - 0.5 * 3_600_000, (midnight + now) / 2);
+  return { at: new Date(at).toISOString(), hours: (now - at) / 3_600_000 };
+};
 
 test("the admin sees the last backup and the last hour in Settings", async ({ page }) => {
+  const recent = earlierToday();
   await installMockBackend(page, {
     tasks: [],
     priorities: [],
     currentUser: admin,
     serverStatus: {
       backup: {
-        on: true, newest: hoursAgo(0.5), count: 14, age_hours: 0.5, sound: true, problems: [], second_drive: { newest: "x", failure: null },
+        on: true, newest: recent.at, count: 14, age_hours: recent.hours, sound: true, problems: [], second_drive: { newest: "x", failure: null },
         rehearsal: { at: hoursAgo(1), backup: "x", ok: true, problems: [] },
       },
       timings: { requests: 1204, half_ms: 9, p95_ms: 28, slow: 0, failed: 0, since: hoursAgo(0.5) },
