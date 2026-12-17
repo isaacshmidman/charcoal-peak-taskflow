@@ -7,7 +7,9 @@
  *
  * The app's name is its own claim, so the page also says where the person
  * will be sent back to: a look-alike name can't hide that. Changes are off
- * unless ticked here.
+ * unless ticked here, or unless this replaces a connection to the same app
+ * that already had them (connecting again shouldn't quietly take them
+ * away).
  */
 import { useEffect, useState } from "react";
 import Logo from "@/components/Logo";
@@ -38,7 +40,11 @@ export default function Connect() {
     let cancelled = false;
     apiClient.ai
       .connectRequest(requestId)
-      .then((request) => !cancelled && setState({ phase: "ready", request }))
+      .then((request) => {
+        if (cancelled) return;
+        setAllowChanges(Boolean(request.existing?.can_write));
+        setState({ phase: "ready", request });
+      })
       .catch((error) => !cancelled && setState({ phase: "gone", message: error?.message || "This sign-in can't be used." }));
     return () => {
       cancelled = true;
@@ -87,6 +93,13 @@ export default function Connect() {
               </strong>
               . If that isn't the app you were using, don't allow this.
             </p>
+            {request.existing && (
+              <p className="mt-3 text-sm leading-6 text-ink-600 dark:text-ink-300" data-testid="connect-replaces">
+                This replaces the “{request.existing.label}” connection you added on{" "}
+                {new Date(request.existing.created_date).toLocaleDateString(undefined, { day: "numeric", month: "long" })}, so
+                it stays one connection in Settings.
+              </p>
+            )}
 
             <label className="mt-5 flex items-start gap-3 rounded-xl border border-ink-200 dark:border-night-line-strong bg-ink-50 dark:bg-night-raised px-4 py-3">
               <Checkbox

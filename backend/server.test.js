@@ -2654,7 +2654,7 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
     const requestId = String(started.headers.Location).split("/connect/")[1];
     expect((await invoke(`/api/apps/test-app/ai/connect/${requestId}`)).statusCode).toBe(401);
     const asked = await session(person)("GET", `/ai/connect/${requestId}`);
-    expect(asked.body).toEqual({ client_name: "Totally Zephyrly", redirect_host: "evil.example", wants_changes: true });
+    expect(asked.body).toEqual({ client_name: "Totally Zephyrly", redirect_host: "evil.example", wants_changes: true, existing: null });
     const denied = await session(person)("POST", `/ai/connect/${requestId}`, { approve: false });
     const back = new URL(denied.body.redirect_to);
     expect(Object.fromEntries(back.searchParams)).toMatchObject({ error: "access_denied", state: "s1" });
@@ -2741,7 +2741,7 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
       new Date(Date.now() - minutes * 60_000).toISOString()
     );
 
-  it("refresh tokens rotate, and an old one turning up after the new ones are in use disconnects the app", async () => {
+  it("refresh tokens rotate, and an old one turning up later is refused without ending the connection", async () => {
     const s = await signIn("oauth-refresh@example.com", { canWrite: true });
     const first = (await trade(s)).body;
     expect(first.scope).toBe("tasks.read tasks.write");
@@ -2751,10 +2751,30 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
     expect((await mcpList(second.body.access_token)).statusCode).toBe(200);
 
     ageExchanges(5);
-    const stolen = await refresh(s, first.refresh_token);
-    expect(stolen.body.error).toBe("invalid_grant");
-    expect((await mcpList(second.body.access_token)).statusCode).toBe(401);
-    expect((await session(s.person)("GET", "/ai/grants")).body.grants).toEqual([]);
+    const stale = await refresh(s, first.refresh_token);
+    expect(stale.body.error).toBe("invalid_grant");
+    // It gave nothing out, and what the app is using carries on.
+    expect((await mcpList(second.body.access_token)).statusCode).toBe(200);
+    expect((await refresh(s, second.body.refresh_token)).statusCode).toBe(200);
+    const grants = (await session(s.person)("GET", "/ai/grants")).body.grants;
+    expect(grants).toEqual([expect.objectContaining({ label: "Claude", status: "active" })]);
+  });
+
+  it("refusals in a row with no use between them say the app needs reconnecting, until it works again", async () => {
+    const s = await signIn("oauth-refused@example.com");
+    const first = (await trade(s)).body;
+    const second = (await refresh(s, first.refresh_token)).body;
+    expect((await mcpList(second.access_token)).statusCode).toBe(200);
+    ageExchanges(5);
+    const status = async () => (await session(s.person)("GET", "/ai/grants")).body.grants[0].status;
+
+    await refresh(s, first.refresh_token);
+    expect(await status()).toBe("active");
+    await refresh(s, first.refresh_token);
+    expect(await status()).toBe("needs_reconnect");
+    // Using the connection shows it was fine all along.
+    expect((await mcpList(second.access_token)).statusCode).toBe(200);
+    expect(await status()).toBe("active");
   });
 
   it("an app whose refresh answer never arrived can ask again, however much later, and stays connected", async () => {
@@ -2778,7 +2798,7 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
     // From here on the app has its tokens, so the old one is finished.
     ageExchanges(5);
     expect((await refresh(s, first.refresh_token)).body.error).toBe("invalid_grant");
-    expect((await mcpList(again.body.access_token)).statusCode).toBe(401);
+    expect((await mcpList(again.body.access_token)).statusCode).toBe(200);
   });
 
   it("two requests refreshing at the same moment both get tokens that work", async () => {
@@ -2830,6 +2850,77 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
     expect((await mcpList(tokens.access_token)).statusCode).toBe(401);
     expect((await form("/api/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: s.client.client_id })).body.error).toBe("invalid_grant");
     expect((await form("/api/oauth/revoke", { token: "zeph_at_unknown" })).statusCode).toBe(200);
+
+    // Settings says it ended and why, until the person clears the notice.
+    const api = session(s.person);
+    const [ended] = (await api("GET", "/ai/grants")).body.grants;
+    expect(ended).toMatchObject({ label: "Claude", status: "ended", ended_reason: "app" });
+    expect((await api("DELETE", `/ai/grants/${ended.id}`)).statusCode).toBe(200);
+    expect((await api("GET", "/ai/grants")).body.grants).toEqual([]);
+  });
+
+  it("a replayed code's ended connection is listed with its reason; one the person disconnects isn't", async () => {
+    const s = await signIn("oauth-ended-reasons@example.com");
+    const first = await trade(s);
+    await mcpList(first.body.access_token);
+    await trade(s);
+    expect((await session(s.person)("GET", "/ai/grants")).body.grants).toEqual([
+      expect.objectContaining({ status: "ended", ended_reason: "code_replay" }),
+    ]);
+
+    const t = await signIn("oauth-ended-user@example.com");
+    await trade(t);
+    const api = session(t.person);
+    const [grant] = (await api("GET", "/ai/grants")).body.grants;
+    await api("DELETE", `/ai/grants/${grant.id}`);
+    expect((await api("GET", "/ai/grants")).body.grants).toEqual([]);
+  });
+
+  it("connecting the same app again after it registered afresh replaces its connection, keeping changes allowed if they were", async () => {
+    const s = await signIn("oauth-reregister@example.com", { canWrite: true });
+    const oldTokens = (await trade(s)).body;
+    expect((await mcpList(oldTokens.access_token)).statusCode).toBe(200);
+    const api = session(s.person);
+    const [before] = (await api("GET", "/ai/grants")).body.grants;
+    expect(before.redirect_host).toBe("claude.ai");
+
+    // claude.ai registers again, as it does each time it's reconnected.
+    const client = (await register({ client_name: "Claude", redirect_uris: [CALLBACK] })).body;
+    const { verifier, challenge } = pkce();
+    const started = await authorize({ response_type: "code", client_id: client.client_id, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: "S256", scope: "tasks.read tasks.write" });
+    const requestId = String(started.headers.Location).split("/connect/")[1];
+    // The consent page knows it's a reconnect, and what was allowed.
+    const asked = (await api("GET", `/ai/connect/${requestId}`)).body;
+    expect(asked.existing).toEqual({ label: "Claude", can_write: true, created_date: before.created_date });
+    const decided = await api("POST", `/ai/connect/${requestId}`, { approve: true, can_write: true });
+    const code = new URL(decided.body.redirect_to).searchParams.get("code");
+    const fresh = await form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: client.client_id });
+    expect(fresh.statusCode).toBe(200);
+
+    const grants = (await api("GET", "/ai/grants")).body.grants;
+    expect(grants).toHaveLength(1);
+    expect(grants[0]).toMatchObject({ id: before.id, can_write: true, status: "active" });
+    // Only the app just approved gets in.
+    expect((await mcpList(fresh.body.access_token)).statusCode).toBe(200);
+    expect((await mcpList(oldTokens.access_token)).statusCode).toBe(401);
+    // The connection follows its new registration from here on.
+    expect((await refresh({ client }, fresh.body.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("a different app, or the same name returning somewhere else, gets a connection of its own", async () => {
+    const s = await signIn("oauth-two-apps@example.com");
+    await trade(s);
+    const api = session(s.person);
+    for (const [name, uri] of [["ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect"], ["Claude", "http://127.0.0.1:33418/callback"]]) {
+      const client = (await register({ client_name: name, redirect_uris: [uri] })).body;
+      const { challenge } = pkce();
+      const started = await authorize({ response_type: "code", client_id: client.client_id, redirect_uri: uri, code_challenge: challenge, code_challenge_method: "S256" });
+      const requestId = String(started.headers.Location).split("/connect/")[1];
+      expect((await api("GET", `/ai/connect/${requestId}`)).body.existing).toBeNull();
+      await api("POST", `/ai/connect/${requestId}`, { approve: true, can_write: false });
+    }
+    const hosts = (await api("GET", "/ai/grants")).body.grants.map((g) => `${g.label}@${g.redirect_host}`).sort();
+    expect(hosts).toEqual(["ChatGPT@chatgpt.com", "Claude@127.0.0.1", "Claude@claude.ai"]);
   });
 });
 
