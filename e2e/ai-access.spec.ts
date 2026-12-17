@@ -196,3 +196,55 @@ test("changes ticked by mistake can be unticked, so the app stays read-only", as
   await expect(page.getByText("Back in the app")).toBeVisible();
   expect(new URL(returned[0]).searchParams.get("code")).toBe("e2e-code-read");
 });
+
+test("connecting the same app again says it replaces the old connection, and keeps changes allowed if they were", async ({ page }) => {
+  await installMockBackend(page, {
+    tasks: [],
+    priorities: [defaultPriority],
+    aiConnectRequests: {
+      "req-r": {
+        client_name: "Claude",
+        redirect_uri: CALLBACK,
+        wants_changes: true,
+        state: "r",
+        existing: { label: "Claude", can_write: true, created_date: "2026-12-03T15:00:00.000Z" },
+      },
+    },
+  });
+  const returned = await catchReturn(page);
+  await page.goto("/connect/req-r");
+  await expect(page.getByTestId("connect-replaces")).toContainText("This replaces the “Claude” connection you added on");
+  await expect(page.getByTestId("connect-allow-changes")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("connect-allow").click();
+  await expect(page.getByText("Back in the app")).toBeVisible();
+  expect(new URL(returned[0]).searchParams.get("code")).toBe("e2e-code-changes");
+});
+
+test("Settings shows how to connect sign-in apps, where each connection signs in from, and why one ended", async ({ page }) => {
+  await installMockBackend(page, {
+    tasks: [],
+    priorities: [defaultPriority],
+    aiGrants: [
+      { id: "g-live", kind: "oauth", label: "Claude", can_write: true, time_zone: "UTC", created_date: "2026-12-03T15:00:00.000Z", last_used_at: null, redirect_host: "claude.ai", status: "needs_reconnect" },
+      { id: "g-ended", kind: "oauth", label: "ChatGPT", can_write: false, time_zone: "UTC", created_date: "2026-12-01T15:00:00.000Z", last_used_at: null, redirect_host: "chatgpt.com", status: "ended", ended_reason: "app", ended_at: "2026-12-10T15:00:00.000Z" },
+    ],
+  });
+  await openConnectedApps(page);
+
+  const steps = page.getByTestId("ai-sign-in-apps");
+  await expect(page.getByTestId("ai-sign-in-url")).toHaveText(/\/api\/mcp$/);
+  await expect(page.getByTestId("ai-sign-in-steps")).toContainText("Add custom connector");
+  await steps.getByRole("tab", { name: "ChatGPT" }).click();
+  await expect(page.getByTestId("ai-sign-in-steps")).toContainText("Developer mode");
+
+  const live = page.getByTestId("ai-grant-g-live");
+  await expect(live).toContainText("Signs in from claude.ai · added");
+  await expect(live.getByTestId("ai-grant-needs-reconnect")).toHaveText("Needs reconnecting");
+
+  const ended = page.getByTestId("ai-grant-g-ended");
+  await expect(ended).toContainText("Disconnected");
+  await expect(ended.getByTestId("ai-grant-ended")).toContainText("ChatGPT disconnected itself");
+  await ended.getByRole("button", { name: "Clear" }).click();
+  await expect(ended).toHaveCount(0);
+  await expect(live).toBeVisible();
+});

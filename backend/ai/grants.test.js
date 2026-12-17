@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { grantPlus } from "../plans.js";
-import { createDatabase } from "../db.js";
+import { createDatabase, mergeDuplicateAiConnections } from "../db.js";
 import { sha256 } from "../auth.js";
 import {
   MAX_ACTIVE_TOKENS_PER_USER,
@@ -132,6 +132,31 @@ describe("which tokens open a request", () => {
 });
 
 describe("managing connections", () => {
+  it("one app connected several times before reconnects were matched is merged into the connection it last used", () => {
+    const client = (id, uri) =>
+      db.prepare(`INSERT INTO oauth_clients (client_id, client_name, redirect_uris_json, created_date) VALUES (?, 'Claude', ?, ?)`).run(id, JSON.stringify([uri]), new Date().toISOString());
+    client("zcl_a", "https://claude.ai/api/mcp/auth_callback");
+    client("zcl_b", "https://claude.ai/api/mcp/auth_callback");
+    client("zcl_c", "http://127.0.0.1:5000/callback");
+    const a = createGrant(db, { appId: APP_ID, userId: ME.id, kind: "oauth", label: "Claude", clientId: "zcl_a", canWrite: false });
+    const b = createGrant(db, { appId: APP_ID, userId: ME.id, kind: "oauth", label: "Claude", clientId: "zcl_b", canWrite: true });
+    const c = createGrant(db, { appId: APP_ID, userId: ME.id, kind: "oauth", label: "Claude", clientId: "zcl_c", canWrite: false });
+    const theirs = createGrant(db, { appId: APP_ID, userId: THEM.id, kind: "oauth", label: "Claude", clientId: "zcl_a", canWrite: false });
+    const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    db.prepare(`UPDATE ai_grants SET created_date = ? WHERE id IN (?, ?)`).run(hourAgo, a.id, b.id);
+    db.prepare(`UPDATE ai_grants SET last_used_at = ? WHERE id = ?`).run(new Date().toISOString(), b.id);
+    const oldToken = issueToken(db, { grantId: a.id, kind: "access", ttlMs: 60_000 });
+
+    mergeDuplicateAiConnections(db);
+    mergeDuplicateAiConnections(db);
+
+    const mine = listGrants(db, { appId: APP_ID, userId: ME.id }).map((g) => [g.id, g.redirect_host]).sort();
+    expect(mine).toEqual([[b.id, "claude.ai"], [c.id, "127.0.0.1"]].sort());
+    expect(findGrantForToken(db, APP_ID, oldToken)).toBeNull();
+    expect(db.prepare("SELECT ended_reason FROM ai_grants WHERE id = ?").get(a.id).ended_reason).toBe("replaced");
+    expect(listGrants(db, { appId: APP_ID, userId: THEM.id }).map((g) => g.id)).toEqual([theirs.id]);
+  });
+
   it("revoking stops the token at once and hides the connection, keeping the row for the activity log", () => {
     const { grant, token } = createPersonalToken(db, { appId: APP_ID, user: ME, label: "x", canWrite: true });
     revokeGrant(db, { appId: APP_ID, userId: ME.id, grantId: grant.id });

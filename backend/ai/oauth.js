@@ -26,7 +26,15 @@
  *     got it): what was issued is cancelled and issued afresh; or
  *   - it comes within a minute of the first (REFRESH_REUSE_GRACE_MS).
  *
- * Anything else still ends the connection, as before.
+ * Anything else is refused, but no longer ends the connection: claude.ai's
+ * servers turned out to send an outdated refresh token now and then while
+ * the connection carried on fine, and ending it for that was the last of
+ * the "Claude keeps disconnecting" reports (December 2026). If the app
+ * really has lost its way in, the refusals pile up with no use between
+ * them, and Settings says it needs reconnecting; connecting it again ends
+ * every token the old connection had. A one-time sign-in code used twice
+ * still ends the connection: it lives five minutes and nothing honest
+ * repeats it once its tokens are in use.
  *
  * Public clients only: PKCE (S256) is required and there are no client
  * secrets. The only place Zephyrly redirects outside itself is back to a
@@ -38,7 +46,15 @@
 import { createHash } from "node:crypto";
 import { HttpError, publicOrigin } from "../http.js";
 import { createOpaqueToken, sha256 } from "../auth.js";
-import { aiAccessAllowed, createGrant, issueToken, markTokenUsed, revokeGrantById } from "./grants.js";
+import {
+  aiAccessAllowed,
+  clearRefusedRefreshes,
+  createGrant,
+  issueToken,
+  markTokenUsed,
+  noteRefusedRefresh,
+  revokeGrantById,
+} from "./grants.js";
 import { takeSlot } from "./rate-limit.js";
 
 export const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -308,18 +324,54 @@ function getPendingRequest(db, appId, id) {
 }
 
 /**
- * What the consent page shows.
+ * The site an app returns to, which with its name says which app it is.
+ * (Ports are left out: a local app picks a new one each time.)
+ * @param {string} redirectUri
+ */
+function returnSite(redirectUri) {
+  return new URL(redirectUri).hostname;
+}
+
+/**
+ * This person's live connections to the app asking: the one made by this
+ * registration, or by an earlier registration of the same app (same name,
+ * same return site). claude.ai registers afresh each time it's connected
+ * again, so without the second half every reconnect was a new "Claude".
+ * Best match first: this registration, then the most recently used.
+ *
+ * @param {any} db
+ * @param {{ appId: string, userId: string, request: any, client: any }} input
+ * @returns {any[]}
+ */
+function connectionsForApp(db, { appId, userId, request, client }) {
+  return db
+    .prepare(
+      `SELECT * FROM ai_grants
+       WHERE app_id = ? AND user_id = ? AND kind = 'oauth' AND revoked_at IS NULL
+         AND (client_id = ? OR (label = ? AND redirect_host = ?))
+       ORDER BY (client_id = ?) DESC, COALESCE(last_used_at, created_date) DESC`
+    )
+    .all(appId, userId, request.client_id, client?.client_name || "An AI app", returnSite(request.redirect_uri), request.client_id);
+}
+
+/**
+ * What the consent page shows. `existing` is the connection this sign-in
+ * would replace, if the person already has one to this app.
  * @param {any} db
  * @param {any} config
- * @param {{ id: string }} input
+ * @param {{ id: string, user?: { id: string } | null }} input
  */
-export function describeRequest(db, config, { id }) {
+export function describeRequest(db, config, { id, user = null }) {
   const request = getPendingRequest(db, config.appId, id);
   const client = getClient(db, request.client_id);
+  const existing = user ? connectionsForApp(db, { appId: config.appId, userId: user.id, request, client })[0] : null;
   return {
     client_name: client?.client_name || "An AI app",
     redirect_host: new URL(request.redirect_uri).host,
     wants_changes: request.scope.split(" ").includes("tasks.write"),
+    existing: existing
+      ? { label: existing.label, can_write: Boolean(existing.can_write), created_date: existing.created_date }
+      : null,
   };
 }
 
@@ -353,14 +405,26 @@ export function decideRequest(db, config, { id, user, approve, canWrite, timeZon
   }
   const client = getClient(db, request.client_id);
 
-  // Signing the same app in again updates its one connection rather than
-  // listing it twice.
-  const existing = db
-    .prepare(`SELECT * FROM ai_grants WHERE app_id = ? AND user_id = ? AND client_id = ? AND revoked_at IS NULL`)
-    .get(config.appId, user.id, request.client_id);
+  // Signing the same app in again replaces its one connection rather than
+  // listing it twice. Keeping the connection (not making a new one) keeps
+  // its activity log together.
+  const [existing, ...extra] = connectionsForApp(db, { appId: config.appId, userId: user.id, request, client });
+  // Duplicates left from before this was matched by name: merged into one.
+  for (const duplicate of extra) {
+    revokeGrantById(db, duplicate.id, "replaced");
+  }
   let grantId = existing?.id;
   if (existing) {
-    db.prepare(`UPDATE ai_grants SET can_write = ?, time_zone = COALESCE(?, time_zone) WHERE id = ?`).run(canWrite ? 1 : 0, timeZone || null, existing.id);
+    if (existing.client_id !== request.client_id) {
+      // A new registration of the same app: whatever the old one held
+      // stops working, so only the app the person just approved gets in.
+      db.prepare(`DELETE FROM ai_tokens WHERE grant_id = ?`).run(existing.id);
+    }
+    db.prepare(
+      `UPDATE ai_grants SET client_id = ?, label = ?, redirect_host = ?, can_write = ?, time_zone = COALESCE(?, time_zone),
+         refresh_refused_count = 0
+       WHERE id = ?`
+    ).run(request.client_id, client?.client_name || existing.label, returnSite(request.redirect_uri), canWrite ? 1 : 0, timeZone || null, existing.id);
   } else {
     grantId = createGrant(db, {
       appId: config.appId,
@@ -368,6 +432,7 @@ export function decideRequest(db, config, { id, user, approve, canWrite, timeZon
       kind: "oauth",
       label: client?.client_name || "An AI app",
       clientId: request.client_id,
+      redirectHost: returnSite(request.redirect_uri),
       canWrite,
       timeZone,
     }).id;
@@ -459,7 +524,7 @@ function exchangeCode(db, config, form) {
       sameAsker && issued && request.expires_at > new Date().toISOString() && !issueWasReceived(db, parent);
     if (!lostAnswer) {
       // A code presented twice may have been stolen: end what it started.
-      revokeGrantById(db, request.grant_id);
+      revokeGrantById(db, request.grant_id, "code_replay");
       throw bad();
     }
     cancelUnusedIssue(db, parent);
@@ -499,8 +564,9 @@ function exchangeRefresh(db, config, form) {
     const received = Boolean(row.successor_used_at) || issueWasReceived(db, row.token_hash);
     const justNow = Date.now() - Date.parse(row.used_at) <= REFRESH_REUSE_GRACE_MS;
     if (received && !justNow) {
-      // Two parties hold it, so neither keeps access.
-      revokeGrantById(db, row.grant_id);
+      // An outdated token: refused, but the connection carries on (see the
+      // top of this file).
+      noteRefusedRefresh(db, row.grant_id);
       throw bad();
     }
     // Never received: cancel that issue, so one line of tokens continues.
@@ -511,6 +577,7 @@ function exchangeRefresh(db, config, form) {
   db.prepare(`UPDATE ai_tokens SET used_at = ? WHERE token_hash = ?`).run(new Date().toISOString(), row.token_hash);
   // Exchanging a refresh token shows the app received it.
   markTokenUsed(db, { token_hash: row.token_hash, parent_hash: row.parent_hash, used_at: null });
+  clearRefusedRefreshes(db, row.grant_id);
   return issueTokens(db, row.grant_id, row.token_hash);
 }
 
@@ -523,7 +590,7 @@ function exchangeRefresh(db, config, form) {
 export function revokeToken(db, { form }) {
   if (!form.token) return;
   const row = db.prepare(`SELECT grant_id FROM ai_tokens WHERE token_hash = ?`).get(sha256(form.token));
-  if (row) revokeGrantById(db, row.grant_id);
+  if (row) revokeGrantById(db, row.grant_id, "app");
 }
 
 /**

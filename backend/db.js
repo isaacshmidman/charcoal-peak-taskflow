@@ -570,6 +570,24 @@ export function createDatabase(config = backendConfig) {
     }
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_ai_tokens_parent ON ai_tokens(parent_hash)`);
+  // AI connections (backend/ai/grants.js): the site an app returns to, so a
+  // reconnect from the same app replaces its connection instead of adding a
+  // second one; why a connection ended, so Settings can say; and refreshes
+  // refused since it was last used, which mean it needs reconnecting.
+  for (const column of [
+    "redirect_host TEXT",
+    "ended_reason TEXT",
+    "dismissed_at TEXT",
+    "refresh_refused_at TEXT",
+    "refresh_refused_count INTEGER NOT NULL DEFAULT 0",
+  ]) {
+    try {
+      db.exec(`ALTER TABLE ai_grants ADD COLUMN ${column}`);
+    } catch {
+      // Column already exists — ignore
+    }
+  }
+  mergeDuplicateAiConnections(db);
   // When this calendar's whole 30-days-back, 90-days-ahead window was last
   // read (sync/window.js). The usual sync only hears about changes.
   try {
@@ -915,4 +933,64 @@ export function closeDatabase() {
   if (!cachedDb) return;
   cachedDb.close();
   cachedDb = null;
+}
+
+/**
+ * One AI app, one connection. claude.ai registers itself afresh every time
+ * it is connected again, and until December 2026 each of those became a
+ * connection of its own, so one Claude was listed two or three times. This
+ * fills in the return site for connections made before it was stored, then
+ * keeps, of each person's connections with the same app name and return
+ * site, the one used most recently and ends the rest. Idempotent.
+ *
+ * @param {any} db
+ */
+export function mergeDuplicateAiConnections(db) {
+  try {
+    const missing = /** @type {any[]} */ (
+      db
+        .prepare(
+          `SELECT ai_grants.id, oauth_clients.redirect_uris_json FROM ai_grants
+           JOIN oauth_clients ON oauth_clients.client_id = ai_grants.client_id
+           WHERE ai_grants.kind = 'oauth' AND ai_grants.redirect_host IS NULL`
+        )
+        .all()
+    );
+    const setHost = db.prepare(`UPDATE ai_grants SET redirect_host = ? WHERE id = ?`);
+    for (const row of missing) {
+      try {
+        const first = JSON.parse(row.redirect_uris_json)[0];
+        setHost.run(new URL(first).hostname, row.id);
+      } catch {
+        // A registration we can't read stays as it was.
+      }
+    }
+
+    const live = /** @type {any[]} */ (
+      db
+        .prepare(
+          `SELECT id, app_id, user_id, label, redirect_host FROM ai_grants
+           WHERE kind = 'oauth' AND revoked_at IS NULL AND redirect_host IS NOT NULL
+           ORDER BY COALESCE(last_used_at, created_date) DESC, created_date DESC`
+        )
+        .all()
+    );
+    const seen = new Set();
+    const now = new Date().toISOString();
+    const end = db.prepare(
+      `UPDATE ai_grants SET revoked_at = ?, ended_reason = 'replaced', dismissed_at = ? WHERE id = ? AND revoked_at IS NULL`
+    );
+    const dropTokens = db.prepare(`DELETE FROM ai_tokens WHERE grant_id = ?`);
+    for (const grant of live) {
+      const key = JSON.stringify([grant.app_id, grant.user_id, grant.label, grant.redirect_host]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        continue;
+      }
+      end.run(now, now, grant.id);
+      dropTokens.run(grant.id);
+    }
+  } catch {
+    // Best-effort: a database without these tables has nothing to merge.
+  }
 }

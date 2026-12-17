@@ -451,7 +451,11 @@ export function createE2EApiClient() {
     ai: {
       async grants() {
         const state = /** @type {any} */ (backend.state);
-        return { grants: clone((state.aiGrants || []).filter((g) => !g.revoked)), mcp_url: `${window.location.origin}/api/mcp` };
+        const shown = (state.aiGrants || []).filter((g) => !g.revoked && !g.dismissed);
+        return {
+          grants: clone(shown.map((g) => ({ status: "active", redirect_host: null, ended_reason: null, ended_at: null, ...g }))),
+          mcp_url: `${window.location.origin}/api/mcp`,
+        };
       },
       async createToken(input) {
         const state = /** @type {any} */ (backend.state);
@@ -479,7 +483,9 @@ export function createE2EApiClient() {
       async revoke(id) {
         const state = /** @type {any} */ (backend.state);
         const grant = (state.aiGrants || []).find((g) => g.id === id);
-        if (grant) grant.revoked = true;
+        // An ended one is only cleared from the list.
+        if (grant?.status === "ended") grant.dismissed = true;
+        else if (grant) grant.revoked = true;
         persistBackend(backend);
         return { success: true };
       },
@@ -503,7 +509,12 @@ export function createE2EApiClient() {
           /** @type {any} */ (error).status = 404;
           throw error;
         }
-        return { client_name: request.client_name, redirect_host: new URL(request.redirect_uri).host, wants_changes: Boolean(request.wants_changes) };
+        return {
+          client_name: request.client_name,
+          redirect_host: new URL(request.redirect_uri).host,
+          wants_changes: Boolean(request.wants_changes),
+          existing: request.existing || null,
+        };
       },
       async decide(id, input) {
         const state = /** @type {any} */ (backend.state);

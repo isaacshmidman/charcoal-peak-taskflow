@@ -9,8 +9,9 @@ https://zephyrly.app/api/mcp
 ```
 
 Everything about access is in **Settings → Connected apps**: what's
-connected, whether each app may change things, disconnecting, and every
-change an AI app made, with Undo.
+connected (and where each one signs in from), whether each app may change
+things, disconnecting, the steps for adding Zephyrly in Claude, ChatGPT
+and Gemini, and every change an AI app made, with Undo.
 
 Connecting AI apps is part of **Zephyrly Plus** (see docs/plus.md);
 founding members have it. Without Plus, existing connections stay listed
@@ -87,12 +88,14 @@ These open a Zephyrly page asking you to approve them. The page says which
 site you'll return to — if it isn't the app you were using, don't allow it.
 "Also let it change tasks" is off unless you tick it.
 
-Menu names below are as of September 2026 and move around.
+Menu names below are as of December 2026 and move around (the same steps
+are in Settings → Connected apps, in `src/lib/ai-setup.js`).
 
-- **Claude** (claude.ai, and the iPhone app once added on the web):
-  Settings → Connectors → Add custom connector. Name it Zephyrly, URL
-  `https://zephyrly.app/api/mcp`, then Connect. The free plan allows one
-  custom connector.
+- **Claude** (claude.ai, and the phone apps once added on the web):
+  Customize → Connectors → Add → Add custom connector. URL
+  `https://zephyrly.app/api/mcp`, name Zephyrly, keep the sign-in option
+  marked Detected, Add, then Connect. The free plan allows one custom
+  connector.
 - **ChatGPT** (web; Plus, Pro or Business): Settings → Apps & Connectors →
   Advanced → turn on Developer mode, then create a connector with the URL
   above and OAuth authentication.
@@ -219,9 +222,30 @@ out now and then until it was connected again:
   first gets its own pair.
 
 Anything else (the old token again, more than a minute after the app has
-started using the new ones) still ends the connection. The same goes for
-the one-time sign-in code: the app it was issued to (it holds the PKCE
-verifier) may trade it again if nothing from the first trade was used.
+started using the new ones) is refused, but no longer ends the connection:
+claude.ai turned out to send an outdated one now and then while carrying on
+fine with the new ones (December 2026). If the app really has lost its way
+in, refusals pile up with no use between them; after two, Settings marks
+the connection **Needs reconnecting**, and connecting the app again ends
+every token the old connection held. The one-time sign-in code is
+stricter: the app it was issued to (it holds the PKCE verifier) may trade
+it again if nothing from the first trade was used, and any other second
+use ends the connection.
+
+### One app, one connection
+
+claude.ai registers itself afresh every time it's connected again. A
+sign-in from an app with the same name returning to the same site (the
+redirect URI's host, ignoring the port) replaces that app's connection
+rather than adding another: the old registration's tokens stop working,
+the connection keeps its activity log, and the consent page says it's a
+replacement and starts with changes ticked if they were allowed before.
+Duplicates made before this (one Claude listed two or three times) are
+merged at startup, keeping the one used most recently.
+
+A connection that ends without the person doing it (the app signed itself
+out, or a sign-in code was used twice) stays listed in Settings for 30
+days, saying why, until it's cleared or the app is connected again.
 `backend/ai/oauth.js` has the reasoning; the tests are under "Sign in with
 Zephyrly" in `backend/server.test.js`.
 

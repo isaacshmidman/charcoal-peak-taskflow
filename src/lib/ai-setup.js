@@ -10,6 +10,43 @@
  */
 
 /**
+ * Apps that sign in with a Zephyrly account (OAuth) instead of a token:
+ * where the server address goes in each. Menu names as of December 2026;
+ * they move around (docs/ai-access.md).
+ * @returns {{ id: string, label: string, steps: string[] }[]}
+ */
+export function signInApps() {
+  return [
+    {
+      id: "claude",
+      label: "Claude",
+      steps: [
+        "On claude.ai, open Customize → Connectors, choose Add, then Add custom connector.",
+        "Paste the server address, name it Zephyrly, keep the sign-in option marked Detected, and choose Add.",
+        "Choose Connect, then allow it on the Zephyrly page that opens. It works in the Claude apps on your phone too.",
+      ],
+    },
+    {
+      id: "chatgpt",
+      label: "ChatGPT",
+      steps: [
+        "In ChatGPT (Plus, Pro or Business), open Settings → Apps & Connectors → Advanced and turn on Developer mode.",
+        "Create a connector named Zephyrly with the server address, and OAuth as the authentication.",
+        "Allow it on the Zephyrly page that opens.",
+      ],
+    },
+    {
+      id: "gemini",
+      label: "Gemini",
+      steps: [
+        "In Gemini, open Connected apps and add a custom MCP server with the server address.",
+        "Allow it on the Zephyrly page that opens.",
+      ],
+    },
+  ];
+}
+
+/**
  * @param {string} mcpUrl
  * @param {string} token
  * @returns {SetupSnippet[]}

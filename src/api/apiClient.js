@@ -97,7 +97,7 @@ import { loadFromCache, saveSnapshot, saveToCache } from "@/lib/offlineCache";
  *     revoke: (id: string) => Promise<any>,
  *     activity: () => Promise<any[]>,
  *     undo: (id: string) => Promise<any>,
- *     connectRequest: (id: string) => Promise<{ client_name: string, redirect_host: string, wants_changes: boolean }>,
+ *     connectRequest: (id: string) => Promise<{ client_name: string, redirect_host: string, wants_changes: boolean, existing: { label: string, can_write: boolean, created_date: string } | null }>,
  *     decide: (id: string, input: { approve: boolean, can_write?: boolean, time_zone?: string }) => Promise<{ redirect_to: string }>,
  *   },
  *   cleanup: () => void,

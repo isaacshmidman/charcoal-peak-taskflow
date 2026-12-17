@@ -4,19 +4,21 @@
  * models…) that can read this account's tasks and notes, and — only when
  * allowed here — change them (backend/ai/).
  *
- * Three parts: the connections (allow changes, disconnect), making a
- * token for an app set up by hand (shown once, with setup lines for each
- * app), and what AI apps changed recently, each with Undo.
+ * Four parts: the connections (allow changes, disconnect; one that ended
+ * by itself says why), how to connect an app that signs in (Claude,
+ * ChatGPT, Gemini), making a token for an app set up by hand (shown once,
+ * with setup lines for each app), and what AI apps changed recently, each
+ * with Undo.
  *
  * Online only. Granting or changing access is never queued.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
-import { settingsHint, settingsLabel } from "./parts";
+import { settingsHint, settingsLabel, settingsTag } from "./parts";
 import { apiClient } from "@/api/apiClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { setupSnippets, siriSetup } from "@/lib/ai-setup";
+import { signInApps, setupSnippets, siriSetup } from "@/lib/ai-setup";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -54,6 +56,24 @@ export function lastUsedLabel(iso, now = Date.now()) {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `Used ${hours} hour${hours === 1 ? "" : "s"} ago`;
   return `Used on ${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+}
+
+const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** How it connects, so two apps with the same name can be told apart. */
+export function connectionDetail(grant) {
+  if (grant.kind === "token") return `Token · added ${shortDate(grant.created_date)}`;
+  const via = grant.redirect_host ? `Signs in from ${grant.redirect_host}` : "Signs in";
+  return `${via} · added ${shortDate(grant.created_date)}`;
+}
+
+/** What happened to a connection that ended without the person doing it. */
+export function endedMessage(grant) {
+  const name = grant.label;
+  if (grant.ended_reason === "app") {
+    return `${name} disconnected itself on ${shortDate(grant.ended_at)}, usually because it was removed or signed out there. Connect it again from ${name} to use it.`;
+  }
+  return `Zephyrly ended this connection on ${shortDate(grant.ended_at)} to be safe: a one-time sign-in code was used twice. Connect it again from ${name}.`;
 }
 
 function CopyButton({ text, label }) {
@@ -236,10 +256,26 @@ function GrantRow({ grant, online, onChanged }) {
     <div className="space-y-3 px-4 py-3" data-testid={`ai-grant-${grant.id}`}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-ink-900 dark:text-ink-100">{grant.label}</p>
+          <div className="flex items-center gap-2">
+            <p className="truncate text-sm font-medium text-ink-900 dark:text-ink-100">{grant.label}</p>
+            {grant.status === "needs_reconnect" && (
+              <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-night-high dark:text-amber-300" data-testid="ai-grant-needs-reconnect">
+                Needs reconnecting
+              </span>
+            )}
+          </div>
           <p className="text-xs text-ink-500 dark:text-ink-400">
             {grant.can_write ? "Can read and change tasks" : "Can read"} · {lastUsedLabel(grant.last_used_at)}
           </p>
+          <p className="text-xs text-ink-400 dark:text-ink-500" data-testid="ai-grant-detail">
+            {connectionDetail(grant)}
+          </p>
+          {grant.status === "needs_reconnect" && (
+            <p className="mt-1 text-xs leading-5 text-amber-700 dark:text-amber-300">
+              {grant.label} has been turned away when renewing its sign-in. If it can't reach Zephyrly, connect it again from{" "}
+              {grant.label}. That replaces this connection and keeps its settings.
+            </p>
+          )}
         </div>
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -270,6 +306,86 @@ function GrantRow({ grant, online, onChanged }) {
       </div>
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>
+  );
+}
+
+/** A connection that ended without the person doing it: says why, until cleared. */
+function EndedRow({ grant, online, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await apiClient.ai.revoke(grant.id);
+      await onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-start gap-3 px-4 py-3" data-testid={`ai-grant-${grant.id}`}>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="truncate text-sm font-medium text-ink-500 dark:text-ink-400">{grant.label}</p>
+          <span className={settingsTag}>Disconnected</span>
+        </div>
+        <p className="mt-0.5 text-xs leading-5 text-ink-500 dark:text-ink-400" data-testid="ai-grant-ended">
+          {endedMessage(grant)}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={!online || busy}
+        onClick={clear}
+        className="shrink-0 pt-0.5 text-xs font-medium text-ink-500 hover:underline disabled:opacity-40 dark:text-ink-400"
+      >
+        Clear
+      </button>
+    </div>
+  );
+}
+
+/** Claude, ChatGPT and Gemini sign in: the address, and where it goes in each. */
+function SignInApps({ mcpUrl }) {
+  const apps = signInApps();
+  const [app, setApp] = useState(apps[0].id);
+  const chosen = apps.find((a) => a.id === app) || apps[0];
+  return (
+    <Card className="space-y-3 px-4 py-3" data-testid="ai-sign-in-apps">
+      <div className="space-y-1.5">
+        <p className="text-xs text-ink-500 dark:text-ink-400">Server address</p>
+        <div className="flex items-start gap-2">
+          <Mono testId="ai-sign-in-url">{mcpUrl}</Mono>
+          <CopyButton text={mcpUrl} label="Copy server address" />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="App that signs in">
+        {apps.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="tab"
+            aria-selected={a.id === chosen.id}
+            onClick={() => setApp(a.id)}
+            className={
+              a.id === chosen.id
+                ? "rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
+                : "rounded-full border border-border-strong px-2.5 py-1 text-xs text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100"
+            }
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <ol className="list-decimal space-y-1 pl-4 text-xs leading-5 text-ink-600 dark:text-ink-300" data-testid="ai-sign-in-steps">
+        {chosen.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">
+        Zephyrly then asks you to approve it. Connecting the same app again later replaces its connection here rather than
+        adding a second one.
+      </p>
+    </Card>
   );
 }
 
@@ -330,6 +446,7 @@ function byDay(activity) {
 export default function ConnectedAppsSection() {
   const online = useOnlineStatus();
   const [grants, setGrants] = useState(null);
+  const [mcpUrl, setMcpUrl] = useState("");
   const [activity, setActivity] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [label, setLabel] = useState("");
@@ -344,6 +461,7 @@ export default function ConnectedAppsSection() {
     try {
       const [list, log] = await Promise.all([apiClient.ai.grants(), apiClient.ai.activity()]);
       setGrants(list.grants || []);
+      setMcpUrl(list.mcp_url || "");
       setActivity(log || []);
       setLoadError("");
     } catch (e) {
@@ -385,11 +503,21 @@ export default function ConnectedAppsSection() {
         {grants && grants.length === 0 && <p className={settingsHint} data-testid="ai-no-grants">Nothing connected yet.</p>}
         {grants && grants.length > 0 && (
           <Card className="divide-y divide-ink-100 dark:divide-night-line" data-testid="ai-grants">
-            {grants.map((grant) => (
-              <GrantRow key={grant.id} grant={grant} online={online} onChanged={load} />
-            ))}
+            {grants.map((grant) =>
+              grant.status === "ended" ? (
+                <EndedRow key={grant.id} grant={grant} online={online} onChanged={load} />
+              ) : (
+                <GrantRow key={grant.id} grant={grant} online={online} onChanged={load} />
+              )
+            )}
           </Card>
         )}
+      </div>
+
+      <div className="space-y-3">
+        <h2 className={settingsLabel}>Connect Claude, ChatGPT or Gemini</h2>
+        <p className={cn(settingsHint, "!mt-1.5")}>These sign in with your Zephyrly account. Add Zephyrly in the app itself:</p>
+        {!isBasic && mcpUrl && <SignInApps mcpUrl={mcpUrl} />}
       </div>
 
       <div className="space-y-3">

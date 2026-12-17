@@ -118,7 +118,7 @@ export async function handleAiRoute(request, response, { config, db, url, segmen
   }
   if (resource === "connect" && id && !action) {
     if (request.method === "GET") {
-      sendJson(response, 200, describeRequest(db, config, { id }));
+      sendJson(response, 200, describeRequest(db, config, { id, user }));
       return true;
     }
     if (request.method === "POST") {
