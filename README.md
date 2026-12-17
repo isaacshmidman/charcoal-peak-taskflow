@@ -278,6 +278,16 @@ This starts three containers:
 - **cloudflared** — Cloudflare Tunnel (routes zephyrly.app to the app)
 - **watchdog** — brings the site back by itself if the tunnel stays disconnected (see below)
 
+### Starting at boot (ZimaOS)
+
+On ZimaOS, Docker creates these containers with restart policy "no", whatever `restart: always` in `docker-compose.yml` says — so after a reboot none of them, the watchdog included, comes back by itself. `scripts/install-boot-start.sh` installs a small systemd service that, at every boot, waits for Docker and for the database to be in `TASKFLOW_DATA_DIR` (if the drive isn't there, it starts nothing), runs `docker compose up -d`, and sets the containers' restart policy to "always". Install it once, from the project folder:
+
+```bash
+sudo COMPOSE_HOME=/media/Isaac_Zima_Storage sh scripts/install-boot-start.sh
+```
+
+What it did at each boot: `/DATA/AppData/taskflow/boot-start.log`. Remove it: the same command with `remove` at the end.
+
 ### Tunnel watchdog
 
 Cloudflare error 1033 means the tunnel isn't connected. The watchdog (`backend/watchdog/`) checks the public address once a minute, from the box itself:
