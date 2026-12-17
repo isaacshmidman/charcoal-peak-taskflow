@@ -70,7 +70,7 @@ Whatever the AI app is told, Zephyrly itself never lets it:
   with its files, and it can't delete a subtask or a file, because those
   deletes are permanent);
 - see another person's tasks;
-- make more than 100 changes an hour, or 120 requests a minute.
+- make more than 200 changes an hour, or 120 requests a minute.
 
 Every change is logged. Undo in Settings reverses it unless what it
 changed was edited again since (files attached to a task it added count),

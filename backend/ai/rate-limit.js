@@ -9,7 +9,7 @@
 const windows = new Map();
 
 /** Changes one connection may make per hour. */
-export const WRITES_PER_HOUR = 100;
+export const WRITES_PER_HOUR = 200;
 /** Requests one connection may send per minute. */
 export const REQUESTS_PER_MINUTE = 120;
 
