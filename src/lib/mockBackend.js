@@ -373,8 +373,9 @@ export function createE2EApiClient() {
           biggest_tasks: biggest.slice(0, 10),
         };
       },
+      // Nothing, unless a page is seeded with files to find (the design export is).
       async search(_q) {
-        return [];
+        return clone(/** @type {any} */ (backend.state).foundFiles || []);
       },
     },
     // AI connections, kept in the mock's state so e2e can walk the

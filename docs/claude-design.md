@@ -3,8 +3,10 @@
 The app's real pages, on a canvas where anything can be changed, with a way
 back into the code.
 
-- [The canvas](https://claude.ai/artifact/V5T4qW6GMwaf6FMrJUDaJD): Home, Today
-  and Calendar, on a computer and on a phone, light and dark.
+- [The canvas](https://claude.ai/artifact/V5T4qW6GMwaf6FMrJUDaJD): every page of
+  the app, on a computer and on a phone, light and dark. It has three parts:
+  the main pages, Settings with each of its sections, and the pages outside the
+  app (sign in, connecting an AI app, terms, privacy, page not found).
 - [The design system](https://claude.ai/artifact/AN9onQEoymEMAKynR9P21i): the
   colours, type and shared components those pages are made of. Read-only
   there, because it is made from the code.
@@ -14,9 +16,9 @@ Both are private to Isaac. Their addresses are in
 
 ## Playing with it
 
-1. Open the canvas. Change the light pages on **Play**. The dark ones show the
-   same page in dark, so they follow by themselves.
-2. Leave **Site today** alone. It is the site as it was exported, and it is what
+1. Open the canvas. Change the light pages on the **Play** pages. The dark ones
+   show the same page in dark, so they follow by themselves.
+2. Leave the **Site today** pages alone. It is the site as it was exported, and it is what
    an edit is compared with.
 3. To try two ideas, duplicate an artboard. Claude Design keeps no history, so a
    duplicate is also how to keep a version.
@@ -71,13 +73,17 @@ The app itself knows nothing about any of this. All of it is in
 3. Send the other files from `.design/canvas/` and `.design/system/`, giving the
    version just read as the base, so that an edit made in between is refused
    rather than lost. For `canvas.json`, start from the live one: it also holds
-   where the person moved things, and any notes and artboards they added.
+   where the person moved things, and any notes and artboards they added. The
+   canvas saves that file whenever it is open, so expect it to differ from the
+   last one sent even when nobody changed anything.
 4. Look at the result.
 
 ## Adding a page
 
 Add it to `PAGES` in `scripts/design/export.mjs`, with something to wait for
-that shows it has finished loading. If it needs more to show, add that to
+that shows it has finished loading. The comment above the list says what else an
+entry can hold, such as the rows to press to get there. What opens over a page
+(the task editor, menus, questions) isn't exported. If it needs more to show, add that to
 `scripts/design/sample-data.mjs`. To put a shared component in the design
 system, add it to `COMPONENTS` in `scripts/design/system.mjs` and to
 `scripts/design/components.jsx`.

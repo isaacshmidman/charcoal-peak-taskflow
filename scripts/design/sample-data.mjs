@@ -46,6 +46,15 @@ const note = (id, title, text, pinned) => ({
   id, title, content_json: "", content_text: text, tags: [], pinned, updated_date: at(-1, "15:00"),
 });
 
+/** A note's page, as the editor keeps it. */
+const paragraph = (text) => ({ type: "paragraph", content: [{ type: "text", text }] });
+const heading = (text) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+const bullets = (...items) => ({ type: "bulletList", content: items.map((item) => ({ type: "listItem", content: [paragraph(item)] })) });
+const written = (...content) => JSON.stringify({ type: "doc", content });
+const deleted = (id, title, when, extra = {}) => ({
+  ...task(title, 0), id, task_id: `${id}-source`, deleted_at: at(when, "15:00"), expires_at: at(when + 7, "15:00"), was_completed: false, subtasks: [], ...extra,
+});
+
 export const sampleState = {
   priorities: [
     { id: "high", name: "High", order: 0, color: "red" },
@@ -79,8 +88,47 @@ export const sampleState = {
     event("Dinner at Mum's", 4, "6:30PM", "9:00PM", "Personal", "#3f9d6b"),
   ],
   notes: [
-    note("note-1", "Groceries", "Milk, lemons, rice, coffee", true),
+    {
+      ...note("note-1", "Groceries", "For Sunday Milk, lemons, rice, coffee", true),
+      content_json: written(heading("For Sunday"), bullets("Milk", "Lemons", "Rice", "Coffee"), paragraph("Ask Sam whether they are bringing dessert.")),
+    },
     note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true),
     note("note-3", "Paint colours", "Hall: warm white", false),
+  ],
+  deletedTasks: [
+    deleted("deleted-1", "Cancel the old gym membership", -1),
+    deleted("deleted-2", "Print the tickets", -3, { was_completed: true, status: "done" }),
+  ],
+  deletedNotes: [
+    { ...note("deleted-note-1", "Packing list", "Charger, umbrella", false), note_id: "note-old", deleted_at: at(-2, "15:00"), expires_at: at(5, "15:00") },
+  ],
+  attachments: [
+    { id: "file-1", task_id: "task-3", filename: "slides.pdf", mime_type: "application/pdf", size_bytes: 4_200_000, is_image: false },
+    { id: "file-2", task_id: "task-8", filename: "contract.pdf", mime_type: "application/pdf", size_bytes: 860_000, is_image: false },
+  ],
+  // The person who runs the server sees everything Settings has.
+  currentUser: { id: "sample-user", email: "sam@example.com", role: "admin" },
+  serverStatus: {
+    backup: { on: true, newest: at(0, "08:00"), count: 14, age_hours: 7, sound: true, problems: [], second_drive: { newest: "x", failure: null }, rehearsal: { at: at(-2, "15:00"), backup: "x", ok: true, problems: [] } },
+    timings: { requests: 1204, half_ms: 9, p95_ms: 28, slow: 0, failed: 0, since: at(0, "14:20") },
+  },
+  aiGrants: [
+    { id: "grant-1", kind: "oauth", label: "Claude", can_write: true, time_zone: TIME_ZONE, created_date: at(-12, "15:00"), last_used_at: at(-1, "15:00"), redirect_host: "claude.ai", status: "active" },
+  ],
+  aiActivity: [
+    { id: "activity-1", app: "Claude", tool: "update_task", summary: "Changed “Review the contract”: date Thu 17 Dec → Fri 18 Dec.", created_date: at(-1, "15:00"), undo: "available" },
+  ],
+  aiConnectRequests: { sample: { client_name: "Claude", redirect_uri: "https://claude.ai/api/mcp/auth_callback", wants_changes: true, state: "sample" } },
+};
+
+/** What the tests' stand-in backend keeps but has no setting for. */
+export const sampleExtras = {
+  foundFiles: sampleState.attachments.map((file) => ({ ...file, task_title: sampleState.tasks.find((one) => one.id === file.task_id).title })),
+  notificationSettings: {
+    enabled: true, timeZone: TIME_ZONE, timedOffsetMinutes: 0, allDayEnabled: true, allDayTime: "9:00AM", includeExternalEvents: false, missedGraceMinutes: 120,
+  },
+  sessions: [
+    { id: "session-1", device: "Chrome on Mac", ip_address: "192.0.2.10", signed_in_with: "google", signed_in_at: at(-6, "15:00"), last_active_at: at(0, "15:15"), current: true },
+    { id: "session-2", device: "Safari on iPhone", ip_address: "192.0.2.11", signed_in_with: "google", signed_in_at: at(-9, "15:00"), last_active_at: at(-1, "15:00"), current: false },
   ],
 };

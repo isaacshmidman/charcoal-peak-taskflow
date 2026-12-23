@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { build, createServer } from "vite";
-import { NOW, TIME_ZONE, sampleState } from "./sample-data.mjs";
+import { NOW, TIME_ZONE, sampleExtras, sampleState } from "./sample-data.mjs";
 import { artboard, canvasIndex, darkArtboard, layout } from "./canvas.mjs";
 import { designSystemFiles } from "./system.mjs";
 
@@ -31,11 +31,46 @@ const NAMESPACE = "zephyrly";
 /** Where the two live in Claude Design. */
 const HOME = JSON.parse(readFileSync(path.join(ROOT, "scripts/design/claude-design.json"), "utf8"));
 
-/** The pages on the canvas. To add one, add it here. `fills`: as tall as the screen, never taller. */
+const setting = (name, ...open) => ({ name, title: `Settings: ${open.at(-1)}`, area: "settings", path: "/Settings", open, ready: "main h1" });
+
+/**
+ * The pages on the canvas. To add one, add it here.
+ *   ready   what to wait for: it has finished loading when this shows
+ *   title   what the canvas calls it, when not its name
+ *   area    which part of the canvas it goes on (SETS in canvas.mjs)
+ *   open    the rows to press, in order, to get there from its address
+ *   fills   as tall as the screen, never taller
+ *   screens only these screens
+ *   user    who is signed in, when not the sample account
+ */
 export const PAGES = [
   { name: "Home", path: "/Home", ready: '[data-testid="home-block-month"]' },
   { name: "Today", path: "/Today", ready: ".ds-list" },
   { name: "Calendar", path: "/Calendar", ready: "main h1, main header", fills: true },
+  { name: "Tasks", path: "/Active", ready: ".ds-list" },
+  { name: "Groupings", title: "Tasks, grouped", path: "/Groupings", ready: '[data-testid="group-tod"]', fills: true },
+  { name: "Completed", title: "Tasks, completed", path: "/Completed", ready: ".ds-list" },
+  { name: "Notes", path: "/Notes", ready: '[data-testid^="note-row-"]', fills: true },
+  { name: "Note", title: "A note, open", path: "/Notes?note=note-1", ready: ".tiptap-prose", fills: true, screens: ["Phone"] },
+  { name: "RecentlyDeleted", title: "Recently deleted", path: "/RecentlyDeleted", ready: "text=Print the tickets" },
+
+  { name: "Settings", area: "settings", path: "/Settings", ready: '[data-testid="settings-legal-links"]' },
+  setting("SettingsAppearance", "Appearance"),
+  setting("SettingsTasks", "Tasks and Notes"),
+  setting("SettingsNotifications", "Notifications"),
+  setting("SettingsAdvancedNotifications", "Notifications", "Advanced"),
+  setting("SettingsCalendars", "Calendars"),
+  setting("SettingsConnectedApps", "Connected apps"),
+  setting("SettingsFiles", "Files"),
+  setting("SettingsExport", "Export & restore"),
+  setting("SettingsPlus", "Zephyrly Plus"),
+  setting("SettingsDevices", "Signed-in devices"),
+
+  { name: "Login", title: "Sign in", area: "outside", path: "/login", ready: "form, button", user: null },
+  { name: "Connect", title: "Connect an AI app", area: "outside", path: "/connect/sample", ready: "text=claude.ai" },
+  { name: "Terms", area: "outside", path: "/terms", ready: "h1" },
+  { name: "Privacy", area: "outside", path: "/privacy", ready: "h1" },
+  { name: "NotFound", title: "Page not found", area: "outside", path: "/nothing-here", ready: "h1, h2", user: { ...sampleState.currentUser, role: "user" } },
 ];
 const SCREENS = [
   { name: "Desktop", width: 1440, height: 900 },
@@ -100,9 +135,10 @@ function takePage(root) {
 
 /**
  * Runs in a page: one page from its light and dark versions. The two are
- * the same markup, except where the app works a colour out itself (a
- * calendar's own colour, tinted for the theme). Those become a rule per
- * theme.
+ * the same markup, with two exceptions. Where the app works a colour out
+ * itself (a calendar's own colour, tinted for the theme), it becomes a
+ * rule per theme. Where it draws something else (Settings shows a sun or
+ * a moon), both are kept and each theme hides the other's.
  */
 function joinThemes({ light, dark }) {
   const parse = (html) => {
@@ -110,22 +146,37 @@ function joinThemes({ light, dark }) {
     holder.innerHTML = html;
     return holder;
   };
-  const [a, b] = [parse(light), parse(dark)];
-  const [as, bs] = [[...a.querySelectorAll("*")], [...b.querySelectorAll("*")]];
-  if (as.length !== bs.length) throw new Error(`Light has ${as.length} elements and dark ${bs.length}.`);
   const rules = [];
-  as.forEach((element, index) => {
-    const other = bs[index];
+  let themed = 0;
+  let kept = false;
+  const classOf = (element) => element.getAttribute("class") || "";
+  const join = (element, other) => {
+    const alike = element.tagName === other.tagName && classOf(element) === classOf(other) && element.childElementCount === other.childElementCount;
+    if (!alike) {
+      // Something small is a difference in the design. Something big is a page that hadn't finished loading.
+      const size = Math.max(...[element, other].map((one) => one.querySelectorAll("*").length));
+      if (size > 12) throw new Error(`Light and dark draw ${element.getAttribute("data-src")} differently (${size} elements).`);
+      const second = other.cloneNode(true);
+      element.classList.add("only-light");
+      second.classList.add("only-dark");
+      element.after(second);
+      if (!kept) rules.push(".dark .only-light,.light .only-dark{display:none!important}");
+      kept = true;
+      return;
+    }
+    const pairs = [...element.children].map((child, index) => [child, other.children[index]]);
     const [lightStyle, darkStyle] = [element.getAttribute("style") || "", other.getAttribute("style") || ""];
-    const [lightClass, darkClass] = [element.getAttribute("class") || "", other.getAttribute("class") || ""];
-    if (lightClass !== darkClass) throw new Error(`Light and dark draw ${element.getAttribute("data-src")} with different classes.`);
-    if (lightStyle === darkStyle) return;
-    const name = `theme-${rules.length / 2 + 1}`;
-    element.classList.add(name);
-    element.removeAttribute("style");
-    rules.push(`.${name}{${lightStyle}}`, `.dark .${name}{${darkStyle}}`);
-  });
-  return { html: a.innerHTML, rules: rules.map((rule) => `${rule}\n`).join("") };
+    if (lightStyle !== darkStyle) {
+      const name = `theme-${(themed += 1)}`;
+      element.classList.add(name);
+      element.removeAttribute("style");
+      rules.push(`.${name}{${lightStyle}}`, `.dark .${name}{${darkStyle}}`);
+    }
+    pairs.forEach(([one, two]) => join(one, two));
+  };
+  const page = parse(light);
+  join(page, parse(dark));
+  return { html: page.innerHTML, rules: rules.map((rule) => `${rule}\n`).join("") };
 }
 
 async function openPage(browser, origin, installMockBackend, { page: spec, screen, dark }) {
@@ -135,12 +186,17 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
     locale: "en-US",
     reducedMotion: "reduce",
     serviceWorkers: "block",
+    // The theme comes from the computer's own setting, as it does for a new account.
+    colorScheme: dark ? "dark" : "light",
   });
   const page = await context.newPage();
+  // Not asked yet, as on a new device. A browser without a window answers this differently from run to run.
+  await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "default" }));
   await page.clock.setFixedTime(new Date(`${NOW}-05:00`));
-  await page.addInitScript((value) => localStorage.setItem("appearance", value), dark ? "dark" : "light");
-  await installMockBackend(page, sampleState);
+  await installMockBackend(page, spec.user === undefined ? sampleState : { ...sampleState, currentUser: spec.user });
+  await page.addInitScript((extras) => Object.assign(window.__TASKFLOW_E2E_BACKEND__.state, extras), sampleExtras);
   await page.goto(`${origin}${spec.path}`);
+  for (const row of spec.open ?? []) await page.locator("main").getByRole("button", { name: row }).first().click();
   await page.locator(spec.ready).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
@@ -151,7 +207,26 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
     await page.setViewportSize({ width: screen.width, height });
     await page.waitForTimeout(400);
   }
+  // At rest: nothing scrolled, and no field waiting to be typed in. Markup can hold neither.
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    for (const element of document.querySelectorAll("*")) if (element.scrollLeft || element.scrollTop) element.scrollTo({ left: 0, top: 0, behavior: "instant" });
+  });
+  await page.waitForTimeout(300);
   return { context, page, height };
+}
+
+/** Does `work` for every item, a few at a time, and gives the answers in the items' order. */
+async function eachOf(items, work) {
+  const answers = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      answers[index] = await work(items[index]);
+    }
+  }));
+  return answers;
 }
 
 /**
@@ -164,26 +239,25 @@ async function checkAgainstApp(browser, boards, css, shots) {
   mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(folder, "app.css"), css.replaceAll("../fonts/", "../system/project/fonts/"));
   const far = [];
-  for (const { page: spec, screen, height, html, rules } of boards) {
-    for (const mode of ["light", "dark"]) {
-      const name = `${spec.name}-${screen.name}-${mode}`;
-      const file = path.join(folder, `${name}.html`);
-      writeFileSync(file, `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><style>body{margin:0}${rules}</style><div class="${mode}"><div class="text-foreground" style="min-height:100vh;background:var(--surface-page)">${html}</div></div>`);
-      const page = await browser.newPage({ viewport: { width: screen.width, height }, reducedMotion: "reduce" });
-      await page.goto(`file://${file}`);
-      await page.evaluate(() => document.fonts.ready);
-      const drawn = await page.screenshot();
-      await page.close();
-      const [a, b] = await Promise.all([drawn, path.join(shots, `${name}.png`)].map((image) => sharp(image).removeAlpha().raw().toBuffer()));
-      let off = a.length === b.length ? 0 : a.length;
-      for (let i = 0; i < a.length && a.length === b.length; i += 3) {
-        if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 48) off += 1;
-      }
-      const share = (off / (a.length / 3)) * 100;
-      console.log(`${name}: ${share.toFixed(3)}% of the picture differs from the app`);
-      if (share > 0.2) far.push(name);
+  const pictures = boards.flatMap((board) => ["light", "dark"].map((mode) => ({ ...board, mode })));
+  await eachOf(pictures, async ({ page: spec, screen, height, html, rules, mode }) => {
+    const name = `${spec.name}-${screen.name}-${mode}`;
+    const file = path.join(folder, `${name}.html`);
+    writeFileSync(file, `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><style>body{margin:0}${rules}</style><div class="${mode}"><div class="text-foreground" style="min-height:100vh;background:var(--surface-page)">${html}</div></div>`);
+    const page = await browser.newPage({ viewport: { width: screen.width, height }, reducedMotion: "reduce" });
+    await page.goto(`file://${file}`);
+    await page.evaluate(() => document.fonts.ready);
+    const drawn = await page.screenshot();
+    await page.close();
+    const [a, b] = await Promise.all([drawn, path.join(shots, `${name}.png`)].map((image) => sharp(image).removeAlpha().raw().toBuffer()));
+    let off = a.length === b.length ? 0 : a.length;
+    for (let i = 0; i < a.length && a.length === b.length; i += 3) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 48) off += 1;
     }
-  }
+    const share = (off / (a.length / 3)) * 100;
+    console.log(`${name}: ${share.toFixed(3)}% of the picture differs from the app`);
+    if (share > 0.2) far.push(name);
+  });
   if (far.length) throw new Error(`These don't look like the app: ${far.join(", ")}. See .design/check and .design/reference.`);
 }
 
@@ -226,30 +300,33 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
   let css = "";
-  const boards = [];
+  let boards = [];
   try {
-    for (const screen of SCREENS) {
-      for (const page of PAGES) {
-        const taken = {};
-        let { height } = screen;
-        for (const dark of [false, true]) {
-          const opened = await openPage(browser, origin, installMockBackend, { page, screen, dark });
-          taken[dark ? "dark" : "light"] = await opened.page.evaluate(takePage, ROOT);
-          if (!css) {
-            css = await opened.page.evaluate(() =>
-              [...document.querySelectorAll("style[data-vite-dev-id]")].map((sheet) => sheet.textContent).join("\n"));
-          }
-          height = opened.height;
-          await opened.page.screenshot({ path: path.join(shots, `${page.name}-${screen.name}-${dark ? "dark" : "light"}.png`) });
-          await opened.context.close();
-        }
-        const blank = await browser.newPage();
-        boards.push({ page, screen, height, ...await blank.evaluate(joinThemes, taken) });
-        await blank.close();
-        console.log(`${page.name}, ${screen.name.toLowerCase()}: ${screen.width} × ${height}`);
+    const wanted = SCREENS.flatMap((screen) => PAGES.filter((page) => !page.screens || page.screens.includes(screen.name)).map((page) => ({ page, screen })));
+    boards = await eachOf(wanted, async ({ page, screen }) => {
+      const taken = {};
+      let { height } = screen;
+      for (const dark of [false, true]) {
+        const opened = await openPage(browser, origin, installMockBackend, { page, screen, dark });
+        taken[dark ? "dark" : "light"] = await opened.page.evaluate(takePage, ROOT);
+        // Every page's own styles are in every page: they load together a moment after the first.
+        const sheets = await opened.page.evaluate(() =>
+          [...document.querySelectorAll("style[data-vite-dev-id]")].map((sheet) => sheet.textContent).join("\n"));
+        if (sheets.length > css.length) css = sheets;
+        height = opened.height;
+        await opened.page.screenshot({ path: path.join(shots, `${page.name}-${screen.name}-${dark ? "dark" : "light"}.png`) });
+        await opened.context.close();
       }
-    }
+      const blank = await browser.newPage();
+      const joined = await blank.evaluate(joinThemes, taken).catch((error) => { throw new Error(`${page.name}, ${screen.name}: ${error.message}`); });
+      await blank.close();
+      console.log(`${page.name}, ${screen.name.toLowerCase()}: ${screen.width} × ${height}`);
+      return { page, screen, height, ...joined };
+    });
     css = css.replaceAll(/url\(["']?\/fonts\//g, (match) => match.replace("/fonts/", "../fonts/"));
+    // The app sets this on <html>; on a canvas the theme sits further in, and
+    // without it a dark page gets the browser's white scrollbars and controls.
+    css += "\n.light{color-scheme:light}.dark{color-scheme:dark}\n";
     cpSync(path.join(ROOT, "public/fonts"), path.join(system, "fonts"), { recursive: true, filter: (file) => !file.endsWith(".txt") });
     await checkAgainstApp(browser, boards, css, shots);
 
