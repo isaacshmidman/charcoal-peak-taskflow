@@ -63,11 +63,12 @@ export const Hills = memo(HillsDrawing);
 /**
  * The top edge of a stretch of land in a page (`.land`): its ridge rises
  * over whatever is above it. The land needs `relative`.
- * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number }} props
+ * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number, from?: number, to?: number, homeSize?: number }} props
  *   `behind`: another ridge stands in front of this one. `width`: about how
- *   wide the land is, when that is less than a page.
+ *   wide the land is, when that is less than a page. `from`, `to`, `homeSize`: where along it
+ *   its village is, and how big.
  */
-function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH }) {
+function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH, from, to, homeSize }) {
   const shape = useMemo(() => {
     // Wander, then fit: the lowest point just above the land, the highest inside the strip.
     const raw = ridge({ width, y: height * 0.5, amp: height * 0.62, seed, rough: on < 2 ? 0.52 : 0.42 });
@@ -95,7 +96,7 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
       style={{ height }}
     >
       {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
-      {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} />}
+      {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
       <path d={shape.rim} fill={`var(--edge-${on})`} />
       <path d={shape.body} fill={`var(--hill-${on})`} />
     </svg>

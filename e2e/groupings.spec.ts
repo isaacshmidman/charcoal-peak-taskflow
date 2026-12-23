@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installMockBackend } from "./utils/mockBackend";
 
 const day = (offsetDays = 0) => {
@@ -32,7 +32,7 @@ test("Groupings shows one board at a time and remembers which", async ({ page })
   });
   await page.goto("/Groupings");
 
-  // By date: the four columns that look ahead, and no overdue ones —
+  // By date: the four hills that look ahead, and no overdue ones —
   // nothing is overdue, so there is nothing to show for them.
   await expect(page.getByTestId("group-tod")).toContainText("Pay rent");
   await expect(page.getByTestId("group-tom")).toContainText("Book flights");
@@ -52,7 +52,7 @@ test("Groupings shows one board at a time and remembers which", async ({ page })
   await expect(page.getByTestId("group-tag-home")).toBeVisible();
 });
 
-test("an overdue task gets its own column, and its date button moves it to today", async ({ page }) => {
+test("an overdue task gets its own hill, and its date button moves it to today", async ({ page }) => {
   const api = await installMockBackend(page, {
     priorities: [priority],
     tasks: [task("late", "Return library books", -4)],
@@ -66,7 +66,7 @@ test("an overdue task gets its own column, and its date button moves it to today
   await page.getByRole("button", { name: "Today", exact: true }).click();
 
   await expect(page.getByTestId("group-tod")).toContainText("Return library books");
-  // Nothing is overdue any more, so the column is gone.
+  // Nothing is overdue any more, so the hill is gone.
   await expect(past).toHaveCount(0);
   await expect.poll(async () => (await api.getState()).tasks.find((t) => t.id === "late")?.due_date).toBe(day(0));
 });
@@ -88,4 +88,53 @@ test("the tag board says so when nothing is tagged", async ({ page }) => {
   await page.goto("/Groupings");
   await page.getByRole("button", { name: "By tag" }).click();
   await expect(page.getByTestId("groupings-no-tags")).toContainText("No tagged tasks yet");
+});
+
+/** Pick a task up and set it down on another hill, the way a hand does. */
+async function carry(page: Page, title: string, to: string) {
+  const card = page.getByRole("button", { name: title, exact: true });
+  await expect(card).toHaveCount(1);
+  // Hovering waits for a card that's still travelling to come to rest.
+  await card.hover({ position: { x: 20, y: 8 } });
+  const from = (await card.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 20, { steps: 4 });
+  const hill = (await page.getByTestId(to).boundingBox())!;
+  await page.mouse.move(hill.x + hill.width / 2, hill.y + 40, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("carrying a task to another hill gives it that date, into the sky takes it away, and Undo puts it back", async ({ page }) => {
+  const api = await installMockBackend(page, {
+    priorities: [priority],
+    tasks: [task("rent", "Pay rent", 0), task("weekly", "Water plants", 0, { task_type: "recurring", recurrence: "weekly" })],
+  });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/Groupings");
+  const due = async (id: string) => (await api.getState()).tasks.find((t) => t.id === id)?.due_date;
+  await expect(page.getByTestId("group-tod")).toContainText("Pay rent");
+
+  await carry(page, "Pay rent", "group-tom");
+  await expect(page.getByTestId("group-tom")).toContainText("Pay rent");
+  await expect.poll(() => due("rent")).toBe(day(1));
+  await page.getByTestId("delete-toast-undo").click();
+  await expect.poll(() => due("rent")).toBe(day(0));
+
+  // Farther off: the first day of that stretch.
+  await carry(page, "Pay rent", "group-next7");
+  await expect.poll(() => due("rent")).toBe(day(2));
+  await expect(page.getByTestId("group-tod")).not.toContainText("Pay rent");
+
+  // The sky opens while a task is in the hand.
+  const from = (await page.getByRole("button", { name: "Pay rent", exact: true }).boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 30, { steps: 4 });
+  await expect(page.getByTestId("group-noDue")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.getByTestId("group-noDue")).toHaveCount(0);
+
+  // A repeating task has to keep a date.
+  await carry(page, "Water plants", "group-tom");
+  await expect.poll(() => due("weekly")).toBe(day(1));
 });

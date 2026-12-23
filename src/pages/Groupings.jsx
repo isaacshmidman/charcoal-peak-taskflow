@@ -3,152 +3,33 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
-import { useGrowingList } from "@/hooks/useGrowingList";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
-import { Button } from "@/components/ui/button";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
-import { Plus } from "lucide-react";
-import { AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { Ridge } from "@/components/sky/Scene";
-import SunMoon from "@/components/sky/SunMoon";
-import { useSky } from "@/hooks/useSky";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { isBefore } from "date-fns/isBefore";
 import { isWithinInterval } from "date-fns/isWithinInterval";
 import { startOfDay } from "date-fns/startOfDay";
 import { subDays } from "date-fns/subDays";
-import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
 import { useTagFilter } from "@/hooks/useTagFilter";
-import { hasTag } from "@/lib/task-views";
+import { hasTag, isOverdue } from "@/lib/task-views";
+import { fromDateStr, toDateStr } from "@/lib/dates";
+import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
+import DateBoard from "@/components/board/DateBoard";
+import TagBoard from "@/components/board/TagBoard";
+import HillSection from "@/components/sky/HillSection";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
-import { compareTasks } from "@/lib/task-sort";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
-
-/**
- * One column of a board: a heading, a count, and its tasks.
- *
- * Each is a hill, and how near it is says when: what is late and today
- * are the dark ground close by, later is paler and farther, and what has
- * no date is a cloud (`land`, 5 near to 0 far, or "cloud"). Today carries
- * the sun beside its name. A column of overdue tasks shows its count in
- * red, and nothing else about it changes.
- */
-function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onToggleDone, onEdit, onDelete, onUpdate, today, overdue, meta, sorts, calendarIndexByKey, columnRef, testid, land = 3, seed = 3 }) {
-  // One comparator for every task list — see lib/task-sort.js.
-  const compareFn = (a, b, sortValue) =>
-    compareTasks(a, b, sortValue, { priorityOrderMap, calendarIndexByKey });
-
-  const sorted = useMemo(() => {
-    return [...tasks].sort((a, b) => {
-      for (const sortValue of sorts) {
-        const result = compareFn(a, b, sortValue);
-        if (result !== 0) return result;
-      }
-      return 0;
-    });
-  }, [tasks, sorts, priorityOrderMap, calendarIndexByKey]);
-  // Drawn a couple of screens at a time; the rest as the page is scrolled.
-  const list = useGrowingList(sorted);
-  const { up } = useSky();
-
-  return (
-    <section
-      ref={columnRef}
-      data-testid={testid}
-      aria-label={`${title}, ${tasks.length} task${tasks.length !== 1 ? "s" : ""}`}
-      // On a phone a column is most of the screen and the board snaps to
-      // it. From a tablet up, columns share the width when they all fit
-      // and keep a readable minimum (so the board scrolls) when they don't.
-      className={cn(
-        "relative flex w-[80vw] max-w-[21rem] shrink-0 snap-start flex-col",
-        "sm:w-auto sm:max-w-none sm:flex-1",
-        land === "cloud"
-          ? "mx-3 mb-6 self-start rounded-[1.75rem] bg-[var(--cloud)] text-ink-900 [--border-hairline:rgb(var(--hill-0-c)/0.6)] [--surface-card:var(--cloud)] [max-height:calc(100%-1.5rem)] dark:text-ink-100"
-          : cn("land", `land-${land}`, land >= 2 && "dark"),
-        today ? "sm:min-w-[18rem]" : "sm:min-w-[15rem]"
-      )}
-    >
-      {land === "cloud" ? (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-5 h-10">
-          <span className="absolute left-7 top-0 h-14 w-14 rounded-full bg-[var(--cloud)]" />
-          <span className="absolute left-[4.6rem] top-2 h-10 w-10 rounded-full bg-[var(--cloud)]" />
-        </span>
-      ) : (
-        <Ridge on={land} seed={seed} height={60} width={300} trees={land >= 3 ? 7 : 0} treeHeight={26} />
-      )}
-      <header className="relative shrink-0 border-b border-border-hairline px-4 pb-2.5 pt-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className={cn("flex min-w-0 items-center gap-2 font-semibold tracking-[-0.02em] text-ink-900 dark:text-ink-50", today ? "text-2xl" : "text-xl")} title={title}>
-            <span className="truncate">{title}</span>
-            {today && <SunMoon up={up} size={20} />}
-          </h3>
-          <span
-            className={cn(
-              "shrink-0 text-sm tabular-nums",
-              overdue && tasks.length > 0 ? "font-semibold text-red-600 dark:text-flag-pale" : "text-ink-500 dark:text-ink-400"
-            )}
-          >
-            {tasks.length}
-          </span>
-        </div>
-        {subtitle ? <p className="text-[13px] text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
-      </header>
-      {/* An empty column keeps the height of a two-task one, so a board
-          with empty columns doesn't look ragged. A long one is as tall as
-          the board (which is what's left of the screen) and scrolls inside
-          itself. Only up-and-down is held here: a sideways swipe over a
-          list has to reach the board. */}
-      <div className="min-h-[4.75rem] flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto overscroll-y-contain">
-        {sorted.length === 0 ? null : (
-          <AnimatePresence mode="popLayout">
-            {list.shown.map(task => (
-              <CompactTaskCard
-                key={task.id}
-                task={task}
-                priorities={priorities}
-                onToggleDone={onToggleDone}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onUpdate={onUpdate}
-                meta={meta}
-              />
-            ))}
-          </AnimatePresence>
-        )}
-        {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px !border-0" data-testid="list-more" />}
-      </div>
-    </section>
-  );
-}
-
-/**
- * The row of columns. It takes what's left of the screen under the page
- * header, and scrolls sideways when the columns don't all fit. It snaps
- * to a column on a phone only: with a trackpad or wheel, snapping fights
- * the hand.
- */
-function Board({ scrollRef, children }) {
-  return (
-    <div
-      ref={scrollRef}
-      data-testid="groupings-board"
-      className="-mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain [scrollbar-color:var(--border-strong)_transparent] pt-12 sm:snap-none sm:pt-20"
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * Sideways scrolling that always reaches the board.
@@ -184,6 +65,9 @@ function useSidewaysScroll(pageRef, boardRef) {
   }, [pageRef, boardRef]);
 }
 
+/** One empty list, the same one every time, so nothing downstream sees "new tasks" on each draw. */
+const NO_TASKS = [];
+
 const VIEWS = [["date", "By date"], ["tag", "By tag"]];
 
 export default function Groupings() {
@@ -215,7 +99,6 @@ export default function Groupings() {
     setSavedView(next);
     try { localStorage.setItem("groupings_view", next); } catch { /* private mode: just don't remember */ }
   };
-  const todayColRef = useRef(null);
   const scrollContainerRef = useRef(null);
   const pageRef = useRef(null);
   useSidewaysScroll(pageRef, scrollContainerRef);
@@ -233,12 +116,14 @@ export default function Groupings() {
   const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
   const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
 
-  const { data: tasks = [] } = useQuery({
+  const tasksQuery = useQuery({
     queryKey: ["tasks"],
     queryFn: () => apiClient.entities.Task.list("-created_date", 5000),
     // Calendar-imported events live only on /Calendar.
     select: excludeExternalEvents,
   });
+  const tasks = tasksQuery.data || NO_TASKS;
+  const isLoading = awaitingFirstAnswer(tasksQuery);
 
   const { data: priorities = [] } = useQuery({
     queryKey: ["priorities"],
@@ -332,78 +217,72 @@ export default function Groupings() {
       .filter(g => g.tasks.length > 0);
   }, [savedTags, tasks, topLevel]);
 
-  const centerToday = () => {
-    if (scrollContainerRef.current && todayColRef.current) {
-      const container = scrollContainerRef.current;
-      const col = todayColRef.current;
-      const containerRect = container.getBoundingClientRect();
-      const colRect = col.getBoundingClientRect();
-      // Today's left edge within the scrolling content.
-      const colLeft = (colRect.left - containerRect.left) + container.scrollLeft;
-      // On a wide screen Today sits in the middle, with what's overdue
-      // on its left and what's coming on its right. On a phone a column
-      // is most of the screen, so Today starts at the edge instead —
-      // centred, it would rest between two snap points.
-      const narrow = colRect.width > container.clientWidth * 0.6;
-      container.scrollLeft = narrow
-        ? colLeft
-        : colLeft + colRect.width / 2 - container.clientWidth / 2;
+  /** The day a task gets when it is set down on each hill. */
+  const dayOf = {
+    noDue: "",
+    future: toDateStr(addDays(nextSevenDaysEnd, 1)),
+    next7: toDateStr(addDays(tomorrow, 1)),
+    tom: toDateStr(tomorrow),
+    tod: toDateStr(today),
+  };
+
+  // From the farthest hill to the nearest. Past, Yesterday and the clouds
+  // only appear when something is in them: an empty Past is the good state,
+  // and not worth a hill. The four that look ahead are always there.
+  const hills = [
+    { key: "noDue", title: "No date", tasks: groups.noDue, land: "cloud", far: true, moveTo: true },
+    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.future, land: 0, seed: 3, far: true, moveTo: true },
+    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.next7, land: 1, seed: 17, far: true, moveTo: true },
+    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), tasks: groups.tom, meta: "time", land: 2, seed: 29, far: true, moveTo: true },
+    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), tasks: groups.tod, today: true, meta: "time", land: 4, seed: 6, moveTo: true },
+    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), tasks: groups.yest, late: true, optional: true, land: 5, seed: 25 },
+    { key: "past", title: "Past", subtitle: `Before ${format(yesterday, "MMM d")}`, tasks: groups.past, late: true, optional: true, land: 5, seed: 12 },
+  ].filter((group) => !group.optional || group.tasks.length > 0);
+
+  /** A task set down on another hill takes that hill's date, with a way back. */
+  const moveTo = (task, key) => {
+    if (!(key in dayOf) || groups[key].some((t) => t.id === task.id)) return;
+    const due = dayOf[key];
+    if (!due && task.task_type === "recurring") {
+      showDeleteToast({ label: "A repeating task needs a date.", hideUndo: true });
+      return;
     }
+    updateTask(task.id, { due_date: due });
+    showDeleteToast({
+      label: due ? `Moved to ${key === "tod" ? "today" : key === "tom" ? "tomorrow" : format(fromDateStr(due), "EEEE, MMMM d")}` : "Date taken away",
+      onUndo: () => updateTask(task.id, { due_date: task.due_date || "" }),
+      duration: 5000,
+    });
   };
 
-  // On arrival, and whenever the date board comes back into view.
-  useEffect(() => {
-    if (view === "date") centerToday();
-  }, [view]);
-
-  // Re-center once tasks have loaded and columns are rendered — runs exactly
-  // once on the first non-empty load so completing a task later doesn't reset
-  // the user's scroll position.
-  const hasCenteredOnLoadRef = useRef(false);
-  useEffect(() => {
-    if (hasCenteredOnLoadRef.current) return;
-    if (tasks.length === 0) return;
-    hasCenteredOnLoadRef.current = true;
-    requestAnimationFrame(centerToday);
-  }, [tasks.length]);
-
-  // Past, Yesterday and "No date" only appear when something is in them:
-  // an empty Past is the good state, and not worth a column. The four
-  // that look ahead are always there.
-  const columns = [
-    { key: "past", title: "Past", subtitle: `Before ${format(yesterday, "MMM d")}`, tasks: groups.past, overdue: true, optional: true, land: 5, seed: 12 },
-    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), tasks: groups.yest, overdue: true, optional: true, meta: "time", land: 5, seed: 25 },
-    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), tasks: groups.tod, today: true, meta: "time", land: 4, seed: 6 },
-    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), tasks: groups.tom, meta: "time", land: 3, seed: 29 },
-    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.next7, land: 1, seed: 17 },
-    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.future, land: 0, seed: 3 },
-    { key: "noDue", title: "No date", tasks: groups.noDue, optional: true, land: "cloud" },
-  ].filter((col) => !col.optional || col.tasks.length > 0);
-
-  const columnProps = {
-    priorities,
-    priorityOrderMap,
-    onToggleDone: handleToggleDone,
-    onEdit: handleEdit,
-    onDelete: handleDelete,
-    onUpdate: handleUpdate,
-    sorts,
+  /** Everything late on one hill, dated today, with a way back. */
+  const bringToToday = (late) => {
+    const before = late.map((task) => ({ id: task.id, due_date: task.due_date }));
+    before.forEach(({ id }) => updateTask(id, { due_date: dayOf.tod }));
+    showDeleteToast({
+      label: `${before.length} task${before.length === 1 ? "" : "s"} moved to today`,
+      onUndo: () => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))),
+    });
   };
+
+  const sorting = useMemo(() => ({ sorts, priorityOrderMap, calendarIndexByKey }), [sorts, priorityOrderMap, calendarIndexByKey]);
+  const cardProps = { priorities, onToggleDone: handleToggleDone, onEdit: handleEdit, onUpdate: handleUpdate };
 
   return (
-    // The page is exactly as tall as the screen: the header, then the
-    // board in what's left. Nothing scrolls up and down but the columns.
-    // (The heights are the screen less the navigation: along the top, or
-    // on a phone along the bottom. On a screen too short for that — a phone
-    // on its side — the page keeps a usable height and scrolls instead.)
+    // By date the page is the land, as long as it is. By tag it is exactly
+    // as tall as the screen: the header, then the range in what's left, and
+    // nothing scrolls up and down but the columns. (Those heights are the
+    // screen less the navigation: along the top, or on a phone along the
+    // bottom. On a screen too short for that, a phone on its side, the page
+    // keeps a usable height and scrolls instead.)
     <div
       ref={pageRef}
       data-testid="groupings-page"
-      className="flex h-[calc(100dvh-73px)] min-h-[24rem] flex-col sm:h-[calc(100dvh-var(--header-height))]"
+      className={cn("-mx-[var(--gutter)] flex flex-col px-[var(--gutter)]", view === "date" ? "flex-1 overflow-x-clip" : "h-[calc(100dvh-73px)] min-h-[30rem] sm:h-[calc(100dvh-var(--header-height))]")}
     >
       <PageHeader
         title={onlyTag || "Tasks"}
-        sub={<>{topLevel.length} task{topLevel.length !== 1 ? "s" : ""}{onlyTag ? " with this tag" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET : <>{topLevel.length} task{topLevel.length !== 1 ? "s" : ""}{onlyTag ? " with this tag" : ""}</>}
         back={onlyTag ? () => navigate("/Groupings") : undefined}
         backLabel="All tasks"
         below={
@@ -434,43 +313,18 @@ export default function Groupings() {
       </PageHeader>
 
       {view === "date" ? (
-          // Keyed, so each board is its own element and starts from its
-          // own beginning rather than inheriting the other's scroll.
-          <Board key="date" scrollRef={scrollContainerRef}>
-            {columns.map((col) => (
-              <GroupColumn
-                key={col.key}
-                testid={`group-${col.key}`}
-                columnRef={col.key === "tod" ? todayColRef : undefined}
-                title={col.title}
-                subtitle={col.subtitle}
-                tasks={col.tasks}
-                today={col.today}
-                overdue={col.overdue}
-                meta={col.meta}
-                land={col.land}
-                seed={col.seed}
-                calendarIndexByKey={calendarIndexByKey}
-                {...columnProps}
-              />
-            ))}
-          </Board>
-        ) : tagGroups.length > 0 ? (
-          <Board key="tag" scrollRef={scrollContainerRef}>
-            {tagGroups.map(({ tag, tasks: tagTasks }, index) => (
-              <GroupColumn key={tag} testid={`group-tag-${tag}`} title={tag} tasks={tagTasks} land={[3, 4, 2, 5][index % 4]} seed={11 + index * 6} {...columnProps} />
-            ))}
-          </Board>
-        ) : (
-          <div className="on-sky mx-auto mt-14 max-w-md px-6 py-12 text-center" data-testid="groupings-no-tags">
-            <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
-              {search ? "No tagged tasks match your search" : "No tagged tasks yet"}
+        <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onBring={bringToToday} ready={!isLoading} {...cardProps} />
+      ) : tagGroups.length > 0 ? (
+        <TagBoard ref={scrollContainerRef} groups={tagGroups} sorting={sorting} isLate={(task) => isOverdue(task, today)} {...cardProps} />
+      ) : isLoading ? null : (
+        <div className="on-sky relative -mx-[var(--gutter)] mt-44 flex flex-1 flex-col" data-testid="groupings-no-tags">
+          <HillSection title={search ? "No tagged tasks match your search" : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
+            <p className="max-w-md text-[17px] text-ink-200">
+              {search ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more there is to do, the taller it stands."}
             </p>
-            <p className="mx-auto mt-1 max-w-xs text-xs text-ink-500 dark:text-ink-400">
-              {search ? "Try a different word, or clear the search." : "Add a tag to a task and it gets a column here, with every other task that shares it."}
-            </p>
-          </div>
-        )}
+          </HillSection>
+        </div>
+      )}
 
       <TaskForm
         open={showForm}

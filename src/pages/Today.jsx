@@ -24,10 +24,12 @@ import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
-import { isDueByToday, openTasks } from "@/lib/task-views";
+import { isDueByToday, isOverdue, openTasks } from "@/lib/task-views";
 import { scheduleToday } from "@/lib/home-blocks";
 import { toDateStr } from "@/lib/dates";
 import DayArc from "@/components/day/DayArc";
+import { Ridge } from "@/components/sky/Scene";
+import { cn } from "@/lib/utils";
 import VillageRow from "@/components/day/VillageRow";
 import DayColumn from "@/components/day/DayColumn";
 import { useTodayStart } from "@/hooks/useTodayStart";
@@ -36,6 +38,23 @@ import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
 
 /** One empty list, the same one every time, so nothing downstream sees "new tasks" on each draw. */
 const NO_TASKS = [];
+
+/** The hill with nothing on it. */
+function ClearSkies({ search, later, late }) {
+  const [title, text] = search
+    ? ["Nothing here by that name", "Try another word, or search everything from the top."]
+    : late
+      ? ["Nothing new today", "Only what is still with you, below."]
+      : later
+        ? ["Clear skies", "Nothing left today. What's next is further off."]
+        : ["Clear skies", "Add something when you're ready."];
+  return (
+    <div className="py-6">
+      <h2 className="text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">{title}</h2>
+      <p className="mt-1 text-[15px] text-ink-200">{text}</p>
+    </div>
+  );
+}
 
 export default function Today() {
   const [showForm, setShowForm] = useState(false);
@@ -171,8 +190,15 @@ export default function Today() {
       return 0;
     });
   }, [tasks, search, priorityOrderMap, todayStart, sorts, hiddenCalendars, calendarIndexByKey]);
-  // Drawn a couple of screens at a time; the rest as the page is scrolled.
-  const list = useGrowingList(todayAndPast);
+  // Today's own first, then what is left from before, each in the chosen
+  // order. Drawn a couple of screens at a time; the rest as the page is scrolled.
+  const inOrder = useMemo(() => {
+    const late = todayAndPast.filter((t) => isOverdue(t, todayStart));
+    return late.length ? [...todayAndPast.filter((t) => !isOverdue(t, todayStart)), ...late] : todayAndPast;
+  }, [todayAndPast, todayStart]);
+  const list = useGrowingList(inOrder);
+  const lateCount = useMemo(() => todayAndPast.filter((t) => isOverdue(t, todayStart)).length, [todayAndPast, todayStart]);
+  const todayCount = todayAndPast.length - lateCount;
 
   // Overdue tasks for the Overdue dialog, ordered by the same sort settings.
   // Hidden calendars drop out here exactly as they do for the list above —
@@ -210,8 +236,33 @@ export default function Today() {
     });
   };
 
+  /** Tasks standing on a hill. */
+  const rows = (shown) => (
+    <div className="ds-list max-w-5xl">
+      <AnimatePresence mode="popLayout">
+        {shown.map((task) => (
+          <TaskCard
+            key={task.id}
+            task={task}
+            priorities={priorities}
+            subtasks={subtaskMap[task.id] || []}
+            onToggleDone={handleToggleDone}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onAddSubtask={handleAddSubtask}
+            onUpdate={handleUpdate}
+            onEditSubtask={handleEditSubtask}
+            onReorderSubtasks={handleReorderSubtasks}
+            hideMenu
+          />
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+  const marker = list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />;
+
   return (
-    <div className="space-y-5">
+    <div className="flex flex-1 flex-col">
       <PageHeader
         title="Today"
         sub={isLoading ? NO_COUNT_YET : <>{todayAndPast.length} task{todayAndPast.length !== 1 ? "s" : ""}</>}
@@ -239,56 +290,44 @@ export default function Today() {
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="today" />
       </PageHeader>
 
-      {/* What is still here from before today, and one press to deal with
-          it. Not while searching: this is about all of them. */}
-      {!isLoading && !search && overdueTasks.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]" data-testid="still-here">
-          <p className="min-w-0 flex-1 text-ink-600 dark:text-ink-300">
-            {overdueTasks.length === 1 ? "One is" : `${overdueTasks.length} are`} still with you from before.
-          </p>
-          <button
-            type="button"
-            onClick={bringToToday}
-            className="shrink-0 rounded font-medium text-ink-900 underline decoration-[1.5px] underline-offset-4 outline-none hover:decoration-sun-500 focus-visible:ring-2 focus-visible:ring-ring/40 dark:text-ink-100"
-          >
-            Bring to today
-          </button>
+      {/* The land the day's tasks stand on. What is left from before is the
+          nearest ground: you are standing on it. */}
+      <div className="relative -mx-[var(--gutter)] flex flex-1 flex-col lg:mt-28">
+        <div className="hidden lg:block">
+          <Ridge behind on={0} seed={3} height={104} width={1100} />
+          <Ridge behind on={2} seed={29} height={78} width={1100} />
         </div>
-      )}
-
-      {isLoading ? (
-        <TaskRowsPlaceholder />
-      ) : todayAndPast.length === 0 ? (
-        <div className="py-14 text-center">
-          {tasks.some((t) => !t.parent_id && t.status !== "done") ? (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Everything's in flow. Enjoy the stillness.</p>
+        <section aria-label="Due today" className={cn("land dark land-4 relative px-[var(--gutter)] pb-14 pt-1", lateCount === 0 && "flex-1")}>
+          <div className="hidden lg:block"><Ridge on={4} seed={6} height={46} width={1100} trees={16} treeHeight={40} /></div>
+          {isLoading ? (
+            <TaskRowsPlaceholder />
+          ) : todayCount > 0 ? (
+            rows(list.shown.filter((task) => !isOverdue(task, todayStart)))
           ) : (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Clear skies. Add something when you're ready.</p>
+            <ClearSkies search={search} later={tasks.some((t) => !t.parent_id && t.status !== "done")} late={lateCount} />
           )}
-        </div>
-      ) : (
-        <div className="ds-list">
-          <AnimatePresence mode="popLayout">
-            {list.shown.map(task => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                priorities={priorities}
-                subtasks={subtaskMap[task.id] || []}
-                onToggleDone={handleToggleDone}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onAddSubtask={handleAddSubtask}
-                onUpdate={handleUpdate}
-                onEditSubtask={handleEditSubtask}
-                onReorderSubtasks={handleReorderSubtasks}
-                hideMenu
-              />
-            ))}
-          </AnimatePresence>
-          {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
-        </div>
-      )}
+          {lateCount === 0 && marker}
+        </section>
+
+        {lateCount > 0 && !isLoading && (
+          <section aria-label="Still with you from before" data-testid="still-here" className="land dark land-5 relative flex-1 px-[var(--gutter)] pb-28 pt-1 sm:pb-12">
+            <Ridge on={5} seed={25} height={34} trees={14} treeHeight={26} />
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-1.5">
+              <h2 className="text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">
+                Still with you <span className="text-[15px] font-normal tracking-normal text-ink-300">{lateCount}</span>
+              </h2>
+              {/* Not while searching: this is about all of them. */}
+              {!search && (
+                <Button type="button" variant="outline" className="h-9" onClick={bringToToday}>
+                  Bring to today
+                </Button>
+              )}
+            </div>
+            {rows(list.shown.filter((task) => isOverdue(task, todayStart)))}
+            {marker}
+          </section>
+        )}
+      </div>
 
       <DayColumn rows={onTheClock} done={doneToday} onOpen={handleEdit} />
 

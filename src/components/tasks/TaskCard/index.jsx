@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { AlignLeft, Calendar, Paperclip, Repeat, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Flag from "@/components/tasks/Flag";
-import { dayTimeLabel, fromDateStr, toDateStr } from "@/lib/dates";
+import { dayTimeLabel, fromDateStr, lateLabel, toDateStr } from "@/lib/dates";
 import TagsRow from "./TagsRow.jsx";
 import SubtaskList from "./SubtaskList.jsx";
 
@@ -57,6 +57,8 @@ const TaskCard = forwardRef(function TaskCard({
   task, priorities, subtasks = [],
   onToggleDone, onEdit, onDelete, onAddSubtask,
   onUpdate, onEditSubtask, onReorderSubtasks,
+  // On a page of finished tasks, being finished is not worth striking out.
+  settled = false,
 }, ref) {
   const [dateOpen, setDateOpen] = useState(false);
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -136,17 +138,13 @@ const TaskCard = forwardRef(function TaskCard({
         className={cn(
           // A row in a .ds-list: the list draws the frame and the dividers.
           "group bg-surface-card transition-colors hover:bg-ink-50 dark:hover:bg-night-raised flex overflow-hidden relative z-10 select-none",
-          isDone && "opacity-60",
+          isDone && !settled && "opacity-60",
           swiping ? "cursor-grabbing" : "cursor-grab"
         )}
         style={swiping ? { transform: `translateX(${swipeX}px)`, transition: "none" } : { transform: "translateX(0)", transition: "transform 0.2s ease" }}
       >
-        {/* Overdue left bar — always reserve 4px so non-overdue and overdue rows align */}
-        <div className={cn("w-[3px] shrink-0", isOverdue ? "bg-[var(--destructive-soft)]" : "bg-transparent")} />
-
-
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 px-3 py-2 sm:py-1.5">
+          <div className="flex items-center gap-3 px-1 py-2 [.land_&]:px-0 sm:py-1.5">
             {/* Completion button — the origin of the DS ink-fill Checkbox,
                 now rendered through it. onClick's stopPropagation +
                 preventDefault run BEFORE the toggle (swipe-row hygiene,
@@ -167,12 +165,12 @@ const TaskCard = forwardRef(function TaskCard({
               onClick={(e) => { e.stopPropagation(); if (didSwipe.current) return; onEdit(task); }}
             >
               <h3 className={cn(
-                "text-[15px] sm:text-sm font-medium truncate text-ink-900 dark:text-ink-100",
-                isDone && "line-through opacity-50"
+                "text-[16px] sm:text-[15px] font-medium truncate text-ink-900 dark:text-ink-100 [.land_&]:text-[17px]",
+                isDone && !settled && "line-through opacity-50"
               )}>
                 {task.title}
               </h3>
-              <Flag priority={priority} className={isDone ? "opacity-50" : undefined} />
+              <Flag priority={priority} className={isDone && !settled ? "opacity-50" : undefined} />
             </div>
 
             {/* Right side meta */}
@@ -221,10 +219,10 @@ const TaskCard = forwardRef(function TaskCard({
                       onClick={(e) => e.stopPropagation()}
                       className={cn(
                         "text-xs tabular-nums flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors hover:bg-selected",
-                        isOverdue ? "text-red-600 dark:text-red-400 font-medium" : "text-ink-500 dark:text-ink-400"
+                        isOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300" : "text-ink-500 dark:text-ink-400"
                       )}
                     >
-                      {dateDisplay}
+                      {isOverdue ? lateLabel(task.due_date) : dateDisplay}
                     </button>
                   ) : (
                     <button aria-label="Set a date"

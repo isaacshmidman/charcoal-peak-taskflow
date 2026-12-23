@@ -7,8 +7,8 @@
 import { cn } from "@/lib/utils";
 import { colorFlag } from "@/lib/colors";
 
-/** @param {{ priority?: { name?: string, color?: string } | null, className?: string }} props */
-export default function Flag({ priority, className }) {
+/** @param {{ priority?: { name?: string, color?: string } | null, className?: string, silent?: boolean }} props  `silent`: only the picture, where the priority is said beside it */
+export default function Flag({ priority, className, silent = false }) {
   if (!priority) return null;
   const color = priority.color || "slate";
   const plain = color === "slate" || !colorFlag[color];
@@ -18,7 +18,7 @@ export default function Flag({ priority, className }) {
         <path d="M1.5 14V1.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         <path d="M1.5 1.8 10.6 4.7 1.5 8z" fill={plain ? "none" : "currentColor"} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
-      <span className="sr-only"> {priority.name} priority</span>
+      {!silent && priority.name && <span className="sr-only"> {priority.name} priority</span>}
     </span>
   );
 }

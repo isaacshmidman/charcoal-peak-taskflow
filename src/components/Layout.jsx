@@ -5,7 +5,8 @@
  * a phone along the bottom (nav/PhoneTabs.jsx), and the page.
  *
  * On a wide screen a page to read or type on is a sheet of paper to the
- * right of the picture; Home, the board and the calendar are all picture.
+ * right of the picture; Today is land beside its day; Home, the board, the
+ * finished tasks, what was deleted and the calendar are all picture.
  * A page begins with its own header (PageHeader.jsx), which stays put
  * while the page scrolls.
  */
@@ -30,7 +31,9 @@ import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isViewShown } from "@/lib/navigation";
 
 /** Pages that are all picture. The rest are paper with the picture beside them. */
-const WHOLE = new Set(["/Home", "/Groupings", "/Calendar"]);
+const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar"]);
+/** Pages that stand on hills, with a picture of their own beside them. */
+const LAND = new Set(["/Today"]);
 
 /**
  * How wide what is on a page may grow. Pages you look across take the
@@ -41,6 +44,8 @@ const PAGE_WIDTH = {
   "/Groupings": "max-w-none",
   "/Notes": "max-w-none",
   "/Home": "max-w-none",
+  "/Today": "max-w-none",
+  "/Completed": "max-w-none",
 };
 
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
@@ -66,7 +71,7 @@ export default function Layout() {
 
   const whole = WHOLE.has(pathname);
   // Notes is the two side by side: its list on the picture, the note on paper.
-  const frame = whole ? "whole" : pathname === "/Notes" ? "panes" : "paper";
+  const frame = whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "panes" : "paper";
   const addLabel = pathname === "/Notes" ? "New note" : "New task";
 
   return (
@@ -82,7 +87,7 @@ export default function Layout() {
         onAdd={add}
         addLabel={addLabel}
         online={online}
-        whole={whole}
+        paper={frame === "paper" || frame === "panes"}
       />
       <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} />
       {!online && (
@@ -95,6 +100,7 @@ export default function Layout() {
       <main
         className={cn(
           "relative min-w-0 pt-[var(--header-height)]",
+          frame === "land" && "sky lg:ml-[var(--picture)]",
           frame !== "paper" ? "flex min-h-screen flex-col" : "min-h-screen bg-surface-page pb-28 sm:pb-12 lg:ml-[var(--picture)]",
         )}
       >

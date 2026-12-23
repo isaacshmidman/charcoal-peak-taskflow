@@ -124,7 +124,7 @@ function YouMenu() {
   );
 }
 
-export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, whole }) {
+export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, paper }) {
   const { pathname } = useLocation();
   const tag = useTagFilter();
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
@@ -136,7 +136,7 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
     <header data-testid="top-nav" className="fixed inset-x-0 top-0 z-40 hidden h-[var(--header-height)] sm:block">
       {/* What it lies on. */}
       <div aria-hidden="true" className="absolute inset-0 bg-[var(--sky-top)]" />
-      {!whole && <div aria-hidden="true" className="absolute inset-y-0 left-[var(--picture)] right-0 hidden bg-surface-page lg:block" />}
+      {paper && <div aria-hidden="true" className="absolute inset-y-0 left-[var(--picture)] right-0 hidden bg-surface-page lg:block" />}
 
       <div className="relative flex h-full items-center px-[var(--gutter)] lg:pl-0">
         <Link

@@ -131,6 +131,15 @@
     border-top: 1px solid var(--border-hairline);
   }
 
+  /* Out on a hill there is no paper: only the rows. */
+  .land .ds-list {
+    border-block: 0;
+    overflow: visible;
+  }
+  .land .ds-list > * + * {
+    border-top: 0;
+  }
+
   /* The top of a page (components/PageHeader.jsx). It stays put while
      the page scrolls, so what scrolls passes cleanly beneath it: on a
      phone and a tablet, and on the pages that are all picture, it is the

@@ -348,7 +348,7 @@ test("offline task creation is replayed and survives a reload when connectivity 
   });
 
   await page.goto("/Today");
-  await expect(page.getByText("Clear skies. Add something when you're ready.")).toBeVisible();
+  await expect(page.getByText("Add something when you're ready.")).toBeVisible();
 
   await context.setOffline(true);
 
@@ -1098,9 +1098,9 @@ test("undoing a delete brings the task back with its files", async ({ page }) =>
   await expect(page.getByRole("listitem").filter({ hasText: "in Recently deleted" })).toHaveCount(0);
 });
 
-test("groupings: the page itself never scrolls, a sideways swipe always moves the board, and d / t switch boards", async ({ page }) => {
-  // Enough overdue tasks that the Past column is far taller than the
-  // screen, and enough columns that the board is wider than it.
+test("groupings: by tag the page itself never scrolls, a sideways swipe always moves the board, and d / t switch boards", async ({ page }) => {
+  // Enough tasks that the first column is far taller than the screen, and
+  // enough tags that the range is wider than it.
   const tasks = Array.from({ length: 60 }, (_, i) => ({
     id: `grouped-${i}`,
     title: `Grouped task ${i}`,
@@ -1109,28 +1109,32 @@ test("groupings: the page itself never scrolls, a sideways swipe always moves th
     status: "todo",
     task_type: "one_time",
     recurrence: "none",
-    due_date: formatDateOffset(i < 50 ? -3 - (i % 20) : i - 50),
+    due_date: formatDateOffset(i % 5),
     task_time: "",
-    tags: i % 2 ? ["home"] : ["work"],
+    tags: i < 50 ? ["admin"] : [`tag-${i}`],
     completed_at: "",
   }));
   await installMockBackend(page, { tasks, priorities: [defaultPriority] });
   await page.setViewportSize({ width: 900, height: 640 });
   await page.goto("/Groupings");
+  await expect(page.getByTestId("group-tod")).toBeVisible();
 
+  // t and d switch the board.
+  await page.keyboard.press("t");
   const board = page.getByTestId("groupings-board");
-  const past = page.getByTestId("group-past");
-  await expect(past).toBeVisible();
+  const tall = page.getByTestId("group-tag-admin");
+  await expect(tall).toBeVisible();
+  await expect(page.getByTestId("group-tod")).toHaveCount(0);
 
   // The page is exactly the screen: nothing to scroll but the columns.
   const pageOverflow = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   expect(await pageOverflow()).toBe(0);
-  const pastBox = (await past.boundingBox())!;
-  expect(pastBox.y + pastBox.height).toBeLessThanOrEqual(640);
+  const box = (await tall.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
 
   // Up and down over a column scrolls that column, and only it.
-  const list = past.locator("> div");
-  await page.mouse.move(pastBox.x + pastBox.width / 2, pastBox.y + 160);
+  const list = tall.locator("> div");
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
   await page.mouse.wheel(0, 240);
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -1141,14 +1145,10 @@ test("groupings: the page itself never scrolls, a sideways swipe always moves th
   await page.mouse.wheel(160, 6);
   await expect.poll(() => board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
 
-  // t and d switch the board.
   await page.mouse.move(2, 2);
-  await page.keyboard.press("t");
-  await expect(page.getByTestId("group-tag-home")).toBeVisible();
-  await expect(past).toHaveCount(0);
   await page.keyboard.press("d");
-  await expect(past).toBeVisible();
-  expect(await pageOverflow()).toBe(0);
+  await expect(page.getByTestId("group-tod")).toBeVisible();
+  await expect(tall).toHaveCount(0);
 });
 
 test("calendar: Today and the arrows sit before the date, and midnight's label is whole", async ({ page }) => {

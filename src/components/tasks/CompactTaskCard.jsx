@@ -21,14 +21,14 @@ import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
  *   meta?: "date" | "time",
  *   late?: boolean,
  *   standing?: boolean,
- *   handle?: Record<string, any>,
+ *   noDate?: string,
  * }} CompactTaskCardProps
  *
  * `standing` is the same row out in the landscape, standing on a hill
  * (Home, Today's board): larger, its title over two lines when it needs
  * them, and when it is due underneath. No paper behind it and no lines
- * between; the hill is what it is on. `handle` is what makes it one that
- * can be picked up and dragged (the board by date).
+ * between; the hill is what it is on. `noDate` is what its date button
+ * says when it has none.
  *
  * `meta` is what the right-hand end of the row says. "date" (the default)
  * is the due date. "time" is for a column that is already one day — the
@@ -44,7 +44,7 @@ import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
 // forwardRef call, @param types nothing and props silently degrade to {}.
 /** @type {import("react").ForwardRefExoticComponent<CompactTaskCardProps & import("react").RefAttributes<HTMLDivElement>>} */
 const CompactTaskCard = forwardRef(function CompactTaskCard(
-  { task, priorities, onToggleDone, onEdit, onUpdate, meta = "date", late = false, standing = false, handle },
+  { task, priorities, onToggleDone, onEdit, onUpdate, meta = "date", late = false, standing = false, noDate = "No date" },
   ref
 ) {
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -74,7 +74,6 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
         transition={{ duration: 0.12 }}
         data-testid={`compact-task-${task.id}`}
         className={cn("group/row flex min-w-0 items-start gap-3 py-2", isDone && "opacity-60")}
-        {...handle}
       >
         <Checkbox
           size="task"
@@ -89,6 +88,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             type="button"
             onClick={() => onEdit(task)}
             title={task.title}
+            aria-label={task.title}
             className={cn(
               "block max-w-full rounded text-left text-[17px] font-medium leading-[1.3] text-ink-900 underline-offset-4 outline-none hover:underline focus-visible:underline dark:text-ink-50 sm:text-base",
               isDone && "line-through decoration-1"
@@ -96,9 +96,10 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
           >
             <span className="line-clamp-2 [overflow-wrap:anywhere]">
               {task.title}
-              {priority && <Flag priority={priority} className="ml-1.5" />}
+              {priority && <Flag priority={priority} className="ml-1.5" silent />}
             </span>
           </button>
+          {priority?.name && <span className="sr-only">{priority.name} priority</span>}
           <div className="flex min-h-5 items-center gap-1.5 text-[13px] leading-tight">
             <DatePopover value={task.due_date || ""} onChange={(next) => { if (next) onUpdate?.(task, { due_date: next }); }} align="start">
               <button
@@ -111,7 +112,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
                   late ? "font-medium text-red-600 dark:text-sun-300" : "text-ink-500 dark:text-ink-300"
                 )}
               >
-                {when || (task.due_date ? "Any time" : "No date")}
+                {when || (task.due_date ? "Any time" : noDate)}
               </button>
             </DatePopover>
             {isRecurring && (
