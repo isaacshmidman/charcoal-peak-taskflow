@@ -71,7 +71,8 @@ export async function handleRestoreRoute(request, response, { config, db, segmen
 /**
  * Stream the first file field of a multipart request to `path`. Resolves
  * true once it's fully on disk, false if there was no file field; rejects
- * with 413 past `maxBytes` (what was written is removed by the caller).
+ * with 413 past `maxBytes`. It rejects only once the file has been let go
+ * of, so the caller removing it can't come before it was even made.
  *
  * @param {import("node:http").IncomingMessage} request
  * @param {string} path
@@ -94,6 +95,12 @@ export function saveUploadToFile(request, path, maxBytes) {
     let written = null;
     /** @type {import("node:fs").WriteStream | null} */
     let out = null;
+    const broken = (/** @type {any} */ error) => new HttpError(400, `Upload failed: ${error?.message || "unknown"}`, "invalid_multipart");
+    const refuse = (/** @type {Error} */ error) => {
+      written?.catch(() => {}); // `error` is what is said, whatever the file made of it
+      if (!out || out.closed) reject(error);
+      else out.once("close", () => reject(error));
+    };
 
     bb.on("file", (_field, stream) => {
       if (sawFile) {
@@ -109,26 +116,27 @@ export function saveUploadToFile(request, path, maxBytes) {
       written = new Promise((resolveWrite, rejectWrite) => {
         file.on("finish", () => resolveWrite());
         file.on("error", rejectWrite);
-        stream.on("error", rejectWrite);
+        // It broke off part way: nothing more is coming for the file.
+        stream.on("error", (error) => { file.destroy(); rejectWrite(broken(error)); });
       });
       stream.pipe(file);
     });
 
     bb.on("close", () => {
       if (tooLarge) {
-        reject(new HttpError(413, `That file is over the ${Math.round(maxBytes / 1_000_000_000 * 10) / 10} GB limit for a restore.`, "payload_too_large"));
+        refuse(new HttpError(413, `That file is over the ${Math.round(maxBytes / 1_000_000_000 * 10) / 10} GB limit for a restore.`, "payload_too_large"));
         return;
       }
       if (!written) {
         resolve(false);
         return;
       }
-      written.then(() => resolve(true), reject);
+      written.then(() => resolve(true), refuse);
     });
 
     bb.on("error", (error) => {
       out?.destroy();
-      reject(new HttpError(400, `Upload failed: ${error?.message || "unknown"}`, "invalid_multipart"));
+      refuse(broken(error));
     });
 
     /** @type {any} */ (request).pipe(bb);
