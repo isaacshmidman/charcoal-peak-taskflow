@@ -1,7 +1,8 @@
 // @ts-nocheck
 /**
- * @file The frame of one block on Home: a quiet label, a count, the
- * block's content.
+ * @file One block on Home: its name, a count, its content. It stands
+ * straight on its hill (pages/Home.jsx draws the hills behind the rows of
+ * blocks and says which one this is on, `land`), so it has no frame.
  *
  * While the page is being customized the same frame carries three
  * controls and no more: a grip to drag the block by, a settings button,
@@ -22,31 +23,18 @@ import { ArrowLeft, ArrowRight, ChevronRight, GripVertical, Settings2, X } from 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { HOME_SIZES, HOME_SIZE_LABELS } from "@/lib/home-blocks";
-import { BlockRowsPlaceholder } from "@/components/ui/placeholders";
 
-/**
- * How many of the page's columns a width takes. One column on a phone
- * (width means nothing there), two on a tablet, six on a laptop.
- */
-const SPAN = {
-  third: "xl:col-span-2",
-  half: "xl:col-span-3",
-  full: "sm:col-span-2 xl:col-span-6",
-};
-
-
-/**
- * The outline of a block, for while the page's data is on the way: the
- * same card in the same place, bars where its heading and rows will be.
- * @param {{ size: string, rows?: number }} props
- */
-export function HomeBlockOutline({ size, rows = 3 }) {
+/** The outline of a block, for while the page's data is on the way: bars where its name and rows will be. */
+export function HomeBlockOutline({ land, place, rows = 3 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col rounded-xl border border-border-hairline bg-surface-card", SPAN[size] || SPAN.third)}>
-      <div className="flex min-h-[2.5rem] items-center px-3 pt-1">
-        <span className="h-3.5 w-24 rounded bg-ink-100 dark:bg-night-raised" />
-      </div>
-      <BlockRowsPlaceholder rows={rows} />
+    <div className={cn("land relative flex min-w-0 flex-col !bg-transparent pt-2", `land-${land}`, land >= 2 && "dark")} style={place}>
+      <span className="mb-2 h-5 w-32 rounded-full bg-[rgb(var(--land-edge-c))]" />
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="flex h-[3.4rem] items-center gap-3">
+          <span className="h-5 w-5 shrink-0 rounded-full bg-[rgb(var(--land-edge-c))]" />
+          <span className="h-3.5 rounded-full bg-[rgb(var(--land-edge-c))]" style={{ width: `${62 - i * 11}%` }} />
+        </span>
+      ))}
     </div>
   );
 }
@@ -61,11 +49,12 @@ const moveButton =
  * @param {{
  *   id: string, name: string, size: string, count?: import("react").ReactNode, to?: string,
  *   editing?: boolean, first?: boolean, last?: boolean, settings?: import("react").ReactNode,
+ *   land: number, place: import("react").CSSProperties,
  *   onMove?: (step: -1 | 1) => void, onResize?: (size: string) => void, onRemove?: () => void,
  *   children: import("react").ReactNode,
  * }} props
  */
-export default function HomeBlock({ id, name, size, count, to, editing = false, first, last, settings, onMove, onResize, onRemove, children }) {
+export default function HomeBlock({ id, name, size, count, to, land, place, editing = false, first, last, settings, onMove, onResize, onRemove, children }) {
   const drag = useDraggable({ id, disabled: !editing });
   const drop = useDroppable({ id, disabled: !editing });
   const setRefs = (element) => { drag.setNodeRef(element); drop.setNodeRef(element); };
@@ -87,7 +76,7 @@ export default function HomeBlock({ id, name, size, count, to, editing = false, 
   const target = editing && drop.isOver && !lifted;
 
   const counted = count != null && count !== "" && (
-    <span className="shrink-0 text-[12px] font-normal tabular-nums text-ink-400 dark:text-ink-500" data-testid={`home-count-${id}`}>{count}</span>
+    <span className="shrink-0 text-[15px] font-normal tracking-normal tabular-nums text-ink-600 dark:text-ink-300" data-testid={`home-count-${id}`}>{count}</span>
   );
 
   return (
@@ -97,18 +86,20 @@ export default function HomeBlock({ id, name, size, count, to, editing = false, 
       data-testid={`home-block-${id}`}
       data-size={size}
       data-drop-target={target || undefined}
-      style={lifted && drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)` } : undefined}
+      style={{ ...place, ...(lifted && drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)` } : null) }}
       className={cn(
-        "flex min-w-0 flex-col rounded-xl border bg-surface-card",
-        editing ? "border-dashed border-ink-300 dark:border-ink-600" : "border-border-hairline",
+        "land relative flex min-w-0 flex-col",
+        `land-${land}`,
+        land >= 2 && "dark",
+        // An outline only while arranging: drawn outside the block, so nothing moves.
+        editing && "rounded-xl outline-dashed outline-[1.5px] outline-offset-[6px] outline-ink-500 dark:outline-ink-400",
         // In the hand it floats above the page (the one time a block has a shadow).
-        lifted && "relative z-40 opacity-90 shadow-pop",
+        lifted ? "z-40 opacity-95 shadow-pop" : "!bg-transparent",
         // Where it would land.
-        target && "border-solid border-ink-900 dark:border-sun-400",
-        SPAN[size] || SPAN.third,
+        target && "outline outline-[2.5px] outline-ink-900 dark:outline-sun-400",
       )}
     >
-      <header className={cn("flex min-h-[2.5rem] items-center gap-x-1.5 pt-1", editing ? "pl-1 pr-1.5" : "px-3")}>
+      <header className={cn("mb-0.5 flex min-h-[2.5rem] items-center gap-x-1.5", editing && "-ml-1")}>
         {editing && (
           <button
             type="button"
@@ -125,10 +116,10 @@ export default function HomeBlock({ id, name, size, count, to, editing = false, 
             <GripVertical className="h-3.5 w-3.5" />
           </button>
         )}
-        <h2 className="flex min-w-0 flex-1 text-[13px] font-semibold text-ink-800 dark:text-ink-200">
+        <h2 className="flex min-w-0 flex-1 text-[1.45rem] font-semibold leading-tight tracking-[-0.02em] text-ink-900 dark:text-ink-50">
           {to && !editing ? (
             // The whole heading row leads to the page that shows this in full;
-            // the arrow at its far end says so.
+            // the arrow after it says so.
             <Link
               to={to}
               aria-label={name}
@@ -136,7 +127,7 @@ export default function HomeBlock({ id, name, size, count, to, editing = false, 
             >
               <span className="truncate">{name}</span>
               {counted}
-              <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 self-center text-ink-300 transition-colors group-hover/head:text-ink-700 group-focus-visible/head:text-ink-700 dark:text-ink-600 dark:group-hover/head:text-ink-200 dark:group-focus-visible/head:text-ink-200" />
+              <ChevronRight className="-ml-0.5 h-4 w-4 shrink-0 self-center text-ink-600 opacity-0 transition-opacity group-hover/head:opacity-100 group-focus-visible/head:opacity-100 dark:text-ink-200 [@media(hover:none)]:opacity-60" />
             </Link>
           ) : (
             <span className="flex min-w-0 items-baseline gap-2">

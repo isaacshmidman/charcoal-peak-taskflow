@@ -60,3 +60,16 @@ export function dayTimeLabel(dateStr, time, now = new Date()) {
   if (!day || !time) return day;
   return day === "Today" ? spaced(time) : `${day}, ${spaced(time)}`;
 }
+
+/**
+ * How late something is, in words: "Yesterday"'s task is "1 day late".
+ * Past two weeks the date says more than the count does.
+ * @param {string} dateStr
+ * @param {Date} [now]
+ */
+export function lateLabel(dateStr, now = new Date()) {
+  if (!dateStr) return "";
+  const days = Math.round((fromDateStr(toDateStr(now)).getTime() - fromDateStr(dateStr).getTime()) / 86_400_000);
+  if (days < 1 || days > 14) return dayLabel(dateStr, now);
+  return `${days} day${days === 1 ? "" : "s"} late`;
+}

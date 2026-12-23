@@ -103,11 +103,11 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
 }
 export const Ridge = memo(RidgeDrawing);
 
-/** A little house. Its window is lit for each task finished. @param {{ x: number, y: number, size: number, lit: boolean, on: number }} props */
-function House({ x, y, size: s, lit, on }) {
+/** A little house. Its window is lit for each task finished. @param {{ x: number, y: number, size: number, lit: boolean, fill: string }} props */
+function House({ x, y, size: s, lit, fill }) {
   return (
     <>
-      <path d={`M${x - 10 * s} ${y + 4 * s}v${-13 * s}l${10 * s} ${-9 * s}l${10 * s} ${9 * s}v${13 * s}z`} fill={`var(--hill-${on})`} />
+      <path d={`M${x - 10 * s} ${y + 4 * s}v${-13 * s}l${10 * s} ${-9 * s}l${10 * s} ${9 * s}v${13 * s}z`} fill={fill} />
       <g className="transition-opacity duration-700 motion-reduce:transition-none" opacity={lit ? 1 : 0}>
         <circle cx={x} cy={y - 5 * s} r={19 * s} fill="#ffc84a" opacity=".12" />
         <circle cx={x} cy={y - 5 * s} r={12 * s} fill="#ffc84a" opacity=".2" />
@@ -119,9 +119,9 @@ function House({ x, y, size: s, lit, on }) {
 
 /**
  * The village: a window lit for each task finished.
- * @param {{ line: Array<[number, number]>, homes: number, lights: number, on: number, from?: number, to?: number, size?: number }} props
+ * @param {{ line: Array<[number, number]>, homes: number, lights: number, on?: number, fill?: string, from?: number, to?: number, size?: number }} props
  */
-export function Village({ line, homes, lights, on, from = 560, to = 880, size = 1.05 }) {
+export function Village({ line, homes, lights, on = 4, fill = `var(--hill-${on})`, from = 560, to = 880, size = 1.05 }) {
   const places = useMemo(() => {
     const r = rng(homes * 7 + 3);
     return Array.from({ length: homes }, (_, i) => {
@@ -129,7 +129,7 @@ export function Village({ line, homes, lights, on, from = 560, to = 880, size = 
       return { x, y: ridgeAt(line, x) + 3, size: size * (0.85 + r() * 0.35) };
     });
   }, [line, homes, from, to, size]);
-  return <>{places.map((home, i) => <House key={i} {...home} on={on} lit={i < lights} />)}</>;
+  return <>{places.map((home, i) => <House key={i} {...home} fill={fill} lit={i < lights} />)}</>;
 }
 
 /** Stars, out only when it is dark. @param {{ className?: string }} props */
@@ -228,4 +228,49 @@ export function DriftingCloud({ width = 130, className, style }) {
       </g>
     </svg>
   );
+}
+
+/**
+ * A mountain, its foot at `base`: a lit face, a shaded one, and snow on a
+ * tall one. Height always says how much (open tasks of a tag, what a month
+ * got done).
+ * @param {{ x: number, base: number, width: number, height: number, snow?: boolean, lit?: string, shade?: string }} props
+ *   `width`: from its middle to the end of its foot. `lit`, `shade`: its two faces' colours.
+ */
+export function Peak({ x, base, width: w, height: h, snow = false, lit = "var(--edge-2)", shade = "var(--hill-2)" }) {
+  const at = (/** @type {number} */ dx, /** @type {number} */ up) => `${(x + dx * w).toFixed(1)} ${(base - up * h).toFixed(1)}`;
+  return (
+    <>
+      <path d={`M${at(-1, 0)}L${at(-0.42, 0.62)}L${at(-0.3, 0.56)}L${at(0, 1)}L${at(0.28, 0.6)}L${at(0.4, 0.66)}L${at(1, 0)}Z`} fill={lit} />
+      <path d={`M${at(0, 1)}L${at(0.28, 0.6)}L${at(0.4, 0.66)}L${at(1, 0)}H${(x - w * 0.12).toFixed(1)}L${at(0.1, 0.4)}L${at(-0.08, 0.62)}Z`} fill={shade} />
+      {snow && <path d={`M${at(0, 1)}L${at(-0.11, 0.835)}L${at(-0.05, 0.85)}L${at(-0.01, 0.79)}L${at(0.05, 0.84)}L${at(0.112, 0.84)}Z`} fill="var(--snow)" />}
+    </>
+  );
+}
+
+/**
+ * A stretch of land across the page, with its ridge over whatever is above.
+ * `on` is how near: 0 far and pale, 5 the ground underfoot. What it holds
+ * takes its colours from it.
+ * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, homes?: number, lights?: number, className?: string, style?: import("react").CSSProperties, children?: import("react").ReactNode } & Record<string, any>} props
+ */
+export function Land({ on, seed, height = 44, trees = 0, treeHeight, homes, lights, className, children, ...props }) {
+  return (
+    <div className={cn("land relative", `land-${on}`, on >= 2 && "dark", className)} {...props}>
+      <Ridge on={on} seed={seed} height={height} trees={trees} treeHeight={treeHeight} homes={homes} lights={lights} />
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Which hill each of `count` stretches of land is on, from the far side of
+ * the page to the near: spread over what there is, never getting farther.
+ * @param {number} count
+ * @returns {Array<Hill["on"]>}
+ */
+export function hillsFor(count) {
+  if (count === 1) return [4];
+  if (count === 2) return [3, 5];
+  return Array.from({ length: count }, (_, i) => /** @type {Hill["on"]} */ (Math.round(1 + (i * 4) / (count - 1))));
 }

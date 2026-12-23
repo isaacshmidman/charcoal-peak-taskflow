@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
-import { colorCheck } from "@/lib/colors";
+import Flag from "@/components/tasks/Flag";
 import { compareDeletedNote, compareDeletedTask, sortTrash } from "@/lib/trash-sort";
 import { activeSchedule, schedulePreview, scheduleSearchText } from "@/lib/schedule";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
@@ -455,7 +455,7 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard(
             {/* Status indicator */}
             <div className={cn(
               "shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center",
-              isDone ? "bg-sun-400 border-sun-500 text-ink-900 dark:border-sun-400" : colorCheck[colorKey] || colorCheck.slate
+              isDone ? "bg-sun-400 border-sun-500 text-ink-900 dark:border-sun-400" : "border-ink-400 dark:border-ink-500"
             )}>
               {isDone && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
             </div>
@@ -467,6 +467,7 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard(
                 isDone && "line-through text-ink-400 dark:text-ink-500"
               )}>
                 {record.title}
+                {(priority || record.priority_color) && <Flag priority={{ name: priority?.name, color: colorKey }} className="ml-1.5" />}
               </p>
 
               {/* Deleted-at badge */}

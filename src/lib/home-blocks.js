@@ -80,6 +80,30 @@ export const DEFAULT_HOME_LAYOUT = /** @type {HomeBlock[]} */ ([
   { id: "month", size: "half" },
 ]);
 
+/** How many of a laptop's six columns each width takes. */
+const SPAN = { third: 2, half: 3, full: 6 };
+
+/**
+ * Lay the blocks out in rows, in order, starting a new row when the next
+ * one doesn't fit. A tablet has two columns, and only a wide block takes
+ * both; on a phone there is one, and width means nothing.
+ * @param {HomeBlock[]} layout
+ * @param {number} columns  6, 2 or 1
+ * @returns {{ places: Array<{ row: number, column: number, span: number }>, rows: number }}
+ */
+export function layRows(layout, columns) {
+  let row = 0;
+  let column = 0;
+  const places = layout.map((block) => {
+    const span = columns === 6 ? SPAN[/** @type {keyof typeof SPAN} */ (block.size)] || 2 : columns === 2 && block.size === "full" ? 2 : 1;
+    if (column + span > columns) { row += 1; column = 0; }
+    const place = { row, column, span };
+    column += span;
+    return place;
+  });
+  return { places, rows: layout.length ? row + 1 : 0 };
+}
+
 /** @param {string} id */
 export function blockName(id) {
   return HOME_BLOCKS.find((block) => block.id === id)?.name || id;

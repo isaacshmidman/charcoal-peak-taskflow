@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AlignLeft, Calendar, Paperclip, Repeat, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { colorCheck } from "@/lib/colors";
+import Flag from "@/components/tasks/Flag";
 import { dayTimeLabel, fromDateStr, toDateStr } from "@/lib/dates";
 import TagsRow from "./TagsRow.jsx";
 import SubtaskList from "./SubtaskList.jsx";
@@ -90,9 +90,6 @@ const TaskCard = forwardRef(function TaskCard({
 
   const recurrenceLabel = buildRecurrenceShortLabel(task);
 
-  // Priority is the colour of the tick box; the row itself stays plain.
-  const checkTone = priority ? colorCheck[priority.color] || colorCheck.slate : undefined;
-
   // Overdue: has a due_date, not done, and date is in the past (before today)
   const isOverdue = !isDone && task.due_date && parseDateLocal(task.due_date) < new Date(new Date().setHours(0,0,0,0));
 
@@ -156,7 +153,6 @@ const TaskCard = forwardRef(function TaskCard({
                 composed by the primitive, never suppresses the check). */}
             <Checkbox
               size="task"
-              tone={checkTone}
               checked={isDone && !optimisticUndone}
               onPointerDown={(e) => { e.stopPropagation(); }}
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
@@ -166,7 +162,7 @@ const TaskCard = forwardRef(function TaskCard({
 
             {/* Title — clickable to edit */}
             <div
-              className="flex-1 min-w-0 cursor-pointer py-1"
+              className="flex flex-1 min-w-0 cursor-pointer items-center gap-2 py-1"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); if (didSwipe.current) return; onEdit(task); }}
             >
@@ -176,6 +172,7 @@ const TaskCard = forwardRef(function TaskCard({
               )}>
                 {task.title}
               </h3>
+              <Flag priority={priority} className={isDone ? "opacity-50" : undefined} />
             </div>
 
             {/* Right side meta */}

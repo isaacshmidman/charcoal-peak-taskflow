@@ -200,9 +200,23 @@
     --text-muted: rgb(47 82 88);
   }
 
+  /* Snow on a tall mountain, and words on a cloud: the theme's, not the
+     hill's the cloud floats over. */
+  :root {
+    --snow: #ffffff;
+    --cloud-ink: var(--ink-900);
+    --cloud-quiet: var(--ink-500);
+  }
+  html.dark {
+    --snow: #9fc0c6;
+    --cloud-ink: var(--ink-50);
+    --cloud-quiet: var(--ink-300);
+  }
+
   /* A cloud: something with no date. Two rounds of it show over the top. */
   .cloud {
     background: var(--cloud);
+    color: var(--cloud-ink);
   }
   .cloud::before,
   .cloud::after {

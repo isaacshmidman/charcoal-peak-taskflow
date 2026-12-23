@@ -87,7 +87,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
 
   // Schedule: the calendar's event and the timed task, not the untimed one.
   await expect(block(page, "schedule").getByText("Team check-in")).toBeVisible();
-  await expect(block(page, "schedule").getByText("Work · until 9:30 AM")).toBeVisible();
+  await expect(block(page, "schedule").getByText("Work, until 9:30 AM")).toBeVisible();
   await expect(block(page, "schedule").getByText("Back up the laptop")).toBeVisible();
   await expect(block(page, "schedule").getByText("Water the plants")).toHaveCount(0);
   // The event is not a task anywhere else on the page.

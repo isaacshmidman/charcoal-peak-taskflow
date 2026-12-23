@@ -4,6 +4,11 @@
  * arranges themselves. A grid of blocks (components/home/blocks.jsx),
  * each a small view of something another page shows in full.
  *
+ * The page is one landscape: the day's sky, and under it a hill for each
+ * row of blocks, nearer and darker as they go down. The hills are drawn
+ * behind the blocks in the same grid, so a block moved to another row
+ * stays the same element and simply stands on another hill.
+ *
  * Customize turns the page into its own editor. A block is dragged by
  * its grip to another place; its settings button holds everything else
  * about it (how wide, its own few settings, earlier or later for the
@@ -23,7 +28,7 @@ import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import DayArc from "@/components/day/DayArc";
-import { Ridge } from "@/components/sky/Scene";
+import { Land, Ridge, hillsFor } from "@/components/sky/Scene";
 import { useSky } from "@/hooks/useSky";
 import { dayLead, greeting } from "@/lib/day-picture";
 import HomeBlock, { HomeBlockOutline } from "@/components/home/HomeBlock";
@@ -33,6 +38,7 @@ import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useMedia } from "@/hooks/useMedia";
 import { cn } from "@/lib/utils";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -47,6 +53,7 @@ import {
   eventDays,
   finishedThisWeek,
   hiddenBlocks,
+  layRows,
   moveBlock,
   moveBlockTo,
   nextSevenDays,
@@ -112,6 +119,17 @@ function ChoiceSetting({ block, name, value, choices, onChange }) {
     </SettingRow>
   );
 }
+
+/**
+ * Where a block goes on the grid, with room under it for the next hill's
+ * ridge (and, in the last row, for the phone's tab bar).
+ */
+const placeOf = ({ row, column, span }, rows, ridge, isPhone) => ({
+  gridRow: row + 1,
+  gridColumn: `${column + 1} / span ${span}`,
+  marginTop: 14,
+  marginBottom: row === rows - 1 ? (isPhone ? 112 : 56) : ridge + (isPhone ? 14 : 22),
+});
 
 /** One empty list, the same one every time, so the page's sums don't rerun on each draw. */
 const NOTHING = [];
@@ -215,24 +233,27 @@ export default function Home() {
     [savedTags, data.ranking],
   );
 
+  const isWide = (id) => layout.find((block) => block.id === id)?.size === "full";
+
   /** A block's count beside its name, and its content. */
   const parts = {
     today: {
       count: data.today.length,
-      body: <TaskRows tasks={data.today} most={rowsOf("today")} to="/Today" empty="Nothing due today." meta="time" ui={ui} priorities={priorities} />,
+      body: <TaskRows wide={isWide("today")} tasks={data.today} most={rowsOf("today")} to="/Today" empty="Nothing due today." meta="time" ui={ui} priorities={priorities} />,
     },
     schedule: {
       count: data.schedule.length || "",
-      body: <ScheduleBlock rows={data.schedule} most={rowsOf("schedule")} onOpen={ui.edit} />,
+      body: <ScheduleBlock wide={isWide("schedule")} rows={data.schedule} most={rowsOf("schedule")} onOpen={ui.edit} />,
     },
     overdue: {
       count: data.overdue.length,
-      body: <TaskRows tasks={data.overdue} most={rowsOf("overdue")} to="/Today" empty="Nothing overdue." late ui={ui} priorities={priorities} />,
+      body: <TaskRows wide={isWide("overdue")} tasks={data.overdue} most={rowsOf("overdue")} to="/Today" empty="Nothing overdue." late ui={ui} priorities={priorities} />,
     },
     deadlines: {
       count: `next ${deadlineDays} days`,
       body: (
         <TaskRows
+          wide={isWide("deadlines")}
           tasks={data.deadlines}
           most={rowsOf("deadlines")}
           to="/Active"
@@ -255,7 +276,7 @@ export default function Home() {
       body: <TagsBlock ranking={data.ranking} most={rowsOf("tags")} />,
     },
     done: {
-      body: <DoneBlock progress={data.progress} recent={data.finished} most={rowsOf("done")} ui={ui} priorities={priorities} />,
+      body: <DoneBlock wide={isWide("done")} progress={data.progress} recent={data.finished} most={rowsOf("done")} ui={ui} priorities={priorities} />,
     },
     month: {
       body: <MonthBlock open={data.open} todayStart={todayStart} eventsOn={data.eventsOn} agendaFor={agendaFor} ui={ui} priorities={priorities} />,
@@ -267,6 +288,7 @@ export default function Home() {
       count: chosenTag ? data.oneTag.length : "",
       body: chosenTag ? (
         <TaskRows
+          wide={isWide("tag")}
           tasks={data.oneTag}
           most={rowsOf("tag")}
           to={taskPagePath("/Active", chosenTag)}
@@ -275,7 +297,7 @@ export default function Home() {
           priorities={priorities}
         />
       ) : (
-        <p className="px-3 pb-4 pt-0.5 text-[13px] text-ink-400 dark:text-ink-500">Choose a tag in Customize.</p>
+        <p className="pt-1 text-[15px] text-ink-500 dark:text-ink-400">Choose a tag in Customize.</p>
       ),
     },
   };
@@ -333,6 +355,15 @@ export default function Home() {
   const tray = hiddenBlocks(layout);
   const isPhone = useIsMobile();
 
+  // The rows of blocks, and the hill each stands on. Six columns on a
+  // laptop, two on a tablet, one on a phone.
+  const laptop = useMedia("(min-width: 1280px)");
+  const tablet = useMedia("(min-width: 640px)");
+  const columns = laptop ? 6 : tablet ? 2 : 1;
+  const { places, rows } = useMemo(() => layRows(layout, columns), [layout, columns]);
+  const hills = hillsFor(Math.max(1, rows));
+  const ridge = isPhone ? 34 : 52;
+
   const { minutes } = useSky();
   const lead = isLoading ? NO_COUNT_YET : dayLead({ rows: data.schedule, minutes, today: data.today.length, late: data.overdue.length });
 
@@ -371,17 +402,11 @@ export default function Home() {
         </div>
       )}
 
-      {/* The ground: everything below stands on the nearest hill. */}
-      <div className={cn("dark land land-4 relative -mx-[var(--gutter)] flex-1 space-y-4 px-[var(--gutter)] pb-28 pt-5 sm:pb-12", editing ? "mt-14" : "mt-16 sm:mt-24")}>
-        <Ridge behind on={0} seed={11} height={isPhone ? 92 : 190} />
-        <Ridge behind on={1} seed={17} height={isPhone ? 66 : 128} />
-        <Ridge on={4} seed={6} height={isPhone ? 44 : 68} trees={26} treeHeight={isPhone ? 22 : 32} homes={12} lights={data.progress.done ?? 0} />
-
       {editing && (
         <section
           aria-label="Add a block"
           data-testid="home-tray"
-          className="rounded-xl border border-dashed border-ink-300 px-3.5 py-3 dark:border-ink-600"
+          className="on-sky relative z-10 mt-3 rounded-xl border-[1.5px] border-dashed border-ink-500 px-3.5 py-3 dark:border-ink-400"
         >
           <p className="text-[13px] text-ink-600 dark:text-ink-300">
             Drag a block by its grip to move it. Its settings button changes how wide it is and what it shows. Everything is saved as you go.
@@ -416,35 +441,51 @@ export default function Home() {
         </section>
       )}
 
-      {isLoading ? (
-        // The page as it will be laid out, each block an outline of itself.
-        <div
-          role="status"
-          aria-label="Loading"
-          aria-busy="true"
-          data-testid="placeholder"
-          className="grid animate-pulse grid-cols-1 items-stretch gap-3 motion-reduce:animate-none sm:grid-cols-2 xl:grid-cols-6"
-        >
-          {layout.map((block) => (
-            <HomeBlockOutline key={block.id} size={block.size} rows={block.id === "quick" ? 1 : 3} />
-          ))}
+      {/* The land: a hill for each row of blocks, and the last one is the ground underfoot. */}
+      <div
+        className={cn("relative -mx-[var(--gutter)] grid flex-1 px-[var(--gutter)]", editing ? "mt-16" : "mt-16 sm:mt-24", isLoading && "animate-pulse motion-reduce:animate-none")}
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.max(1, rows) - 1}, auto) 1fr`, columnGap: columns === 6 ? 44 : 32 }}
+        {...(isLoading ? { role: "status", "aria-label": "Loading", "aria-busy": true, "data-testid": "placeholder" } : null)}
+      >
+        {/* Hills with nothing on them, farther off than the first row. */}
+        <div aria-hidden="true" className="relative -mx-[var(--gutter)]" style={{ gridRow: 1, gridColumn: "1 / -1" }}>
+          <Ridge behind on={0} seed={11} height={isPhone ? 92 : 190} />
+          {hills[0] > 1 && <Ridge behind on={1} seed={17} height={isPhone ? 66 : 128} />}
         </div>
-      ) : layout.length === 0 && !editing ? (
-        <div className="py-16 text-center">
-          <p className="text-[13px] text-ink-500 dark:text-ink-400">Home is empty.</p>
-          <Button type="button" variant="outline" className="mt-3 h-9" onClick={() => setEditing(true)}>
-            Add blocks
-          </Button>
-        </div>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={onDragEnd}>
-          <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        {hills.map((on, i) => (
+          <Land
+            key={i}
+            on={on}
+            seed={6 + i * 11}
+            height={ridge + (i === 0 ? 10 : 0)}
+            trees={on >= 2 ? 10 + on * 3 : 0}
+            treeHeight={(isPhone ? 13 : 18) + on * 2}
+            className="-mx-[var(--gutter)]"
+            style={{ gridRow: i + 1, gridColumn: "1 / -1" }}
+          />
+        ))}
+        {isLoading ? (
+          // The page as it will be laid out, each block an outline of itself.
+          layout.map((block, i) => (
+            <HomeBlockOutline key={block.id} land={hills[places[i].row]} place={placeOf(places[i], rows, ridge, isPhone)} />
+          ))
+        ) : layout.length === 0 && !editing ? (
+          <div className="dark relative z-10 py-16 text-center" style={{ gridRow: 1, gridColumn: "1 / -1" }}>
+            <p className="text-[15px] text-ink-200">Home is empty.</p>
+            <Button type="button" variant="outline" className="mt-3 h-9" onClick={() => setEditing(true)}>
+              Add blocks
+            </Button>
+          </div>
+        ) : (
+          <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={onDragEnd}>
             {layout.map((block, index) => (
               <HomeBlock
                 key={block.id}
                 id={block.id}
                 name={parts[block.id]?.name || blockName(block.id)}
                 size={block.size}
+                land={hills[places[index].row]}
+                place={placeOf(places[index], rows, ridge, isPhone)}
                 count={parts[block.id]?.count}
                 to={parts[block.id]?.to || LEADS_TO[block.id]}
                 editing={editing}
@@ -458,9 +499,8 @@ export default function Home() {
                 {parts[block.id]?.body}
               </HomeBlock>
             ))}
-          </div>
-        </DndContext>
-      )}
+          </DndContext>
+        )}
       </div>
 
       {ui.dialogs}
