@@ -32,9 +32,13 @@ nothing is said only by the picture: the same thing is always in words too.
 | A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
 | Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
 | Night with a lighthouse | Search. |
-| The climber (the climb, the navigation, Home, Today) | You, today: how far up is how much of today is finished. The yellow rope is what's done. |
+| The climber (the climb, the navigation, Today, the path in Tasks) | You, today: how far along is how much of today is finished. The yellow rope is what's done. |
+| The climber and the dog on any other page | Company, and what the place is for: camp on Home, a book at Notes, a lookout on this week in the calendar, a walk through the village in Completed. |
+| The dog, pressed | "What next?" It fetches one task and says why that one. |
 | A wall of rock | One task, being done right now, for as long as its clock runs. |
-| Snow blowing on the climb | Late tasks: the more there are, the worse the weather. |
+| Snow blowing on the climb, clouds and falling snow or rain everywhere else | Late tasks: the more there are, the worse the weather. |
+| Snow, blossom or red leaves on the ridges | The season where the person is. |
+| The land sliding sideways between pages | Which way you went: the places are in a row, in the person's own order. |
 | A constellation at camp | What was finished today, a star each. |
 | A mountain in the range | A day, as tall as what was finished on it. |
 | Orange-red (`flag`) | The main thing to press, and the line at now. |
@@ -54,6 +58,20 @@ nothing is said only by the picture: the same thing is always in words too.
 - **Each theme has its own sky.** The light theme at midnight is a pale
   moonlit one, so words stay readable; the theme "With the day" turns
   light and dark with the sun itself.
+- **It can be held** (`sky/HoldSun.jsx`, on Home's day and on Today's).
+  Drag the sun, or use the arrow keys on it, and the light of the whole
+  site goes with it, with what is on at that hour; let go and it runs back
+  to now. `useSky()` gives both: `minutes` is the light's, `real` is the
+  clock's. Anything that decides something goes by `real`.
+- **The first page opened each day opens on a sunrise** (`openDay()`): two
+  and a half seconds from before dawn to now, over a page that already
+  works. Not before the sun is up, and not with "reduce motion".
+- **Season and weather** (`lib/season.js`, `setGloom()`) change only the
+  ridges' lines (`--rim-*`), the trees (`--tree-*`), how grey the sky is
+  and what falls through it (`company/Air.jsx`), never the surfaces words
+  stand on. The southern half of the world has its own seasons, and near
+  the equator it is always summer. Settings → Appearance → "Weather and
+  seasons" turns both off.
 - `index.html` works out the first paint before the app has loaded, from
   the times kept on the last visit. If the theme's rules change, change
   both.
@@ -178,6 +196,31 @@ its address so links and Back land where they meant.
   `Layout.jsx` decides, by address.
 - A page starts with its own `PageHeader`, which stays put while the page
   scrolls.
+- **Going somewhere is travel** (`lib/travel.js`). The hills of the picture
+  slide the way you went, the near ones farther than the far ones, while
+  the page itself is simply there. Words never slide.
+
+## The climber and the dog
+
+They live on every page (`components/company/`), drawn by the same engine
+as the climb (`climb/engine/company.js`).
+
+- Put `<Company>` beside the `Ridge` they stand on, with the same numbers,
+  and say what they are `doing` there. A new page gets a thing of its own
+  to do that says what the page is for, or one of those there are.
+- **They never stand in front of words.** On the calendar's month they
+  look for a day with room; in the hours there is none, so they aren't.
+- They are a picture, hidden from a screen reader. The dog alone is a
+  button, "Ask the dog what to do next".
+- **Ask the dog** (`company/Fetch.jsx`): press it on any page, press `f`, or
+  choose it in search. It picks by `lib/climb/fetch.js`: what is about to
+  begin, then today's and what is late by priority, then what is ahead. It
+  always says why, and it can always be sent for something else. It lies
+  over the foot of the page without closing the page off.
+- **They are the person's own** (Settings → Appearance, `lib/climb/look.js`):
+  jacket, pack, hat, skin, the dog's coat and its name, on this device.
+  Draw them with `kit()`, never with colours of your own.
+- Turning the climb off takes them away everywhere (`climbShown()`).
 
 ## Today
 
@@ -187,6 +230,9 @@ a time on it and the sun where it is now (`day/DayColumn.jsx`, `DayArc.jsx`;
 the arithmetic is `src/lib/day-picture.js`). What is left from before is
 on a nearer hill of its own, "Still with you", and one press brings it all
 to today, with Undo.
+
+The ridge over the list is a trail with a stop for each of today's tasks,
+from camp to the flag, and the climber walks to the next with each tick.
 
 ## The board, Completed and the calendar
 
@@ -205,8 +251,8 @@ to today, with Undo.
 
 ## The climb
 
-`pages/Climb.jsx`, at `/Climb`. The one place in the app that is there for
-the feeling of it. It asks for nothing extra: the mountain is made of
+`pages/Climb.jsx`, at `/Climb`. The place in the app that is there for the
+feeling of it, and where the rest of the app got its own from. It asks for nothing extra: the mountain is made of
 today's tasks, and is climbed by finishing them on any page.
 
 - **The mountain** (`climb/Trail.jsx`): a ledge for every task today, late
@@ -401,7 +447,12 @@ down for a moment; Playwright's own `click()` is too quick to catch this.
   and date; shadows on resting cards.
 - A second accent colour (purple for "repeats", blue for "today").
 - Pure black, or a grey that isn't ink.
-- Movement for its own sake. The sun moves once a minute; things ease
-  when the person moves them; "reduce motion" stops the rest. The climb is
-  the exception, and it keeps to its own page: elsewhere it is the "+60 m"
-  that rises from a tick.
+- Movement over, or in, what is being read. The picture may be alive: the
+  climber, the dog, the weather, the land sliding past on the way to a
+  page. Words, lists and controls stay where they are and ease only when
+  the person moves them. "Reduce motion" makes every scene a still
+  picture.
+- A figure or weather that costs a frame. A scene draws only while it can
+  be seen (`useStage`), and dragging the sun must stay smooth on a slow
+  phone: a component that says the hour is its own small component, so the
+  page around it isn't drawn again for each minute passed.
