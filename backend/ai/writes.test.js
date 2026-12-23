@@ -590,6 +590,18 @@ describe("edit_tags", () => {
     expect(savedNames()).toEqual(["School"]);
   });
 
+  it("keeps an expedition when its tag is renamed, and brings it back when removing the tag is undone", async () => {
+    const expedition_json = JSON.stringify({ v: 1, by: "2026-12-01", started: "2026-10-01", reached: "" });
+    const saved = () => listEntityRecords(db, { entityName: "SavedTag", appId: APP_ID, user: ME });
+    createEntityRecord(db, { entityName: "SavedTag", appId: APP_ID, user: ME, input: { name: "Marathon", expedition_json }, config });
+    await run("edit_tags", { action: "rename", tag: "Marathon", new_name: "Half marathon" });
+    expect(saved()).toMatchObject([{ name: "Half marathon", expedition_json }]);
+    await run("edit_tags", { action: "remove", tag: "Half marathon" });
+    expect(saved()).toEqual([]);
+    undoLatest();
+    expect(saved()).toMatchObject([{ name: "Half marathon", expedition_json }]);
+  });
+
   it("renames a tag on every task and note and in the saved list — not on calendar items — and one Undo reverts it all", async () => {
     await run("edit_tags", { action: "add", tag: "Calc" });
     const a = task({ title: "HW 1", due_date: "2026-10-05", tags: ["Calc", "math"] });

@@ -106,3 +106,22 @@ test("Basic meets Plus features calmly: calendars, AI apps, a second schedule", 
   await page.getByRole("button", { name: "See Plus" }).click();
   await expect(page.getByTestId("plus-section")).toBeVisible();
 });
+
+test("Basic can plan tomorrow by the fire by putting the schedule that is on away", async ({ page }) => {
+  const scheduleOn = JSON.stringify({ v: 1, enabled: true, gap: 0, slot: 60, cascade: "shift", now: true, slots: [{ id: "s1", start: 0, end: 1440, text: "Rest" }] });
+  const api = await installMockBackend(page, {
+    tasks: [], priorities: [defaultPriority], billing: basic(), notes: [note("mon", "Monday", { schedule_json: scheduleOn })],
+  });
+  await page.goto("/Climb?view=camp");
+  const plan = page.getByRole("button", { name: "Plan tomorrow's hours" });
+  await plan.click();
+  await expect(page.getByTestId("schedule-limit")).toContainText("“Monday” is showing as a schedule.");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByTestId("route-card")).toHaveCount(0);
+  await plan.click();
+  await page.getByRole("button", { name: "Put it away" }).click();
+  await expect(page.getByTestId("route-card").getByTestId("schedule-slot")).toHaveCount(10);
+  // Put away, not thrown away: what was written on it is still there.
+  const monday = (await api.getState()).notes.find((n: any) => n.id === "mon");
+  expect(JSON.parse(monday.schedule_json)).toMatchObject({ enabled: false, slots: [{ text: "Rest" }] });
+});

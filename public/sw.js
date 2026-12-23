@@ -10,6 +10,9 @@ const STATIC_ASSETS = [
   '/fonts/jost-latin.woff2',
   '/fonts/jost-latin-italic.woff2',
   '/fonts/jost-latin-ext.woff2',
+  // The journal's handwriting.
+  '/fonts/kalam-latin.woff2',
+  '/fonts/kalam-latin-bold.woff2',
 ];
 
 const isLocalhost = ["localhost", "127.0.0.1"].includes(self.location.hostname);

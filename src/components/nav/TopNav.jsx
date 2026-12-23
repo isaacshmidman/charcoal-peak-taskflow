@@ -103,7 +103,7 @@ function YouMenu() {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 p-1.5">
         {user?.email && <p className="truncate px-2.5 pb-1.5 pt-1 text-xs text-ink-500 dark:text-ink-400">{user.email}</p>}
-        {/* Its own button on a wide screen; here on every one. */}
+        {/* It has a button of its own where there is room for one; it is here on every screen. */}
         <button type="button" onClick={() => { setOpen(false); unfoldMap(); }} className={cn(menuRow, "w-full text-left")}>
           <MapIcon className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
           Unfold the map
@@ -179,7 +179,7 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
                 <item.icon className="h-[18px] w-[18px] shrink-0 md:hidden" />
                 <span className="hidden md:block">{item.label}</span>
                 {count > 0 && (
-                  <span data-testid={`nav-count-${item.path.slice(1)}`} className="hidden text-xs font-normal tabular-nums opacity-70 md:block">
+                  <span data-testid={`nav-count-${item.path.slice(1)}`} className="hidden text-xs font-normal tabular-nums opacity-70 min-[860px]:block">
                     {count}
                   </span>
                 )}
@@ -201,7 +201,7 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
           >
             <Search className="h-[18px] w-[18px]" />
           </button>
-          <button type="button" onClick={unfoldMap} aria-label="Unfold the map" title="Unfold the map (u)" className={cn(round, "hidden lg:inline-flex")}>
+          <button type="button" onClick={unfoldMap} aria-label="Unfold the map" title="Unfold the map (u)" className={cn(round, "hidden min-[1080px]:inline-flex")}>
             <MapIcon className="h-[18px] w-[18px]" />
           </button>
           {tags.length > 0 && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}

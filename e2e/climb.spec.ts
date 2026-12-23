@@ -139,6 +139,46 @@ test("camp: what is left goes to tomorrow, the bag is packed, and the day gets i
   await expect(page.getByRole("heading", { name: "Good night" })).toBeVisible();
 });
 
+test("camp: tomorrow's hours go on a card, which is a note, and the fire takes it and gives it back", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await now(page);
+  const api = await installMockBackend(page, {
+    tasks: [task("m", "Pack the van", { due_date: "2026-12-17" }), task("n", "Call the plumber", { due_date: "2026-12-17", task_time: "2:00PM" })],
+    notes: [], priorities,
+  });
+  await page.goto("/Climb?view=camp");
+  // Nothing is planned for anyone who doesn't ask for it.
+  await expect(page.getByTestId("route-card")).toHaveCount(0);
+  await page.getByRole("button", { name: "Plan tomorrow's hours" }).click();
+  const card = page.getByTestId("route-card");
+  await expect(card.getByTestId("schedule-slot")).toHaveCount(10);
+  const bag = card.getByRole("group", { name: "Write something from the bag on it" });
+  await bag.getByRole("button", { name: "Pack the van" }).click();
+  await bag.getByRole("button", { name: "Call the plumber" }).click();
+  await expect(bag).toHaveCount(0);
+
+  // The first free hour, and the hour it has a time in.
+  const saved = async () => {
+    const [note] = (await api.getState()).notes;
+    const slots = JSON.parse(note?.schedule_json || "{}").slots || [];
+    return [note?.title, ...slots.filter((slot: { text: string }) => slot.text).map((slot: { start: number; text: string }) => [slot.start / 60, slot.text])];
+  };
+  const whole = ["Plan for Thursday, December 17", [8, "Pack the van"], [14, "Call the plumber"]];
+  await expect.poll(saved).toEqual(whole);
+
+  await card.getByRole("button", { name: "Fold it up" }).click();
+  await page.getByRole("button", { name: /^Tomorrow's hours/ }).click();
+  await card.getByRole("button", { name: "Throw it in the fire" }).click();
+  await expect(page.getByRole("button", { name: "Plan tomorrow's hours" })).toBeVisible();
+  await expect.poll(async () => (await api.getState()).notes.length).toBe(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card.getByTestId("schedule-slot")).toHaveCount(10);
+  await expect.poll(saved).toEqual(whole);
+
+  await card.getByRole("link", { name: "Open it in your notes" }).click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Plan for Thursday, December 17");
+});
+
 test("the range adds up everything finished, and a day opens to what was done on it", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await now(page);

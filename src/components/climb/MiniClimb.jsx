@@ -34,11 +34,11 @@ export function NavClimb() {
         aria-label={over ? `Time's up: ${pitch.title}` : `On the wall: ${pitch.title}`}
         title={pitch.title}
         data-testid="nav-climb"
-        className={cn("mr-1 flex h-10 shrink-0 items-center gap-1 rounded-full bg-sun-400 px-1.5 text-[15px] font-semibold tabular-nums text-ink-950 outline-none xl:pl-2 xl:pr-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", over && "motion-safe:animate-pulse")}
+        className={cn("mr-1 flex h-10 shrink-0 items-center gap-1 rounded-full bg-sun-400 px-1.5 text-[15px] font-semibold tabular-nums text-ink-950 outline-none min-[1400px]:pl-2 min-[1400px]:pr-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", over && "motion-safe:animate-pulse")}
       >
         <HikerMark stepping={!resting && !over} className="h-7 w-7" />
         {/* Up to a small laptop the navigation has room for the climber alone. */}
-        <span className="max-xl:sr-only">{over ? "Time" : clockOf(pitch.minutes ? left : seconds)}</span>
+        <span className="max-[1399px]:sr-only">{over ? "Time" : clockOf(pitch.minutes ? left : seconds)}</span>
       </Link>
     );
   }
@@ -50,11 +50,11 @@ export function NavClimb() {
       aria-current={here ? "page" : undefined}
       title="The climb (g then m)"
       data-testid="nav-climb"
-      className={cn("mr-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full px-1.5 text-sm font-medium tabular-nums text-ink-800 outline-none transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-ink-200 xl:pr-3.5", here && "bg-selected")}
+      className={cn("mr-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full px-1.5 text-sm font-medium tabular-nums text-ink-800 outline-none transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-ink-200 min-[1400px]:pr-3.5", here && "bg-selected")}
     >
-      <Profile route={route} width={74} height={32} figure={16} stepping={here} className="hidden xl:block [--profile-line:currentColor]" />
-      <HikerMark className="h-7 w-7 xl:hidden" />
-      <span className="hidden min-w-[2.6rem] xl:block">{ready && route.stops.length ? inMetres(route.climbed) : ""}</span>
+      <Profile route={route} width={74} height={32} figure={16} stepping={here} className="hidden min-[1400px]:block [--profile-line:currentColor]" />
+      <HikerMark className="h-7 w-7 min-[1400px]:hidden" />
+      <span className="hidden min-w-[2.6rem] min-[1400px]:block">{ready && route.stops.length ? inMetres(route.climbed) : ""}</span>
     </Link>
   );
 }

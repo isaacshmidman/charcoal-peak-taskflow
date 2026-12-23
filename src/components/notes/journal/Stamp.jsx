@@ -81,10 +81,10 @@ function StampDrawing({ at, metres = 0, className, postmark }) {
         {metres > 0 && <text x="7.5" y="13.4" fontSize="7.4" fontWeight="700" fill={picture.night ? "#fff" : "#0e323c"} letterSpacing="-.1">{metres}</text>}
       </g>
       {postmark && (
-        <g transform="translate(-5 57) rotate(-12)" fill="none" className="stroke-[#31424a] dark:stroke-[#d9c8a4]" strokeWidth=".9" opacity=".7">
+        <g transform="translate(-5 57) rotate(-12)" fill="none" stroke="currentColor" className="text-ink-700 dark:text-ink-300" strokeWidth=".9" opacity=".7">
           <circle r="15.5" /><circle r="10.4" strokeWidth=".6" />
           {[-7, -2.4, 2.4, 7].map((y) => <path key={y} d={`M16.5 ${y}q4-2.4 8 0t8 0 8 0 8 0 8 0`} />)}
-          <g className="fill-[#31424a] dark:fill-[#d9c8a4]" stroke="none" fontWeight="600" textAnchor="middle" fontSize="5.1">
+          <g fill="currentColor" stroke="none" fontWeight="600" textAnchor="middle" fontSize="5.1">
             {postmark.map((line, i) => <text key={line} y={i * 5.6 - (postmark.length - 1) * 2.8 + 1.8}>{line}</text>)}
           </g>
         </g>

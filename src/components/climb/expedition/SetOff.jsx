@@ -109,7 +109,7 @@ function Form({ start, tags, tasks, today, ui, onDone }) {
         <AnimatePresence initial={false}>
           {by && (
             <motion.label className="flex cursor-pointer items-center gap-2.5 overflow-hidden pt-3 text-[15px] text-ink-700 dark:text-ink-200" initial={still ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
-              <input type="checkbox" checked={days} onChange={(e) => setDays(e.target.checked)} className="h-[18px] w-[18px] accent-[#e2521f]" />
+              <input type="checkbox" checked={days} onChange={(e) => setDays(e.target.checked)} className="h-[18px] w-[18px] accent-sun-500" />
               Give each step a day, spread out until then
             </motion.label>
           )}

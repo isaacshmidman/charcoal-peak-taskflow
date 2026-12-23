@@ -121,7 +121,7 @@ export default function Plan({ way, today, ui, wide, canWrite, onWrite, onChange
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <Button type="button" variant="outline" className="h-9" onClick={spreadOut}>Spread {loose.length === left ? "the" : loose.length} step{loose.length === 1 ? "" : "s"} over the days left</Button>
                         <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-600 dark:text-ink-300">
-                          <input type="checkbox" checked={weekdays} onChange={(e) => setWeekdays(e.target.checked)} className="h-4 w-4 accent-[#e2521f]" />
+                          <input type="checkbox" checked={weekdays} onChange={(e) => setWeekdays(e.target.checked)} className="h-4 w-4 accent-sun-500" />
                           Leave weekends free
                         </label>
                       </div>

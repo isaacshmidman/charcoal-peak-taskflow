@@ -6,7 +6,9 @@ system in `design_handoff_zephyrly_site/`, which is kept only as a record.
 The idea in one line: **the app is a landscape, and distance is time.**
 Today is the ground you stand on, tomorrow is the next hill, later is
 further off and paler. The sky is the real sky: it follows the sun where
-the person is. What you read or type on is plain paper beside it.
+the person is. What you read or type on is paper beside it: the sky and
+the hills are the place, and **paper is what you carry through it** (the
+journal, tomorrow's card, the plan of an expedition, the map).
 
 The values live in `src/styles/zephyrly.css` (CSS variables) and
 `tailwind.config.js` (the class names). `src/index.css` holds the shadcn
@@ -41,6 +43,10 @@ nothing is said only by the picture: the same thing is always in words too.
 | The land sliding sideways between pages | Which way you went: the places are in a row, in the person's own order. |
 | A constellation at camp | What was finished today, a star each. |
 | A mountain in the range | A day, as tall as what was finished on it. |
+| A mountain taller than the window, or alone on Home's horizon | An expedition: a big goal. A camp every few steps, lanterns lit at the ones reached. |
+| A mountain on the map | A tag, as big as all that was ever finished on it. |
+| Handwriting (`.by-hand`) | On paper you carry, and yours: a note's title, the names on a card or a plan. |
+| A stamp | The hour and the sky a page was begun in, and how far up that day got. |
 | Orange-red (`flag`) | The main thing to press, and the line at now. |
 
 ## The sky
@@ -58,6 +64,9 @@ nothing is said only by the picture: the same thing is always in words too.
 - **Each theme has its own sky.** The light theme at midnight is a pale
   moonlit one, so words stay readable; the theme "With the day" turns
   light and dark with the sun itself.
+- **Its way has two ends** (`lib/day-path.js`): past the last hour drawn it
+  goes down behind the land, with the rest of the night in it, and comes up
+  again at the other side. The ends give a little when pulled further.
 - **It can be held** (`sky/HoldSun.jsx`, on Home's day and on Today's).
   Drag the sun, or use the arrow keys on it, and the light of the whole
   site goes with it, with what is on at that hour; let go and it runs back
@@ -88,8 +97,8 @@ nothing is said only by the picture: the same thing is always in words too.
 - **Whole** (Home, the board, Completed, Recently deleted, the calendar):
   the landscape fills the window and the page is part of it.
 - **Land** (Today): the day at the left, and the page is sky and hills.
-- **Panes** (Notes): the list is on the picture, the note is the paper,
-  and the divider between them moves the paper's edge.
+- **Panes** (Notes): an open book on the land, the list its left page and
+  the note its right, with the divider for a spine (see "The journal").
 
 **A page on the land is made of `sky/HillSection.jsx`**: a named part of
 the page that is a hill, its ridge rising over the one before, far ones
@@ -154,13 +163,16 @@ its address so links and Back land where they meant.
   the person's order with a count beside Today and Tasks, then search (the
   command palette), the tags, the person's own menu (Settings, Recently
   deleted) and the main button. The links are in the same place on every
-  page, whatever its frame.
+  page, whatever its frame. Room is short from 1280 to 1400px: measure the
+  gap beside the last link before adding anything there.
 - **On a phone: a tab bar** (`nav/PhoneTabs.jsx`). A word under every
   icon. The first three places, adding in the middle, and More for the
   rest: search, the other places and the tags, as hills over the bar.
 - **Search everything** (`CommandPalette.jsx`, also Ctrl or Cmd K) is the
   whole window at night whatever the hour or the theme: tasks, notes, then
   things to do and places to go.
+- **The map** (`map/TrailMap.jsx`, `u`, the button beside search, the You
+  menu, More on a phone) shows every place at once. See "The map".
 - **One "New task" button**, in the navigation. Pages don't have their
   own; they hear `SHORTCUT_EVENTS.newTask`.
 - **Tags are places too.** A tag opens Tasks narrowed to it (`?tag=`), and
@@ -263,6 +275,9 @@ today's tasks, and is climbed by finishing them on any page.
 - **Camp** (`climb/Camp.jsx`): the end of the day, always at night. What's
   left goes to tomorrow or loses its date, tomorrow's bag shows how heavy
   it is beside a usual day, and one line goes in the note "Climbing log".
+  Whoever wants to can plan tomorrow's hours there, on a card
+  (`climb/RouteCard.jsx`): an ordinary note with a schedule, that the bag
+  is written onto, and that burns if it is thrown in the fire (with Undo).
 - **The range** (`climb/Range.jsx`): every day so far, and the real
   mountains all of it adds up to.
 - **Metres are worked out, never stored** (`src/lib/climb/metres.js`): 60
@@ -280,6 +295,65 @@ today's tasks, and is climbed by finishing them on any page.
   wall (`pitch.js`), sound (`sound.js`, off until turned on) and Settings →
   Appearance → "Show the climb" (`shown.js`). Ask `climbShown()` before
   offering a way in.
+
+## Expeditions
+
+`pages/Expeditions.jsx`, at `/Expeditions` (`g e`): a big goal that takes
+weeks, as a mountain of its own.
+
+- **It is a tag.** Its steps are the tasks with that tag, so everything
+  that works on tasks works on it. All that is stored is
+  `saved_tags.expedition_json` (`backend/lib/expedition.js`): when it set
+  off, the day to be at the top by, and the day it got there. The rest is
+  worked out (`lib/climb/expedition.js`). Given up, it is a tag again.
+- **The mountain is as tall as the way is long** (`lib/climb/tall.js`,
+  `climb/expedition/Mountain.jsx`), and as high as a real one: a few steps
+  are a small peak, 58 or more are Everest. You scroll up through it, out of
+  the trees and into the snow. A long way has a camp every few steps.
+- **You and the plan.** The party climbs with each tick. A second, paler
+  climber is where the plan says you would be; being behind is said once,
+  in words, with a way to spread the days left over the steps left.
+- **Its flag is planted by hand**, at the top, and it stays in the list of
+  those climbed.
+- **It is seen from elsewhere**: the next one stands on Home's horizon
+  (`OnHorizon`), its tag's page and board mountain say how far up it is,
+  and reaching a camp is told on whatever page the task was finished
+  (`ExpeditionNews`). All of it goes when the climb is turned off, and
+  the tag and its tasks stay.
+
+## The map
+
+`map/TrailMap.jsx`: the whole app on one sheet of paper, unfolded over any
+page and folded away again. Pressing a place walks there.
+
+- **Everything keeps its place** (`lib/climb/map.js`). A new tag takes the
+  next free spot and moves nothing, so the map can be learned. After 16
+  tags the rest are listed in the margin.
+- **It says what is true**: a tag's mountain is as big as everything
+  finished on it, pages turned off in Settings aren't on it, and an
+  expedition's route is drawn on its mountain.
+- **The country is a canvas, the places are links.** The height of the land
+  is worked out in a worker (`map/ground.worker.js`) so a phone stays quick,
+  then drawn once (`map/land.js`). The links lie on it in one list, "Places".
+- **It folds by panels** (`map/folding.js`): each is a cut of the finished
+  sheet turned about its creases. With "reduce motion" it is simply there.
+
+## The journal
+
+Notes (`pages/Notes.jsx`, `notes/journal/`) is a climber's notebook lying
+open on the land: a leather cover, dotted paper, a ribbon, a page that
+turns when another note is opened and is torn out when one is deleted.
+
+- **A page says when it was begun**: the date, the sky and the peak it was
+  begun under, with a stamp drawn from that hour (`journal/Stamp.jsx`).
+- **"Today's page"** begins a note named for the day, with what has been
+  climbed on it so far, or goes back to it.
+- **Paper has its own colours** (`.journal-paper` in `journal.css`), day and night.
+  They are the journal's, the card's, the plan's and the map's, never a
+  form's or a list's.
+- **The turn is a picture of the old page** over the new one, which can be
+  written on from the first moment. Nothing waits for it.
+- On a phone it is a pocket notebook with a wire along its top.
 
 ## Home
 
@@ -340,6 +414,11 @@ itself.
 Jost, one variable file, self-hosted in `public/fonts` (SIL Open Font
 Licence, text beside the files). Its letters are small for their size, so
 it is drawn 8% larger (`size-adjust`).
+
+Kalam, handwriting (same licence, same folder), is for `.by-hand` alone:
+headings and short lines on paper you carry. Never for a control, a list,
+or anything longer than a line or two, except in a note whose owner picks
+"Handwriting" for its text.
 
 - Page title: `.ds-page-title` (44px, 32px on a phone, weight 600), with
   `.ds-page-sub` under it.

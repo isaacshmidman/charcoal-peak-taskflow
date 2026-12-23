@@ -88,6 +88,28 @@ test("New note gives you a real blank note straight away", async ({ page }) => {
   await expect(page.locator('[data-testid^="note-row-"]')).toHaveCount(1);
 });
 
+test("Today's page begins once, with what was climbed, and is gone back to after that", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T15:20:00"));
+  const api = await installMockBackend(page, {
+    tasks: [
+      { id: "t", title: "Send the invoice", description: "", priority_id: "priority-1", status: "done", task_type: "one_time", recurrence: "none", due_date: "2026-12-16", task_time: "", task_end_time: "", tags: [], completed_at: new Date("2026-12-16T10:00:00").toISOString() },
+    ],
+    notes: [note({ id: "groceries", created_date: "2026-12-10T12:00:00.000Z", updated_date: "2026-12-10T12:00:00.000Z" })],
+    priorities: [defaultPriority],
+  });
+  await page.goto("/Notes");
+  await page.getByTestId("todays-page").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Wednesday, December 16");
+  await expect(editorBody(page)).toContainText("Send the invoice");
+  await expect(page.getByTestId("page-head")).toContainText("Dec 16");
+
+  await page.getByTestId("note-row-groceries").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Groceries");
+  await page.getByTestId("todays-page").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Wednesday, December 16");
+  expect((await api.getState()).notes).toHaveLength(2);
+});
+
 test("selected note text becomes a task, and the span tracks that task", async ({ page }) => {
   const api = await installMockBackend(page, {
     tasks: [],
