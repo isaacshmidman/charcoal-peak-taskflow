@@ -9,28 +9,47 @@
  */
 const GAP = 80;
 const SETS = [{ id: "play", name: "Play", prefix: "" }, { id: "today", name: "Site today", prefix: "Now" }];
+/** Each set is a few pages of the canvas, so none is too big to move around in. */
+const AREAS = [{ id: "", name: "" }, { id: "settings", name: "Settings" }, { id: "outside", name: "Signed out and other" }];
+const PAGES = SETS.flatMap((set) => AREAS.map((area) => ({
+  id: area.id ? `${set.id}-${area.id}` : set.id, name: area.id ? `${set.name}: ${area.name}` : set.name, set, area: area.id,
+})));
 
 /** The first artboard on the canvas has to be called Main. */
 const boardName = (prefix, page, screen) => (prefix + page + screen === "HomeDesktop" ? "Main" : `${prefix}${page}${screen}`);
 
-/** Every artboard, light and dark, with its place on the canvas. */
+/**
+ * Every artboard, light and dark, with its place on the canvas: a column
+ * for each page of the app, and in it, downwards, the computer in light
+ * and in dark, then the phone in light and in dark.
+ */
 export function layout(boards) {
   const placed = [];
-  const tallest = Math.max(...boards.map((board) => board.height));
-  for (const set of SETS) {
+  for (const { id, set, area } of PAGES) {
+    const here = boards.filter(({ page }) => (page.area ?? "") === area);
+    const screens = [...new Set(here.map(({ screen }) => screen))];
+    const names = [...new Set(here.map(({ page }) => page.name))];
     let x = 0;
-    for (const board of boards) {
-      const { page, screen } = board;
-      const light = {
-        ...board, set: set.id, x, y: 0, dark: false,
-        name: boardName(set.prefix, page.name, screen.name),
-        title: `${page.name}, ${screen.name.toLowerCase()}`,
-      };
-      placed.push(light, {
-        ...light, y: tallest + GAP * 2, dark: true, of: light.name,
-        name: `${set.prefix}${page.name}${screen.name}Dark`, title: `${light.title}, dark`,
-      });
-      x += screen.width + GAP;
+    for (const name of names) {
+      const column = here.filter(({ page }) => page.name === name);
+      let y = 0;
+      for (const screen of screens) {
+        const tallest = Math.max(...here.filter((board) => board.screen === screen).map((board) => board.height));
+        const board = column.find((one) => one.screen === screen);
+        if (board) {
+          const light = {
+            ...board, set: set.id, canvasPage: id, x, y, dark: false,
+            name: boardName(set.prefix, name, screen.name),
+            title: `${board.page.title ?? name}, ${screen.name.toLowerCase()}`,
+          };
+          placed.push(light, {
+            ...light, y: y + tallest + GAP * 2, dark: true, of: light.name,
+            name: `${set.prefix}${name}${screen.name}Dark`, title: `${light.title}, dark`,
+          });
+        }
+        y += (tallest + GAP * 2) * 2;
+      }
+      x += Math.max(...column.map(({ screen }) => screen.width)) + GAP;
     }
   }
   return placed;
@@ -102,23 +121,26 @@ export function canvasIndex(placed, { commit, system, namespace }) {
   const boards = {};
   for (const board of placed) {
     boards[`${board.name}.dc.html`] = {
-      x: board.x, y: board.y, w: board.screen.width, h: board.height, title: board.title, page: board.set,
+      x: board.x, y: board.y, w: board.screen.width, h: board.height, title: board.title, page: board.canvasPage,
       ...(board.screen.name === "Desktop" ? { expand: "fill" } : {}),
       ...(board.dark ? {} : { is_interactive: true }),
     };
   }
-  const width = Math.max(...placed.map((board) => board.x + board.screen.width));
+  const titles = Object.fromEntries(PAGES.map(({ id, set }) => [id, {
+    x: 0, y: -320, kind: "title1", page: id,
+    maxW: Math.max(0, ...placed.filter((board) => board.canvasPage === id).map((board) => board.x + board.screen.width)),
+    text: set.id === "play" ? "Play here: change anything" : `The site today (${commit}): leave as it is`,
+  }]));
   return {
     v: 3,
     createdOnFiles: { v: 1, at: new Date().toISOString() },
     title: "Zephyrly",
     launch: { view: "canvas", page: "play" },
-    pages: SETS.map(({ id, name }) => ({ id, name })),
+    pages: PAGES.map(({ id, name }) => ({ id, name })),
     boards,
     order: Object.keys(boards),
     notes: {
-      play: { x: 0, y: -320, kind: "title1", maxW: width, page: "play", text: "Play here: change anything" },
-      today: { x: 0, y: -320, kind: "title1", maxW: width, page: "today", text: `The site today (${commit}): leave as it is` },
+      ...titles,
       how: {
         x: -460, y: 0, w: 380, page: "play",
         text: "Edit the light pages. The dark ones follow by themselves.\n\nWhen you like something, tell Claude in the Zephyrly project: \"bring over the new Today page\". It finds what you changed and the code that draws it.",
