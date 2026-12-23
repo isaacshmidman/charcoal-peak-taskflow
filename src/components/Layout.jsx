@@ -102,7 +102,7 @@ export default function Layout() {
           {/* A page that breaks shows a way out, with the navigation still
               there; a page whose code is still arriving shows its outline. */}
           <ErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<PagePlaceholder />}>
+            <Suspense fallback={<PagePlaceholder paper={frame === "paper"} />}>
               <Outlet />
             </Suspense>
           </ErrorBoundary>

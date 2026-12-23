@@ -12,6 +12,7 @@
  */
 import { Link } from "react-router-dom";
 import { OpenSky, Wordmark } from "@/components/sky/Outdoors";
+import { useWide } from "@/hooks/useWide";
 import { useAuth } from "@/lib/AuthContext";
 
 /** Low hills along the foot of the page's title. @type {import("@/components/sky/Scene").Hill[]} */
@@ -39,10 +40,11 @@ function Contact() {
  * @param {{ title: string, children: import("react").ReactNode, other: { to: string, label: string } }} props
  */
 function LegalPage({ title, children, other }) {
+  const wide = useWide();
   return (
     <div className="min-h-screen">
       <header className="on-sky relative overflow-hidden px-5 pb-24 pt-6 sm:pb-28">
-        <OpenSky hills={BAND} size={56} top={26} bottom={64} from={76} to={92} birds={false} />
+        <OpenSky hills={BAND} size={wide ? 56 : 38} top={wide ? 26 : 17} bottom={wide ? 64 : 21} from={wide ? 76 : 62} to={92} birds={false} />
         <div className="relative mx-auto max-w-2xl">
           <Wordmark link />
           <h1 className="mt-7 text-[2.5rem] font-semibold leading-none tracking-[-0.035em] text-ink-900 dark:text-ink-100 sm:text-[3.25rem]">{title}</h1>

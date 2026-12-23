@@ -9,6 +9,7 @@
  * slowly, and hold still for anyone who has asked the device for less
  * motion. To a screen reader the whole outline is one thing: "Loading".
  */
+import { SkyBand } from "@/components/sky/Scenery";
 import { cn } from "@/lib/utils";
 
 const bar = "rounded-full bg-ink-100 dark:bg-night-raised";
@@ -85,16 +86,26 @@ export function BlockRowsPlaceholder({ rows = 3 }) {
 /**
  * A whole page, for the moment before the page's own code has arrived:
  * a heading, then a list. Used once per visit at most (the app keeps a
- * page's code after the first time it is opened).
+ * page's code after the first time it is opened). On a page that is all
+ * picture, or has its list on it, there is only the heading: an outline
+ * of rows would be a sheet of paper across the landscape.
+ * @param {{ paper?: boolean }} props
  */
-export function PagePlaceholder() {
+export function PagePlaceholder({ paper = true }) {
   return (
     <div data-testid="page-placeholder">
-      <div className={cn("pb-4 pt-4", breathe)} aria-hidden="true">
-        <span className={cn(bar, "block h-7 w-40")} />
-        <span className={cn(bar, "mt-2 block h-3 w-20")} />
-      </div>
-      <TaskRowsPlaceholder rows={6} />
+      <header className="ds-page-head" role={paper ? undefined : "status"} aria-label={paper ? undefined : "Loading"} aria-hidden={paper || undefined}>
+        <div className={cn("flex min-h-[2.75rem] flex-col justify-center", breathe)}>
+          <span className="block h-8 w-44 rounded-full bg-ink-900/10 dark:bg-white/10 sm:h-10" />
+          <span className="mt-2 block h-3 w-24 rounded-full bg-ink-900/10 dark:bg-white/10" />
+        </div>
+      </header>
+      {paper && (
+        <>
+          <SkyBand />
+          <TaskRowsPlaceholder rows={6} className="mt-5" />
+        </>
+      )}
     </div>
   );
 }
