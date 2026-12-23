@@ -17,6 +17,7 @@ import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { TabRidge } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 
 /** How many places get a tab of their own. */
@@ -80,11 +81,11 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
   return (
     <nav
       aria-label="Main"
-      data-testid="phone-tabs"
       // The ground: the darkest, nearest hill, whatever the theme.
       className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden"
     >
-      <div className="grid grid-cols-5 items-center">
+      <TabRidge />
+      <div data-testid="phone-tabs" className="grid grid-cols-5 items-center">
         {left.map(renderTab)}
         {gap(2 - left.length)}
         <button

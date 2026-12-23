@@ -1,3 +1,5 @@
+import { climbShown } from "./climb/shown.js";
+
 /**
  * The app's map. Five places in the navigation; the board and the list of
  * finished tasks are two more ways of looking at Tasks, not places of
@@ -19,6 +21,7 @@ export const NAV_LABELS = {
   "/Notes": "Notes",
   "/Groupings": "Tasks: board",
   "/Completed": "Tasks: completed",
+  "/Climb": "The climb",
 };
 
 /** The three views of Tasks, in the order the switch shows them. */
@@ -140,6 +143,8 @@ export function isPlaceShown(path, hidden = readHiddenViews()) {
  * @param {string[]} [hidden]
  */
 export function isGoToShown(path, hidden = readHiddenViews()) {
+  // The climb has a switch of its own (lib/climb/shown.js).
+  if (path.startsWith("/Climb")) return climbShown();
   if (!HIDEABLE_VIEWS.includes(path)) return true;
   return isPlaceShown(path, hidden);
 }

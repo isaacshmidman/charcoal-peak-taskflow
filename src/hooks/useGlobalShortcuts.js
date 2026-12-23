@@ -7,8 +7,8 @@
  *
  * Bindings (all single keys are typing- and modal-guarded):
  *   1–5            → nav items in navigation order
- *   g then t/a/g/c/d/s → Today / All Tasks / Groupings / Calendar /
- *                        Completed / Settings
+ *   g then t/a/g/c/d/s/m → Today / All Tasks / Groupings / Calendar /
+ *                        Completed / Settings / the climb
  *   n              → new task (page handles)
  *   /              → open + focus search (page handles)
  *   ?              → shortcuts cheat-sheet overlay

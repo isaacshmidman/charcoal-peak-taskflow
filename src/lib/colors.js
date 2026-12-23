@@ -150,6 +150,19 @@ export const colorFlag = {
   violet_alt: "text-violet-700 dark:text-violet-500",
 };
 
+/**
+ * The same flag for something drawn on a canvas, which has no classes to
+ * take a colour from (the flags on the climb). One bright shade that can be
+ * seen on a mountain by day and by night.
+ * @type {Record<string, string>}
+ */
+const FLAG_HEX = {
+  red: "#ef4444", orange: "#fb923c", yellow: "#facc15", green: "#4ade80", blue: "#60a5fa", violet: "#a78bfa", pink: "#f472b6",
+  teal: "#2dd4bf", cyan: "#22d3ee", rose: "#fb7185", slate: "#ffffff", black: "#0b1f26", white: "#ffffff", brown: "#b45309",
+};
+/** @param {string | undefined} color */
+export const flagColour = (color) => FLAG_HEX[String(color || "slate").replace("_alt", "")] || FLAG_HEX.slate;
+
 /** True when the given color has a dark background and needs light text. */
 /**
  * @param {string | undefined} colorKey

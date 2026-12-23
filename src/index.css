@@ -313,6 +313,20 @@
     display: none;
   }
 
+  /* A page's hills come up over the horizon as it opens, the far ones
+     first. Only the picture moves: nothing that can be pressed does. */
+  @media (prefers-reduced-motion: no-preference) {
+    .hills-rise {
+      transform-box: view-box;
+      animation: hills-rise 760ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+  }
+  @keyframes hills-rise {
+    from {
+      transform: translateY(72%);
+    }
+  }
+
   .ds-page-title {
     font-size: 2rem;
     line-height: 1.08;

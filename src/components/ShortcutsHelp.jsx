@@ -17,6 +17,7 @@ const GO_TO = [
   ["c", "/Calendar", "Go to Calendar"],
   ["d", "/Completed", "Go to completed tasks"],
   ["n", "/Notes", "Go to Notes"],
+  ["m", "/Climb", "Go to the climb"],
   ["s", "/Settings", "Go to Settings"],
 ];
 
@@ -83,6 +84,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
             <Row keys={["v"]} label="Move overdue tasks to today (on Today)" />
             <Row keys={["/"]} label="Search the current page" />
             <Row keys={["z"]} label="Undo a just-deleted task (while the toast shows)" />
+            <Row keys={["←"]} label="Look along the mountain, and → (on the climb)" />
             <Row keys={["Esc"]} label="Close dialog / search" />
             <Row keys={["?"]} label="Show this cheat-sheet" />
           </Section>

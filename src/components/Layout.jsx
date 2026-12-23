@@ -27,6 +27,7 @@ import PhoneTabs from "@/components/nav/PhoneTabs";
 import Scenery from "@/components/sky/Scenery";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { useNavCounts, useNavItems } from "@/components/nav/useNav";
+import { ClimbProvider } from "@/components/climb/ClimbContext";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isViewShown } from "@/lib/navigation";
 
@@ -50,10 +51,10 @@ const PAGE_WIDTH = {
 };
 
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
-const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes"]);
+const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb"]);
 
 export default function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   // A place opens at its top. Going back leaves the browser to put it where it was.
   const how = useNavigationType();
@@ -78,13 +79,19 @@ export default function Layout() {
 
   const whole = WHOLE.has(pathname);
   // Notes is the two side by side: its list on the picture, the note on paper.
-  const frame = whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "panes" : "paper";
+  // The climb is a world of its own: the page draws the whole window.
+  const climb = pathname === "/Climb";
+  // On the wall there is one task and nothing else, the navigation included.
+  const part = climb ? new URLSearchParams(search).get("view") : "";
+  const alone = part === "wall";
+  const frame = climb ? "climb" : whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "panes" : "paper";
   const addLabel = pathname === "/Notes" ? "New note" : "New task";
 
   return (
+    <ClimbProvider>
     <div className="min-h-screen" data-frame={frame} data-page={pathname.slice(1)}>
-      <Scenery whole={whole} bare={pathname === "/Home"} narrowToo={frame === "panes"} />
-      <TopNav
+      {!climb && <Scenery whole={whole} bare={pathname === "/Home"} narrowToo={frame === "panes"} />}
+      {!alone && <TopNav
         items={items}
         counts={counts}
         defaultNav={defaultNav}
@@ -95,8 +102,11 @@ export default function Layout() {
         addLabel={addLabel}
         online={online}
         paper={frame === "paper" || frame === "panes"}
-      />
-      <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />
+        clear={climb}
+        // At camp it is always night.
+        night={part === "camp"}
+      />}
+      {!alone && <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />}
       {!online && (
         <OfflineStatus
           side="top"
@@ -126,5 +136,6 @@ export default function Layout() {
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
+    </ClimbProvider>
   );
 }

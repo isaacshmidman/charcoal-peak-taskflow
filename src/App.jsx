@@ -23,6 +23,7 @@ const Completed = lazyPage(() => import("@/pages/Completed.jsx"));
 const Calendar = lazyPage(() => import("@/pages/Calendar.jsx"));
 const Notes = lazyPage(() => import("@/pages/Notes.jsx"));
 const Settings = lazyPage(() => import("@/pages/Settings.jsx"));
+const Climb = lazyPage(() => import("@/pages/Climb.jsx"));
 const RecentlyDeleted = lazyPage(() => import("@/pages/RecentlyDeleted.jsx"));
 const Login = lazyPage(() => import("@/pages/Login.jsx"));
 const AuthCallback = lazyPage(() => import("@/pages/AuthCallback.jsx"));
@@ -41,6 +42,7 @@ const PAGES = {
   "/Notes": Notes,
   "/Settings": Settings,
   "/RecentlyDeleted": RecentlyDeleted,
+  "/Climb": Climb,
 };
 
 // The page being opened starts downloading now, beside the sign-in check,
@@ -138,6 +140,7 @@ const AuthenticatedApp = () => {
         <Route path="/Notes" element={<Notes />} />
         <Route path="/Settings" element={<Settings />} />
         <Route path="/RecentlyDeleted" element={<RecentlyDeleted />} />
+        <Route path="/Climb" element={<Climb />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

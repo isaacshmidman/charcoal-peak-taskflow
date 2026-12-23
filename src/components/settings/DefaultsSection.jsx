@@ -36,6 +36,7 @@ import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
 import { fullClock } from "@/lib/day-picture";
+import { climbShown, setClimbShown } from "@/lib/climb/shown";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
 import { ReorderButtons, SettingRow, SettingsSection, settingsHint, settingsTag } from "./parts";
@@ -99,6 +100,7 @@ export default function DefaultsSection() {
   const tasksViewShown = taskViews.some((view) => view.path === TASKS_VIEW_OPTIONS.find((o) => o.value === start.tasksView)?.path)
     ? start.tasksView
     : TASKS_VIEW_OPTIONS.find((o) => o.path === taskViews[0]?.path)?.value;
+  const [climb, setClimb] = useState(climbShown);
   const [calendarView, setCalendarView] = useState(getSavedCalendarView);
 
   const moveNav = (idx, dir) => {
@@ -230,6 +232,17 @@ export default function DefaultsSection() {
               </div>
             );
           })}
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        label="The climb"
+        footnote="Today as a mountain: every task is a ledge, and finishing one takes the climber up to it. Turned off, the climber leaves the navigation, Home and Today."
+      >
+        <div className="ds-list">
+          <SettingRow label="Show the climb">
+            <Switch checked={climb} onChange={(next) => { setClimb(next); setClimbShown(next); }} label="Show the climb" />
+          </SettingRow>
         </div>
       </SettingsSection>
 

@@ -23,6 +23,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { isMacLike } from "@/lib/shortcuts";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { NavClimb } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 
 /** How many tags show before "Show all". */
@@ -124,7 +125,7 @@ function YouMenu() {
   );
 }
 
-export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, paper }) {
+export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, paper, clear, night }) {
   const { pathname } = useLocation();
   const tag = useTagFilter();
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
@@ -133,9 +134,9 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
   const tags = showTags ? counts.tags : [];
 
   return (
-    <header data-testid="top-nav" className="fixed inset-x-0 top-0 z-40 hidden h-[var(--header-height)] sm:block">
+    <header data-testid="top-nav" className={cn("fixed inset-x-0 top-0 z-40 hidden h-[var(--header-height)] sm:block", night && "dark")}>
       {/* What it lies on. */}
-      <div aria-hidden="true" className="absolute inset-0 bg-[var(--sky-top)]" />
+      {!clear && <div aria-hidden="true" className="absolute inset-0 bg-[var(--sky-top)]" />}
       {paper && <div aria-hidden="true" className="absolute inset-y-0 left-[var(--picture)] right-0 hidden bg-surface-page lg:block" />}
 
       <div className="relative flex h-full items-center px-[var(--gutter)] lg:pl-0">
@@ -182,6 +183,7 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
         </nav>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          <NavClimb />
           {!online && <OfflineStatus side="bottom" className={cn(round, "text-red-600 dark:text-red-300")} />}
           <button
             type="button"

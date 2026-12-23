@@ -96,10 +96,13 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
       // Treetops and roofs may rise over the strip, but nothing goes past its sides.
       style={{ height, clipPath: "inset(-60px 0 -4px 0)" }}
     >
-      {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
-      {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
-      <path d={shape.rim} fill={`var(--edge-${on})`} />
-      <path d={shape.body} fill={`var(--hill-${on})`} />
+      {/* The land comes up as a page opens (.hills-rise, index.css). */}
+      <g className="hills-rise" style={{ animationDelay: `${on * 40}ms` }}>
+        {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
+        {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
+        <path d={shape.rim} fill={`var(--edge-${on})`} />
+        <path d={shape.body} fill={`var(--hill-${on})`} />
+      </g>
     </svg>
   );
 }

@@ -29,6 +29,7 @@ import { scheduleToday } from "@/lib/home-blocks";
 import { toDateStr } from "@/lib/dates";
 import DayArc from "@/components/day/DayArc";
 import { Ridge } from "@/components/sky/Scene";
+import { ClimbDoor } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 import VillageRow from "@/components/day/VillageRow";
 import DayColumn from "@/components/day/DayColumn";
@@ -274,6 +275,7 @@ export default function Today() {
           </div>
         }
       >
+        <ClimbDoor small />
         {overdueTasks.length > 0 && (
           <Button aria-label="Overdue tasks"
             variant="ghost"

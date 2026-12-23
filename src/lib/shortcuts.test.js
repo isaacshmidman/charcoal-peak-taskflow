@@ -105,6 +105,7 @@ describe("shortcuts core", () => {
         d: "/Completed",
         n: "/Notes",
         s: "/Settings",
+        m: "/Climb",
       });
     });
   });

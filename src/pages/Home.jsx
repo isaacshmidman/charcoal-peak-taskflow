@@ -39,6 +39,7 @@ import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMedia } from "@/hooks/useMedia";
+import { ClimbDoor } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -398,6 +399,7 @@ export default function Home() {
         <div className="on-sky relative">
           {/* Room for its longest, so the page stays put when the calendar's events arrive and it says more. */}
           <p className="min-h-[4.4rem] max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:min-h-[3.5rem] sm:text-xl" data-testid="home-lead">{lead}</p>
+          <ClimbDoor className="absolute right-0 top-0 z-10 max-sm:hidden" />
           <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
         </div>
       )}

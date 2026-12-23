@@ -32,6 +32,11 @@ nothing is said only by the picture: the same thing is always in words too.
 | A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
 | Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
 | Night with a lighthouse | Search. |
+| The climber (the climb, the navigation, Home, Today) | You, today: how far up is how much of today is finished. The yellow rope is what's done. |
+| A wall of rock | One task, being done right now, for as long as its clock runs. |
+| Snow blowing on the climb | Late tasks: the more there are, the worse the weather. |
+| A constellation at camp | What was finished today, a star each. |
+| A mountain in the range | A day, as tall as what was finished on it. |
 | Orange-red (`flag`) | The main thing to press, and the line at now. |
 
 ## The sky
@@ -198,6 +203,38 @@ to today, with Undo.
   tasks, at the foot of the view while the hours scroll behind. **The
   year** is a range with a peak for each month (`lib/year.js`).
 
+## The climb
+
+`pages/Climb.jsx`, at `/Climb`. The one place in the app that is there for
+the feeling of it. It asks for nothing extra: the mountain is made of
+today's tasks, and is climbed by finishing them on any page.
+
+- **The mountain** (`climb/Trail.jsx`): a ledge for every task today, late
+  ones nearest. The next one has a sign with a tick box, and the task's own
+  form behind its title. Every day has its own mountain and its own name.
+- **The wall** (`climb/Wall.jsx`): one task and its clock. The navigation
+  steps aside, and the climber in it carries the clock when you leave.
+- **Camp** (`climb/Camp.jsx`): the end of the day, always at night. What's
+  left goes to tomorrow or loses its date, tomorrow's bag shows how heavy
+  it is beside a usual day, and one line goes in the note "Climbing log".
+- **The range** (`climb/Range.jsx`): every day so far, and the real
+  mountains all of it adds up to.
+- **Metres are worked out, never stored** (`src/lib/climb/metres.js`): 60
+  for anything, more for a long one, for its subtasks and for the top
+  priority. So there is no score to lose, and undoing a tick takes them
+  back.
+- **Nobody is told off.** No streaks and no lost points. Late is weather,
+  an empty day is a rest day.
+- **How it's drawn**: `climb/engine/` is a canvas under the same sky as
+  everything else (`stage.js` reads the `--sky-*` and `--hill-*`
+  variables). It draws only while it can be seen. Anything to read or
+  press is ordinary HTML over it, so the keyboard and a screen reader get
+  all of it. With "reduce motion" each scene is a still picture.
+- **Kept on the device**: the pitch being climbed and the minutes on the
+  wall (`pitch.js`), sound (`sound.js`, off until turned on) and Settings →
+  Appearance → "Show the climb" (`shown.js`). Ask `climbShown()` before
+  offering a way in.
+
 ## Home
 
 `pages/Home.jsx`: a grid of blocks, each a small view of something
@@ -302,6 +339,7 @@ follows. Inside `cn()`, write `text-[11px]` instead.
 | An on/off switch | `ui/Switch` (`checked`, `onChange`, `label`). |
 | A page's top | `components/PageHeader.jsx` — title, sub-line, actions, on the sky (on paper on a wide screen); it stays put while the page scrolls. `PageSearch` is its search button. Every quiet icon button in a header takes `headerIconButton` from the same file, so search, sort and the rest are one grey. |
 | The x that empties a box or removes a row | `ui/clear-button.jsx`: `ClearButton` (faint, red under the pointer). Every search box shows one once something is typed. |
+| Rows that can leave and come back (anything with Undo) | `ui/row-presence.jsx`: `RowPresence`, used where you'd use framer's `AnimatePresence`, which can lose a row that comes back just as it finishes leaving. |
 | A page inside Settings | `settings/parts.jsx`: `SettingsSection` (a quiet label over one surface), `SettingRow` (name left, control right) and `SettingsLink` on a `.ds-list`, `ReorderButtons`. Sentence-case labels; no card per row; no heading heavier than the label. |
 | A board that fills the screen | `board/TagBoard.jsx`: the page is exactly the screen's height, columns scroll inside themselves, and sideways wheel movement anywhere on the page is handed to the board (`useSidewaysScroll`). |
 | Two columns with a divider you can drag | `ui/TwoPane` (Notes, the calendar's day view). |
@@ -364,4 +402,6 @@ down for a moment; Playwright's own `click()` is too quick to catch this.
 - A second accent colour (purple for "repeats", blue for "today").
 - Pure black, or a grey that isn't ink.
 - Movement for its own sake. The sun moves once a minute; things ease
-  when the person moves them; "reduce motion" stops the rest.
+  when the person moves them; "reduce motion" stops the rest. The climb is
+  the exception, and it keeps to its own page: elsewhere it is the "+60 m"
+  that rises from a tick.

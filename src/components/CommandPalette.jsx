@@ -20,7 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, House, LayoutGrid, ListTodo, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, House, LayoutGrid, ListTodo, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
@@ -45,6 +45,10 @@ const NAV_COMMANDS = [
   { key: "nav:/Completed", label: "Go to Tasks: completed", icon: CheckCircle2, path: "/Completed" },
   { key: "nav:/RecentlyDeleted", label: "Go to Recently deleted", icon: Trash2, path: "/RecentlyDeleted" },
   { key: "nav:/Notes", label: "Go to Notes", icon: NotebookPen, path: "/Notes" },
+  { key: "nav:/Climb", label: "Go to the climb", icon: Mountain, path: "/Climb" },
+  { key: "nav:/Climb?view=wall", label: "Climb one thing (focus)", icon: Mountain, path: "/Climb?view=wall" },
+  { key: "nav:/Climb?view=camp", label: "Go to camp: end the day", icon: Tent, path: "/Climb?view=camp" },
+  { key: "nav:/Climb?view=range", label: "Go to your range: metres so far", icon: MountainSnow, path: "/Climb?view=range" },
   { key: "nav:/Settings", label: "Go to Settings", icon: Settings, path: "/Settings" },
 ];
 
@@ -54,7 +58,7 @@ const ACTION_COMMANDS = [
     key: "action:new-task",
     label: "New task",
     icon: Plus,
-    routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar"],
+    routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Climb"],
     run: () => emitShortcut(SHORTCUT_EVENTS.newTask),
   },
   {
