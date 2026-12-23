@@ -364,7 +364,8 @@ export default function Home() {
           page is being arranged, so the blocks have the screen. */}
       {!editing && (
         <div className="on-sky relative">
-          <p className="max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:text-xl" data-testid="home-lead">{lead}</p>
+          {/* Room for its longest, so the page stays put when the calendar's events arrive and it says more. */}
+          <p className="min-h-[4.4rem] max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:min-h-[3.5rem] sm:text-xl" data-testid="home-lead">{lead}</p>
           <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
         </div>
       )}

@@ -1,19 +1,18 @@
-import * as React from "react"
+// @ts-check
+/**
+ * @file Whether the window is a phone's width (Tailwind's `md`). Right from
+ * the first draw, so nothing is drawn for a computer and then moved.
+ */
+import { useSyncExternalStore } from "react";
 
-const MOBILE_BREAKPOINT = 768
+const query = "(max-width: 767px)";
+const ask = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(query).matches);
 
-export function useIsMobile() {
-  const [isMobile, setIsMobile] = React.useState(undefined)
-
-  React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
-    const onChange = () => {
-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
-    }
-    mql.addEventListener("change", onChange)
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
-    return () => mql.removeEventListener("change", onChange);
-  }, [])
-
-  return !!isMobile
+/** @param {() => void} listener */
+function subscribe(listener) {
+  const list = window.matchMedia?.(query);
+  list?.addEventListener?.("change", listener);
+  return () => list?.removeEventListener?.("change", listener);
 }
+
+export const useIsMobile = () => useSyncExternalStore(subscribe, ask, () => false);
