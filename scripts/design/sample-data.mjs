@@ -46,6 +46,13 @@ const note = (id, title, text, pinned) => ({
   id, title, content_json: "", content_text: text, tags: [], pinned, updated_date: at(-1, "15:00"),
 });
 
+/** A schedule that runs through a night into a second day. */
+const slots = [[7, 9, "Walk"], [9, 12, "Pack"], [12, 16, "Lunch, then the drive"], [16, 21, "Check in and dinner"], [21, 32, "Night train"], [32, 35, "Museum"], [35, 41, "Old town"], [41, 44, "Supper"]];
+const schedule = JSON.stringify({
+  v: 1, enabled: true, gap: 0, slot: 60, cascade: "shift", now: true, date: day(0),
+  slots: slots.map(([start, end, text], index) => ({ id: `slot-${index}`, start: start * 60, end: end * 60, text })),
+});
+
 /** A note's page, as the editor keeps it. */
 const paragraph = (text) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const heading = (text) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
@@ -94,6 +101,7 @@ export const sampleState = {
     },
     note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true),
     note("note-3", "Paint colours", "Hall: warm white", false),
+    { ...note("note-4", "Weekend away", "", false), schedule_json: schedule },
   ],
   deletedTasks: [
     deleted("deleted-1", "Cancel the old gym membership", -1),
