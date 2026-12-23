@@ -6,24 +6,28 @@
  * of the climb it is a map to find your way with.
  */
 import { useId, useMemo } from "react";
+import { chosen, HATS, JACKETS, PACKS, SKINS, useLook } from "@/lib/climb/look";
 import { cn } from "@/lib/utils";
 
 /** A hiker the size of a word: hat, pack, poles. `cheer`: arms in the air. */
 export function HikerMark({ className, cheer = false, stepping = false }) {
+  const choice = useLook();
+  const { light: jacket, shade } = chosen(JACKETS, choice.jacket);
+  const [pack, hat, skin] = [chosen(PACKS, choice.pack).light, chosen(HATS, choice.hat).light, chosen(SKINS, choice.skin).light];
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("overflow-visible", stepping && "hiker-stepping", className)} fill="none" strokeLinecap="round" strokeLinejoin="round">
       <g strokeWidth="2.7">
         <path className="leg-far" d="M11.2 14.4 9.2 18l-1.6 4" stroke="#cfc3aa" />
         <path className="leg-near" d="M11.2 14.4 14 17.6l.2 4.4" stroke="#f4ead6" />
       </g>
-      <rect x="4.6" y="6.9" width="5.2" height="8.6" rx="2" fill="#ffc02e" transform="rotate(8 7 11)" />
-      <path d="M11 14 12.4 8.6" stroke="#e2521f" strokeWidth="5" />
+      <rect x="4.6" y="6.9" width="5.2" height="8.6" rx="2" fill={pack} transform="rotate(8 7 11)" />
+      <path d="M11 14 12.4 8.6" stroke={jacket} strokeWidth="5" />
       {cheer
-        ? <path d="M11.6 8.6 8 4.4M12.8 8.4 17 3.8" stroke="#e2521f" strokeWidth="2.3" />
-        : <><path d="M12.4 9.2 15 12.4l2.4-.6" stroke="#b93d12" strokeWidth="2.3" /><path d="M17.4 10.4 18.8 22" stroke="currentColor" strokeWidth="1.1" /></>}
-      <circle cx="13.4" cy="4.4" r="2.7" fill="#e3a878" />
-      <path d="M10.6 4.3a2.9 2.9 0 0 1 5.7-.5z" fill="#fff" />
-      <path d="M10.5 4.4 16.3 3.6" stroke="#e2521f" strokeWidth="1.5" />
+        ? <path d="M11.6 8.6 8 4.4M12.8 8.4 17 3.8" stroke={jacket} strokeWidth="2.3" />
+        : <><path d="M12.4 9.2 15 12.4l2.4-.6" stroke={shade} strokeWidth="2.3" /><path d="M17.4 10.4 18.8 22" stroke="currentColor" strokeWidth="1.1" /></>}
+      <circle cx="13.4" cy="4.4" r="2.7" fill={skin} />
+      <path d="M10.6 4.3a2.9 2.9 0 0 1 5.7-.5z" fill={hat} />
+      <path d="M10.5 4.4 16.3 3.6" stroke={jacket} strokeWidth="1.5" />
     </svg>
   );
 }

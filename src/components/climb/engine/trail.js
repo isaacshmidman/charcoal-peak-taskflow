@@ -14,7 +14,7 @@ import { treePath } from "@/lib/sky";
 import { buildTrail, chance, wander } from "@/lib/climb/terrain";
 import * as sound from "@/lib/climb/sound";
 import { coloursNow, see } from "./stage";
-import { drawClimber, drawDog, drawSitter, drawSleepingDog, kit, limb } from "./figures";
+import { drawClimber, drawDog, drawSitter, drawSleepingDog, flames, kit, limb } from "./figures";
 
 /** The climber is drawn a little larger than life. */
 const BIG = 1.42;
@@ -687,19 +687,4 @@ export class TrailScene {
     }
     ctx.fill();
   }
-}
-
-/** A fire's flames: three tongues, one inside the other. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} k @param {number} time @param {number} strong */
-export function flames(ctx, x, y, k, time, strong) {
-  [["#e2521f", 1, 0], ["#ff9a2e", 0.72, 1.7], ["#ffe08a", 0.42, 3.1]].forEach(([colour, size, shift]) => {
-    const s = /** @type {number} */ (size) * strong * k;
-    const t = time * 7 + /** @type {number} */ (shift);
-    const tall = (34 + Math.sin(t) * 5 + Math.sin(t * 1.9) * 3) * s;
-    const sway = Math.sin(t * 0.7) * 5 * s;
-    ctx.fillStyle = /** @type {string} */ (colour);
-    ctx.beginPath(); ctx.moveTo(x - 12 * s, y - 2 * k);
-    ctx.bezierCurveTo(x - 17 * s, y - tall * 0.45, x - 3 * s + sway, y - tall * 0.55, x + sway, y - tall);
-    ctx.bezierCurveTo(x + 5 * s + sway, y - tall * 0.6, x + 17 * s, y - tall * 0.42, x + 12 * s, y - 2 * k);
-    ctx.fill();
-  });
 }

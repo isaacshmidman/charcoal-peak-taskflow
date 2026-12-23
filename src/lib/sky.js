@@ -13,6 +13,7 @@
  * with those (components/sky/), so once a minute the colours change without
  * anything being drawn again.
  */
+import { seasonVars } from "./season.js";
 import { DAY_MINUTES, isSunUp, mix, partOfDay } from "./sun.js";
 
 /**
@@ -87,16 +88,21 @@ export function paletteAt(minutes, sun, dark) {
 /** "#0c2532" as "12 37 50". @param {string} hex */
 const triplet = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
 
+/** What a sky full of weather goes towards: its top, middle and foot. */
+const STORM = { light: ["#93a7b0", "#aebcc0", "#c6cfcd"], dark: ["#0a1219", "#141f28", "#26343c"] };
+
 /**
  * The palette as CSS variables (defaults for before the script runs are in
  * src/styles/zephyrly.css).
  * @param {number} minutes
  * @param {import("./sun.js").SunTimes} sun
  * @param {boolean} dark
+ * @param {{ season?: import("./season.js").Season | null, gloom?: number }} [air]  the time of year, and how bad the weather is, 0 to 1
  * @returns {Record<string, string>}
  */
-export function skyVars(minutes, sun, dark) {
+export function skyVars(minutes, sun, dark, { season = null, gloom = 0 } = {}) {
   const p = paletteAt(minutes, sun, dark);
+  if (gloom > 0) p.sky = p.sky.map((colour, i) => mix(colour, STORM[dark ? "dark" : "light"][i], Math.min(1, gloom) * 0.62));
   const up = isSunUp(minutes, sun);
   const part = partOfDay(minutes, sun);
   /** @type {Record<string, string>} */
@@ -113,7 +119,7 @@ export function skyVars(minutes, sun, dark) {
   // that hill are made from them (`.land` in src/index.css).
   p.hill.forEach((colour, i) => { vars[`--hill-${i}`] = colour; vars[`--hill-${i}-c`] = triplet(colour); });
   p.edge.forEach((colour, i) => { vars[`--edge-${i}`] = colour; vars[`--edge-${i}-c`] = triplet(colour); });
-  return vars;
+  return Object.assign(vars, seasonVars(p, season, dark));
 }
 
 // ── The shape of the land ───────────────────────────────────────────────
@@ -155,6 +161,52 @@ export function ridgeAt(line, x) {
   return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
 }
 
+/**
+ * The top of a stretch of land in a strip `height` tall: a ridge that
+ * wanders, fitted so its lowest point is just above the land and its
+ * highest inside the strip. What stands on the land is put on the same line.
+ * @param {{ on: number, seed: number, height: number, width: number }} land
+ * @returns {Array<[number, number]>}
+ */
+export function landLine({ on, seed, height, width }) {
+  const raw = ridge({ width, y: height * 0.5, amp: height * 0.62, seed, rough: on < 2 ? 0.52 : 0.42 });
+  const ys = raw.map(([, y]) => y);
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+  const low = height - 12;
+  const k = Math.min(1, (low - height * 0.3) / (bottom - top || 1));
+  return raw.map(([x, y]) => [x, low - (bottom - y) * k]);
+}
+
+/**
+ * The part of a picture's hill that is below `from`, as a strip of its own:
+ * for standing on a hill in a picture that is mostly sky.
+ * @param {{ y: number, amp: number, seed: number, rough?: number, width: number, height: number, from: number }} hill
+ *   `height`: the whole picture's
+ * @returns {{ line: Array<[number, number]>, width: number, height: number, foot: number }}  `foot`: how much of the picture that is, in hundredths
+ */
+export function footOf({ y, amp, seed, rough, width, height, from }) {
+  return {
+    line: ridge({ width, y, amp, seed, rough }).map(([x, at]) => /** @type {[number, number]} */ ([x, at - from])),
+    width,
+    height: height - from,
+    foot: ((height - from) / height) * 100,
+  };
+}
+
+/**
+ * The same ridge, going on past both its ends (as itself in a mirror), so
+ * it can slide in from the side with no edge to be seen.
+ * @param {Array<[number, number]>} line
+ * @param {number} by
+ * @returns {Array<[number, number]>}
+ */
+export function goingOn(line, by) {
+  const width = line[line.length - 1][0];
+  const before = /** @type {Array<[number, number]>} */ (line.filter(([x]) => x > 0 && x <= by).map(([x, y]) => [-x, y]).reverse());
+  const after = /** @type {Array<[number, number]>} */ (line.filter(([x]) => x < width && x >= width - by).map(([x, y]) => [width * 2 - x, y]).reverse());
+  return [...before, ...line, ...after];
+}
+
 const n = (/** @type {number} */ v) => Math.round(v * 10) / 10;
 
 /**
@@ -165,8 +217,8 @@ const n = (/** @type {number} */ v) => Math.round(v * 10) / 10;
  * @param {number} [dy]
  */
 export function hillPath(line, floor, dx = 0, dy = 0) {
-  const width = line[line.length - 1][0];
-  return `M${line.map(([x, y]) => `${n(x + dx)} ${n(y + dy)}`).join("L")}L${n(width + 60)} ${floor}L-60 ${floor}L-60 ${n(line[0][1] + dy)}Z`;
+  const [from, to] = [n(line[0][0] - 60), n(line[line.length - 1][0] + 60)];
+  return `M${line.map(([x, y]) => `${n(x + dx)} ${n(y + dy)}`).join("L")}L${to} ${floor}L${from} ${floor}L${from} ${n(line[0][1] + dy)}Z`;
 }
 
 /**

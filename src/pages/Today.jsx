@@ -29,9 +29,13 @@ import { scheduleToday } from "@/lib/home-blocks";
 import { toDateStr } from "@/lib/dates";
 import DayArc from "@/components/day/DayArc";
 import { Ridge } from "@/components/sky/Scene";
+import Company from "@/components/company/Company";
 import { ClimbDoor } from "@/components/climb/MiniClimb";
+import { useClimb } from "@/components/climb/ClimbContext";
 import { cn } from "@/lib/utils";
-import VillageRow from "@/components/day/VillageRow";
+import VillageRow, { VILLAGE } from "@/components/day/VillageRow";
+import { useMedia } from "@/hooks/useMedia";
+import { flagColour } from "@/lib/colors";
 import DayColumn from "@/components/day/DayColumn";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
@@ -226,6 +230,17 @@ export default function Today() {
     return tasks.filter((t) => !t.parent_id && t.status === "done" && t.completed_at && toDateStr(new Date(t.completed_at)) === today).length;
   }, [tasks, todayStart]);
 
+  // The same day as a way along the hill: a stop for each thing, and the
+  // climber walks to the next as it is ticked.
+  const { route } = useClimb();
+  const wide = useMedia("(min-width: 1024px)");
+  const roomy = useMedia("(min-width: 640px)");
+  const stops = useMemo(() => {
+    const colours = new Map(priorities.map((p) => [p.id, flagColour(p.color)]));
+    return route.stops.map(({ id, done, late, task }) => ({ id, done, late, colour: colours.get(task.priority_id) }));
+  }, [route.stops, priorities]);
+  const way = { doing: "trail", stops, at: route.at };
+
   /** Everything late, dated today, with a way back to where each one was. */
   const bringToToday = () => {
     const before = overdueTasks.map((task) => ({ id: task.id, due_date: task.due_date }));
@@ -271,7 +286,10 @@ export default function Today() {
         band={
           <div className="on-sky relative !mt-0 -mx-[var(--gutter)] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
             <DayArc rows={onTheClock} onOpen={handleEdit} height={132} body={34} />
-            <div className="relative h-9 sm:h-20"><VillageRow lights={doneToday} /></div>
+            <div className="relative h-9 sm:h-20">
+              <VillageRow lights={doneToday} />
+              {!wide && <Company {...way} on={4} {...VILLAGE} box={roomy ? 80 : 36} size={0.6} style={{ bottom: -14 }} />}
+            </div>
           </div>
         }
       >
@@ -301,6 +319,7 @@ export default function Today() {
         </div>
         <section aria-label="Due today" className={cn("land dark land-4 relative px-[var(--gutter)] pb-14 pt-1", lateCount === 0 && "flex-1")}>
           <div className="hidden lg:block"><Ridge on={4} seed={6} height={46} width={1100} trees={16} treeHeight={40} /></div>
+          {wide && <Company {...way} on={4} seed={6} height={46} width={1100} size={0.86} />}
           {isLoading ? (
             <TaskRowsPlaceholder />
           ) : todayCount > 0 ? (

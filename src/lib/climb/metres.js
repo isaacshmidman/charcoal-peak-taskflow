@@ -24,7 +24,7 @@ export const LATE_ON_ROUTE = 5;
 const MOST = 40;
 
 /** "9:30AM" as minutes after midnight, or null. @param {string | null | undefined} time */
-function minutesOf(time) {
+export function minutesOf(time) {
   const m = /^\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(time || ""));
   if (!m) return null;
   const hour = m[3] ? (Number(m[1]) % 12) + (/pm/i.test(m[3]) ? 12 : 0) : Number(m[1]);

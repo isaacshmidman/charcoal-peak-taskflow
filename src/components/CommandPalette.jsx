@@ -20,7 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, House, LayoutGrid, ListTodo, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, Dog, House, LayoutGrid, ListTodo, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
@@ -30,6 +30,8 @@ import { excludeExternalEvents } from "@/lib/task-filters";
 import { apiClient } from "@/api/apiClient";
 import Flag from "@/components/tasks/Flag";
 import { Ridge, Stars } from "@/components/sky/Scene";
+import { askDog } from "@/lib/climb/fetch";
+import { climbShown } from "@/lib/climb/shown";
 import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
 import { skyVars } from "@/lib/sky";
 import { cn } from "@/lib/utils";
@@ -52,7 +54,8 @@ const NAV_COMMANDS = [
   { key: "nav:/Settings", label: "Go to Settings", icon: Settings, path: "/Settings" },
 ];
 
-// Actions only appear on routes whose page subscribes to the event.
+// Actions only appear on routes whose page subscribes to the event (or,
+// for one that works anywhere, while `shown` says so).
 const ACTION_COMMANDS = [
   {
     key: "action:new-task",
@@ -60,6 +63,13 @@ const ACTION_COMMANDS = [
     icon: Plus,
     routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Climb"],
     run: () => emitShortcut(SHORTCUT_EVENTS.newTask),
+  },
+  {
+    key: "action:fetch",
+    label: "What next? Ask the dog",
+    icon: Dog,
+    shown: climbShown,
+    run: askDog,
   },
   {
     key: "action:new-note",
@@ -180,7 +190,7 @@ export default function CommandPalette({ open, onOpenChange }) {
   });
 
   const sections = useMemo(() => {
-    const actionsHere = ACTION_COMMANDS.filter((a) => a.routes.includes(path));
+    const actionsHere = ACTION_COMMANDS.filter((a) => (a.routes ? a.routes.includes(path) : a.shown()));
     // Pages turned off in Settings → Appearance aren't offered.
     const hidden = readHiddenViews();
     const goTo = NAV_COMMANDS.filter((c) => isGoToShown(c.path, hidden));
@@ -302,6 +312,9 @@ export default function CommandPalette({ open, onOpenChange }) {
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   execute(flat[clampedIndex]);
+                } else if (e.key === "Escape" && !e.defaultPrevented) {
+                  // In the first moments the dialog doesn't listen for it yet.
+                  onOpenChange(false);
                 }
               }}
             />

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { isSameDay } from "date-fns/isSameDay";
+import Company from "@/components/company/Company";
 import { Ridge } from "@/components/sky/Scene";
 import { useMedia } from "@/hooks/useMedia";
 import Ground from "./Ground";
@@ -64,6 +65,7 @@ function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleD
       <div aria-hidden="true" className="relative h-[7.5rem] shrink-0" style={{ background: "linear-gradient(var(--sky-top), var(--sky-low))" }}>
         <Ridge behind on={1} seed={8} height={74} width={420} className="!bottom-0" />
         <Ridge on={4} seed={6} height={46} width={420} trees={14} treeHeight={34} className="!bottom-0" />
+        <Company doing="lookout" on={4} seed={6} height={46} width={420} spot={0.34} size={0.72} pressable={false} style={{ bottom: -14 }} />
       </div>
       <div className={cn("flex-1 px-4 pb-4 pt-1", isOver && "bg-sun-400/20")}>
       <h3 className="mb-2 text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">Any time</h3>

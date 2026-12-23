@@ -39,6 +39,7 @@ import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMedia } from "@/hooks/useMedia";
+import Company from "@/components/company/Company";
 import { ClimbDoor } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
@@ -134,6 +135,19 @@ const placeOf = ({ row, column, span }, rows, ridge, isPhone) => ({
 
 /** One empty list, the same one every time, so the page's sums don't rerun on each draw. */
 const NOTHING = [];
+
+// The two things on the page that go by the minute are apart from it, so
+// that holding the sun (sky/HoldSun.jsx) doesn't draw all of Home again.
+function useSaid() {
+  const { minutes, real, opening } = useSky();
+  return opening ? real : minutes;
+}
+function Greeting(props) {
+  return <PageHeader title={greeting(useSaid())} {...props} />;
+}
+function Lead(day) {
+  return dayLead({ minutes: useSaid(), ...day });
+}
 
 export default function Home() {
   const [editing, setEditing] = useState(false);
@@ -365,13 +379,10 @@ export default function Home() {
   const hills = hillsFor(Math.max(1, rows));
   const ridge = isPhone ? 34 : 52;
 
-  const { minutes } = useSky();
-  const lead = isLoading ? NO_COUNT_YET : dayLead({ rows: data.schedule, minutes, today: data.today.length, late: data.overdue.length });
-
   return (
     // Edge to edge and clipped there: late in the day the moon's glow reaches past the window.
     <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]" data-testid="home" data-editing={editing || undefined}>
-      <PageHeader title={greeting(minutes)} sub={format(todayStart, "EEEE, MMMM d")}>
+      <Greeting sub={format(todayStart, "EEEE, MMMM d")}>
         {editing ? (
           <>
             {isCustom && (
@@ -391,14 +402,16 @@ export default function Home() {
             </Button>
           </>
         )}
-      </PageHeader>
+      </Greeting>
 
       {/* The day ahead, in words and across the sky. Put away while the
           page is being arranged, so the blocks have the screen. */}
       {!editing && (
         <div className="on-sky relative">
           {/* Room for its longest, so the page stays put when the calendar's events arrive and it says more. */}
-          <p className="min-h-[4.4rem] max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:min-h-[3.5rem] sm:text-xl" data-testid="home-lead">{lead}</p>
+          <p className="min-h-[4.4rem] max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:min-h-[3.5rem] sm:text-xl" data-testid="home-lead">
+            {isLoading ? NO_COUNT_YET : <Lead rows={data.schedule} today={data.today.length} late={data.overdue.length} />}
+          </p>
           <ClimbDoor className="absolute right-0 top-0 z-10 max-sm:hidden" />
           <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
         </div>
@@ -464,7 +477,10 @@ export default function Home() {
             treeHeight={(isPhone ? 13 : 18) + on * 2}
             className="-mx-[var(--gutter)]"
             style={{ gridRow: i + 1, gridColumn: "1 / -1" }}
-          />
+          >
+            {/* Home is where the tent is. */}
+            {i === 0 && !editing && <Company doing="camp" on={on} seed={6} height={ridge + 10} spot={isPhone ? 0.42 : 0.66} size={isPhone ? 0.72 : 0.92} />}
+          </Land>
         ))}
         {isLoading ? (
           // The page as it will be laid out, each block an outline of itself.

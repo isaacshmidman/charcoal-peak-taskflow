@@ -121,6 +121,9 @@
   --edge-3: #347884; --edge-3-c: 52 120 132;
   --edge-4: #1d5b66; --edge-4-c: 29 91 102;
   --edge-5: #114450; --edge-5-c: 17 68 80;
+  /* The line and the trees of each hill, as the season has them (lib/season.js). */
+  --rim-0: var(--edge-0); --rim-1: var(--edge-1); --rim-2: var(--edge-2); --rim-3: var(--edge-3); --rim-4: var(--edge-4); --rim-5: var(--edge-5);
+  --tree-0: var(--hill-0); --tree-1: var(--hill-1); --tree-2: var(--hill-2); --tree-3: var(--hill-3); --tree-4: var(--hill-4); --tree-5: var(--hill-5);
 
   /* ── The flag: the main thing to press ────────────────────── */
   --go: #c93d14;

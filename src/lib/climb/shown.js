@@ -1,32 +1,38 @@
 // @ts-check
 /**
- * @file Whether the climb is part of the app for this person: the little
- * climber in the navigation, the way in from Home and Today, and the
- * metres that go up when something is finished (Settings → Appearance).
- * Kept on this device like the rest of Appearance.
+ * @file What of the climb is part of the app for this person (Settings →
+ * Appearance), kept on this device like the rest of Appearance:
+ *   - the climb itself: the climber and the dog on every page, the way in
+ *     from the navigation, Home and Today, and the metres that go up when
+ *     something is finished
+ *   - the air: the season on the land, and the weather over it
  */
-const KEY = "climbHidden";
-const EVENT = "climbShownChanged";
 
-export function climbShown() {
-  try { return localStorage.getItem(KEY) !== "true"; } catch { return true; }
-}
-
-/** @param {boolean} shown */
-export function setClimbShown(shown) {
-  try {
-    if (shown) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, "true");
-  } catch { /* storage refused: it stays as it was */ }
-  window.dispatchEvent(new Event(EVENT));
-}
-
-/** Be told when it changes, here or in another tab. @param {() => void} listener */
-export function subscribeToClimbShown(listener) {
-  window.addEventListener(EVENT, listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    window.removeEventListener(EVENT, listener);
-    window.removeEventListener("storage", listener);
+/** @param {string} key @param {string} event */
+function remembered(key, event) {
+  return {
+    shown() {
+      try { return localStorage.getItem(key) !== "true"; } catch { return true; }
+    },
+    /** @param {boolean} shown */
+    set(shown) {
+      try {
+        if (shown) localStorage.removeItem(key);
+        else localStorage.setItem(key, "true");
+      } catch { /* storage refused: it stays as it was */ }
+      window.dispatchEvent(new Event(event));
+    },
+    /** Be told when it changes, here or in another tab. @param {() => void} listener */
+    subscribe(listener) {
+      window.addEventListener(event, listener);
+      window.addEventListener("storage", listener);
+      return () => {
+        window.removeEventListener(event, listener);
+        window.removeEventListener("storage", listener);
+      };
+    },
   };
 }
+
+export const { shown: climbShown, set: setClimbShown, subscribe: subscribeToClimbShown } = remembered("climbHidden", "climbShownChanged");
+export const { shown: airShown, set: setAirShown, subscribe: subscribeToAirShown } = remembered("airHidden", "airShownChanged");

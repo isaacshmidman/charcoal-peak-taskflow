@@ -11,10 +11,11 @@ import Picture from "@/components/sky/Picture";
 import { Hills } from "@/components/sky/Scene";
 import SunMoon from "@/components/sky/SunMoon";
 import VillageRow from "@/components/day/VillageRow";
+import HoldSun from "@/components/sky/HoldSun";
 import { useSize } from "@/hooks/useSize";
 import { useSky } from "@/hooks/useSky";
 import { useTheme } from "@/lib/ThemeProvider";
-import { clock, daySpan, fitRows, fullClock, spread } from "@/lib/day-picture";
+import { clock, daySpan, fitRows, fullClock, onAt, spread } from "@/lib/day-picture";
 import { colorAt, dayGradient, dayStops, isPale } from "@/lib/sun";
 import { cn } from "@/lib/utils";
 
@@ -30,12 +31,12 @@ const FOOT_HILLS = [
 
 export default function DayColumn({ rows, done, onOpen }) {
   const [ref, { height }] = useSize();
-  const { minutes, sun, up } = useSky();
+  const { minutes, real, sun, up } = useSky();
   const { isDark } = useTheme();
 
   const timed = rows.filter((row) => row.start != null);
   const allDay = rows.filter((row) => row.start == null);
-  const span = daySpan(timed, minutes, sun);
+  const span = daySpan(timed, real, sun);
   const bottom = height - FOOT;
   const y = (at) => TOP + ((at - span.from) / (span.to - span.from)) * (bottom - TOP);
   const minuteAt = (place) => span.from + ((place - TOP) / (bottom - TOP)) * (span.to - span.from);
@@ -46,7 +47,8 @@ export default function DayColumn({ rows, done, onOpen }) {
   const roomy = (timed.length + 1) * 48 <= space;
   const tall = roomy ? 48 : 30;
   const { shown, hidden } = fitRows(timed, minutes, Math.max(1, Math.floor(space / tall) - 2));
-  const list = [...shown, { ...NOW, start: minutes }].sort((a, b) => a.start - b.start || (a.now ? 1 : -1));
+  const at = Math.max(span.from, Math.min(span.to, minutes));
+  const list = [...shown, { ...NOW, start: at }].sort((a, b) => a.start - b.start || (a.now ? 1 : -1));
   const places = height ? spread(list.map((row) => y(row.start) - 11), list.map((row) => (row.now ? 34 : tall)), listTop, bottom - 6) : [];
 
   const stops = dayStops(sun, isDark);
@@ -119,6 +121,8 @@ export default function DayColumn({ rows, done, onOpen }) {
                 );
               })}
             </ol>
+            {/* Not in the list: there it would change places with what it passes, and be dropped. */}
+            <HoldSun x="calc(var(--gutter) + 4.4rem)" y={places[list.findIndex((row) => row.now)] + 17} size={34} within={ref} minuteAt={(point) => minuteAt(point.y)} says={onAt(timed, minutes)} />
             {hidden > 0 && (
               <p className={cn("absolute right-4 text-xs text-ink-800 dark:text-ink-200", wordsAt(bottom - 20))} style={{ top: bottom - 22 }}>
                 and {hidden} more

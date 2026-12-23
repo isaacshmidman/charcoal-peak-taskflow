@@ -4,6 +4,8 @@
  * a line or two in its sky. `summit` is the top of the mountain, for a list
  * that's done; `clouds` is open sky, for notes.
  */
+import Company from "@/components/company/Company";
+import { footOf } from "@/lib/sky";
 import { DriftingCloud, Hills, Journey, Peak, Stars } from "./Scene";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +17,12 @@ const HILLS = {
     { on: 1, y: 336, amp: 60, seed: 8 },
     { on: 4, y: 376, amp: 24, seed: 13, trees: 18, treeHeight: 42 },
   ],
+};
+
+/** The hill in front, to sit on. */
+const FRONT = {
+  summit: footOf({ ...HILLS.summit[0], width: 700, height: 400, from: 330 }),
+  clouds: footOf({ ...HILLS.clouds[2], width: 700, height: 400, from: 330 }),
 };
 
 /** @param {{ kind?: "summit" | "clouds", title: string, children?: import("react").ReactNode, className?: string }} props */
@@ -43,6 +51,8 @@ export default function EmptyScene({ kind = "summit", title, children, className
           <Hills hills={HILLS.summit} height={400} width={700} />
         </>
       )}
+      {/* Nothing to do: they have lit a fire. */}
+      <Company doing="camp" on={4} {...FRONT[kind]} spot={0.62} size={0.95} pressable={false} />
       <div className="relative max-w-[26rem] px-5 pt-5 sm:px-7 sm:pt-6">
         <p className="text-[1.6rem] font-semibold leading-tight tracking-[-0.025em] text-ink-900 dark:text-ink-50">{title}</p>
         {children && <p className="mt-1 text-[16px] text-ink-800 dark:text-ink-200">{children}</p>}

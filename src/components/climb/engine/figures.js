@@ -8,18 +8,26 @@
  * `ground(d)` gives the point on the ground `d` ahead (in the figure's own
  * units, about a pixel each at size 1; the climber is 58 tall).
  */
+import { chosen, COATS, HATS, JACKETS, look, PACKS, SKINS } from "@/lib/climb/look";
 
 /** @typedef {[number, number]} P */
 /** @typedef {{ jacket: string, jacketShade: string, pack: string, packShade: string, legs: string, legsFar: string, skin: string, hat: string, boot: string, dog: string, dogDark: string, metal: string }} Kit */
 
-/** @param {boolean} dark @returns {Kit} */
-export const kit = (dark) => ({
-  jacket: dark ? "#d9572f" : "#e2521f", jacketShade: dark ? "#a93f20" : "#b93d12",
-  pack: dark ? "#e8b13e" : "#ffc02e", packShade: dark ? "#b98222" : "#d99512",
-  legs: dark ? "#c9d6d3" : "#f4ead6", legsFar: dark ? "#98aaa8" : "#cfc3aa",
-  skin: "#e3a878", hat: dark ? "#eef3ea" : "#ffffff", boot: "#3a2417",
-  dog: dark ? "#d99a55" : "#e8a35a", dogDark: "#6b3d1d", metal: dark ? "#b9c9cb" : "#f1f5f4",
-});
+/** What they are wearing, as chosen in Settings (lib/climb/look.js). @param {boolean} dark @returns {Kit} */
+export const kit = (dark) => {
+  const choice = look();
+  const cloth = (/** @type {import("@/lib/climb/look").Cloth} */ { light, shade, dark: night, darkShade }) => (dark ? [night, darkShade] : [light, shade]);
+  const [jacket, jacketShade] = cloth(chosen(JACKETS, choice.jacket));
+  const [pack, packShade] = cloth(chosen(PACKS, choice.pack));
+  const [hat] = cloth(chosen(HATS, choice.hat));
+  const coat = chosen(COATS, choice.dog);
+  return {
+    jacket, jacketShade, pack, packShade, hat,
+    legs: dark ? "#c9d6d3" : "#f4ead6", legsFar: dark ? "#98aaa8" : "#cfc3aa",
+    skin: chosen(SKINS, choice.skin).light, boot: "#3a2417",
+    dog: dark ? coat.dark : coat.light, dogDark: coat.ears, metal: dark ? "#b9c9cb" : "#f1f5f4",
+  };
+};
 
 const lerp = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => a + (b - a) * t;
 const mixP = (/** @type {P} */ a, /** @type {P} */ b, /** @type {number} */ t) => /** @type {P} */ ([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]);
@@ -223,8 +231,8 @@ export function drawClimber(ctx, { ground, k, dir, phase, moving, steep, time, c
   }
 }
 
-/** Somebody sitting on a log with their hands to the fire. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} k @param {number} dir @param {number} time @param {Kit} c */
-export function drawSitter(ctx, x, y, k, dir, time, c) {
+/** Somebody sitting on a log, a mug in their hands or a notebook on their knees. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} k @param {number} dir @param {number} time @param {Kit} c @param {"mug" | "book"} [holding] */
+export function drawSitter(ctx, x, y, k, dir, time, c, holding = "mug") {
   const breath = Math.sin(time * 1.6) * 0.5;
   const hip = /** @type {P} */ ([x, y - 11 * k]);
   const shoulder = /** @type {P} */ ([x + dir * 4 * k, y - (28 + breath) * k]);
@@ -235,12 +243,22 @@ export function drawSitter(ctx, x, y, k, dir, time, c) {
   limb(ctx, [hip, shoulder], 12.5 * k, c.jacket);
   limb(ctx, [[x + dir * 2 * k, y - 11 * k], [x + dir * 14 * k, y - 13.5 * k], [foot[0] + dir * 1.5 * k, foot[1]]], 6.6 * k, c.legs);
   limb(ctx, [foot, [foot[0] + dir * 5 * k, foot[1]]], 4.8 * k, c.boot);
-  const hand = /** @type {P} */ ([x + dir * 21 * k, y - (22 + breath) * k]);
-  limb(ctx, [shoulder, [x + dir * 11 * k, y - 18 * k], hand], 5.2 * k, c.jacketShade);
-  // A mug.
-  ctx.fillStyle = c.metal; ctx.beginPath(); ctx.roundRect(hand[0] - 1 * k, hand[1] - 4 * k, 6 * k, 7 * k, 1.4 * k); ctx.fill();
+  if (holding === "book") {
+    // The pen goes along a line, and back to the start of the next.
+    const along = frac(time * 0.4);
+    ctx.save(); ctx.translate(x + dir * 14 * k, y - 18 * k); ctx.scale(dir * k, k); ctx.rotate(0.2);
+    ctx.fillStyle = c.jacketShade; ctx.beginPath(); ctx.roundRect(-8, -1, 17, 3, 1); ctx.fill();
+    ctx.fillStyle = "#fffdf4"; ctx.beginPath(); ctx.roundRect(-7, -3, 15, 3, 1); ctx.fill(); ctx.restore();
+    const hand = /** @type {P} */ ([x + dir * (10 + along * 8) * k, y - (21.5 + Math.sin(time * 13) * 0.5) * k]);
+    limb(ctx, [shoulder, [x + dir * 7 * k, y - 18 * k], hand], 5.2 * k, c.jacketShade);
+    limb(ctx, [hand, [hand[0] + dir * 2 * k, hand[1] - 6 * k]], 1.4 * k, c.pack);
+  } else {
+    const hand = /** @type {P} */ ([x + dir * 21 * k, y - (22 + breath) * k]);
+    limb(ctx, [shoulder, [x + dir * 11 * k, y - 18 * k], hand], 5.2 * k, c.jacketShade);
+    ctx.fillStyle = c.metal; ctx.beginPath(); ctx.roundRect(hand[0] - 1 * k, hand[1] - 4 * k, 6 * k, 7 * k, 1.4 * k); ctx.fill();
+  }
   const head = /** @type {P} */ ([shoulder[0] + dir * 3 * k, shoulder[1] - 10 * k]);
-  ctx.save(); ctx.translate(head[0], head[1]); ctx.scale(dir * k, k); ctx.rotate(0.12 + Math.sin(time * 0.5) * 0.05);
+  ctx.save(); ctx.translate(head[0], head[1]); ctx.scale(dir * k, k); ctx.rotate((holding === "book" ? 0.34 : 0.12) + Math.sin(time * 0.5) * 0.05);
   ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, 7); ctx.fill();
   ctx.fillStyle = c.hat; ctx.beginPath(); ctx.moveTo(-6.9, 0.4); ctx.arc(0, -0.4, 6.9, Math.PI, 0.08); ctx.lineTo(-6.9, 0.6); ctx.fill();
   ctx.fillStyle = c.jacket; ctx.beginPath(); ctx.roundRect(-7.2, -3.2, 14.4, 3.2, 1.6); ctx.fill();
@@ -261,4 +279,19 @@ export function drawSleepingDog(ctx, x, y, k, time, c) {
   ctx.strokeStyle = "#24150c"; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(14, -6, 1.4, 0.2, 2.9); ctx.stroke();
   ctx.fillStyle = c.dogDark; ctx.beginPath(); ctx.ellipse(9.4, -6.4, 2.6, 4.6, 0.5, 0, 7); ctx.fill();
   ctx.restore();
+}
+
+/** A fire's flames: three tongues, one inside the other. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} k @param {number} time @param {number} strong */
+export function flames(ctx, x, y, k, time, strong) {
+  [["#e2521f", 1, 0], ["#ff9a2e", 0.72, 1.7], ["#ffe08a", 0.42, 3.1]].forEach(([colour, size, shift]) => {
+    const s = /** @type {number} */ (size) * strong * k;
+    const t = time * 7 + /** @type {number} */ (shift);
+    const tall = (34 + Math.sin(t) * 5 + Math.sin(t * 1.9) * 3) * s;
+    const sway = Math.sin(t * 0.7) * 5 * s;
+    ctx.fillStyle = /** @type {string} */ (colour);
+    ctx.beginPath(); ctx.moveTo(x - 12 * s, y - 2 * k);
+    ctx.bezierCurveTo(x - 17 * s, y - tall * 0.45, x - 3 * s + sway, y - tall * 0.55, x + sway, y - tall);
+    ctx.bezierCurveTo(x + 5 * s + sway, y - tall * 0.6, x + 17 * s, y - tall * 0.42, x + 12 * s, y - 2 * k);
+    ctx.fill();
+  });
 }

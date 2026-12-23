@@ -127,3 +127,18 @@ export function dayLead({ rows, minutes, today, late }) {
   const second = things || before ? sentence([things, before].filter(Boolean).join(", and ")) : "Nothing due today.";
   return [first, second].filter(Boolean).join(" ");
 }
+
+/**
+ * What is on at a minute of the day, in a few words: for looking ahead.
+ * @param {Row[]} rows
+ * @param {number} minutes
+ */
+export function onAt(rows, minutes) {
+  const timed = rows.filter((row) => row.start != null).sort((a, b) => Number(a.start) - Number(b.start));
+  // The latest to have begun, when two are on at once.
+  const on = timed.filter((row) => Number(row.start) <= minutes && minutes < Math.max(row.end ?? 0, Number(row.start) + 15)).pop();
+  if (on) return on.title;
+  const next = timed.find((row) => Number(row.start) > minutes);
+  if (next) return `Free until ${fullClock(Number(next.start))}`;
+  return timed.length ? "Nothing more on the clock" : "Nothing on the clock";
+}

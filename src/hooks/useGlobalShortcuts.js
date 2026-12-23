@@ -10,6 +10,7 @@
  *   g then t/a/g/c/d/s/m → Today / All Tasks / Groupings / Calendar /
  *                        Completed / Settings / the climb
  *   n              → new task (page handles)
+ *   f              → fetch: the dog brings something to do (company/Fetch)
  *   /              → open + focus search (page handles)
  *   ?              → shortcuts cheat-sheet overlay
  *   z or Mod+Z     → undo the visible delete toast (DeleteToast handles)
@@ -17,6 +18,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { askDog } from "@/lib/climb/fetch";
+import { climbShown } from "@/lib/climb/shown";
 import { isGoToShown, placePath } from "@/lib/navigation";
 import {
   SHORTCUT_EVENTS,
@@ -126,6 +129,12 @@ export function useGlobalShortcuts() {
       // ── new task ──
       if (key === "n" || key === "N") {
         emitShortcut(SHORTCUT_EVENTS.newTask);
+        return;
+      }
+
+      // ── fetch ── (the dog leaves with the rest of the climb)
+      if (key === "f" || key === "F") {
+        if (climbShown()) askDog();
         return;
       }
 

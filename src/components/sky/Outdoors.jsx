@@ -7,6 +7,8 @@
 import { memo } from "react";
 import { Link } from "react-router-dom";
 import Logo from "@/components/Logo";
+import Company from "@/components/company/Company";
+import { footOf } from "@/lib/sky";
 import { cn } from "@/lib/utils";
 import { Birds, Hills, Journey, Ridge, Stars } from "./Scene";
 
@@ -17,12 +19,16 @@ const FAR = [
   { on: 2, y: 770, amp: 60, seed: 29, trees: 24, treeHeight: 40 },
   { on: 4, y: 840, amp: 34, seed: 6, trees: 30, treeHeight: 62 },
 ];
+/** The nearest of them, to stand on. */
+export const NEAREST = footOf({ ...FAR[3], width: 1440, height: 900, from: 700 });
 /** The same hills in fog, for a page that isn't there. @type {import("./Scene").Hill[]} */
 const FOG = [
   { on: 0, y: 520, amp: 150, seed: 41 },
   { on: 0, y: 640, amp: 90, seed: 23, trees: 18, treeHeight: 34 },
   { on: 1, y: 760, amp: 56, seed: 14, trees: 22, treeHeight: 62 },
 ];
+
+const LOST = footOf({ ...FOG[2], width: 1440, height: 900, from: 640 });
 
 /** The sky with the sun or moon in it, filling whatever holds it. @param {{ hills?: import("./Scene").Hill[] | null, size?: number, top?: number, bottom?: number, from?: number, to?: number, birds?: boolean }} props */
 function SkyDrawing({ hills = FAR, size = 96, top = 22, bottom = 50, from, to, birds = true }) {
@@ -72,6 +78,7 @@ export function Fog({ children }) {
     <main className="on-sky relative min-h-[100dvh] overflow-hidden">
       <OpenSky hills={null} size={72} top={12} bottom={34} from={70} to={90} birds={false} />
       <Hills hills={FOG} height={900} className="opacity-75" />
+      <Company doing="mist" on={1} {...LOST} spot={0.5} size={1.1} pressable={false} />
       {[52, 66, 82].map((top, i) => (
         <div key={top} aria-hidden="true" className="pointer-events-none absolute inset-x-0 h-[24vh]" style={{ top: `${top}%`, opacity: 0.62 - i * 0.1, background: "linear-gradient(transparent, var(--sky-low) 45%, transparent)" }} />
       ))}

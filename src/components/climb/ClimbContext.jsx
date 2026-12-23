@@ -13,7 +13,10 @@ import { useTodayStart } from "@/hooks/useTodayStart";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { awaitingFirstAnswer } from "@/lib/loading";
 import { routeFor } from "@/lib/climb/metres";
+import { setGloom } from "@/hooks/useSky";
 import { climbShown, subscribeToClimbShown } from "@/lib/climb/shown";
+import * as sound from "@/lib/climb/sound";
+import { tellCompany } from "@/components/company/company-news";
 import FinishBurst from "./FinishBurst";
 
 const Climb = createContext(null);
@@ -47,6 +50,9 @@ export function ClimbProvider({ children }) {
     [tasks, priorities, hidden, todayStart],
   );
 
+  // What is late is the weather, on the mountain and over every page.
+  useEffect(() => { if (ready) setGloom(route.late / 7); }, [ready, route.late]);
+
   // Where the last press was, so the metres can rise from it.
   const press = useRef({ x: 0, y: 0, at: 0 });
   useEffect(() => {
@@ -74,6 +80,8 @@ export function ClimbProvider({ children }) {
     if (Date.now() - press.current.at > JUST_PRESSED) return;
     const metres = route.climbed - was.climbed;
     if (metres <= 0) return;
+    tellCompany("hooray");
+    if (window.location.pathname !== "/Climb") sound.ledge();
     setBurst({ key: Date.now(), x: press.current.x, y: press.current.y, metres, top: route.at === route.stops.length, name: route.name, climbed: route.climbed });
   }, [route, ready]);
 

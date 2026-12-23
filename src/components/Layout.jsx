@@ -10,9 +10,11 @@
  * A page begins with its own header (PageHeader.jsx), which stays put
  * while the page scrolls.
  */
-import { Suspense, useLayoutEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { openDay } from "@/hooks/useSky";
 import { useOfflineData } from "@/hooks/useOfflineData";
 import { useAttachmentQueue } from "@/hooks/useAttachmentQueue";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -27,9 +29,14 @@ import PhoneTabs from "@/components/nav/PhoneTabs";
 import Scenery from "@/components/sky/Scenery";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { useNavCounts, useNavItems } from "@/components/nav/useNav";
+import Air from "@/components/company/Air";
 import { ClimbProvider } from "@/components/climb/ClimbContext";
+import { onAskDog } from "@/lib/climb/fetch";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isViewShown } from "@/lib/navigation";
+import { travel, wayFrom } from "@/lib/travel";
+
+const Fetch = lazy(() => import("@/components/company/Fetch"));
 
 /** Pages that are all picture. The rest are paper with the picture beside them. */
 const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar", "/RecentlyDeleted"]);
@@ -50,6 +57,9 @@ const PAGE_WIDTH = {
   "/RecentlyDeleted": "max-w-none",
 };
 
+/** What the climber is up to in the picture beside a page that has none of its own. */
+const DOING = { "/Notes": "write" };
+
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
 const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb"]);
 
@@ -62,11 +72,22 @@ export default function Layout() {
     if (how !== "POP") window.scrollTo(0, 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
+  // And the land slides past on the way there (lib/travel.js).
+  const cameFrom = useRef(null);
+  useLayoutEffect(() => {
+    travel(wayFrom(cameFrom.current, pathname));
+    cameFrom.current = pathname;
+  }, [pathname]);
   const { items, defaultNav, tagsTo, showTags } = useNavItems();
   const counts = useNavCounts();
   const online = useOnlineStatus();
   useOfflineData();
   useAttachmentQueue();
+  // The first page of the day opens on the sunrise.
+  useLayoutEffect(openDay, []);
+  // How many times the dog has been sent for something to do; 0 when it is at home.
+  const [asked, setAsked] = useState(0);
+  useEffect(() => onAskDog(() => setAsked((n) => n + 1)), []);
   const { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen } = useGlobalShortcuts();
 
   // New task, at the top of the screen or in the phone's tab bar. A page with a form of its own opens it; from
@@ -90,7 +111,7 @@ export default function Layout() {
   return (
     <ClimbProvider>
     <div className="min-h-screen" data-frame={frame} data-page={pathname.slice(1)}>
-      {!climb && <Scenery whole={whole} bare={pathname === "/Home"} narrowToo={frame === "panes"} />}
+      {!climb && <Scenery whole={whole} bare={pathname === "/Home"} narrowToo={frame === "panes"} doing={DOING[pathname]} />}
       {!alone && <TopNav
         items={items}
         counts={counts}
@@ -132,6 +153,12 @@ export default function Layout() {
         </div>
       </main>
 
+      {/* The climb has weather of its own. */}
+      {!climb && <Air beside={frame === "paper" || frame === "panes"} />}
+
+      <AnimatePresence>
+        {asked > 0 && !alone && <Suspense key="fetch" fallback={null}><Fetch asked={asked} onDone={() => setAsked(0)} /></Suspense>}
+      </AnimatePresence>
       <DeleteToast />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

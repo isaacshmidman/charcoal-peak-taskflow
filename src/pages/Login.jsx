@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { KeyRound, Mail } from "lucide-react";
-import { OpenSky, Wordmark } from "@/components/sky/Outdoors";
+import Company from "@/components/company/Company";
+import { NEAREST, OpenSky, Wordmark } from "@/components/sky/Outdoors";
 import { Ridge } from "@/components/sky/Scene";
 import { useWide } from "@/hooks/useWide";
 import { cn } from "@/lib/utils";
@@ -119,6 +120,7 @@ export default function Login() {
       {/* The picture: beside the form on a wide screen, above it on a phone. */}
       <div className="relative min-h-[19rem] flex-[1_1_44vh] overflow-hidden lg:fixed lg:inset-y-0 lg:left-0 lg:w-[62vw]">
         <OpenSky size={wide ? 176 : 84} top={wide ? 24 : 26} bottom={wide ? 58 : 62} from={wide ? 60 : 78} to={wide ? 84 : 90} birds={wide} />
+        {wide && <Company doing="arrive" on={4} {...NEAREST} spot={0.4} size={1.25} pressable={false} />}
         <div className="relative px-5 pt-6 sm:px-11">
           <Wordmark />
           <h1 className="mt-7 text-[3.25rem] font-semibold leading-[1.02] tracking-[-0.04em] text-ink-900 dark:text-ink-100 sm:mt-10 sm:text-[4.5rem] xl:text-[5.5rem]">
@@ -129,6 +131,7 @@ export default function Login() {
 
       <div className={cn("relative flex-[1_1_auto] px-5 pb-10 pt-3 lg:flex lg:min-h-[100dvh] lg:items-center lg:bg-surface-page lg:px-12 lg:py-10", !wide && "dark land land-4")}>
         {!wide && <Ridge on={4} seed={6} height={56} trees={26} treeHeight={30} homes={5} lights={5} />}
+        {!wide && <Company doing="arrive" on={4} seed={6} height={56} spot={0.24} size={0.78} pressable={false} />}
         <div className="relative mx-auto w-full max-w-sm">
         <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink-900 dark:text-ink-100">Welcome back</h2>
         <p className="mt-1.5 text-base text-ink-600 dark:text-ink-300">

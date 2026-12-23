@@ -316,7 +316,7 @@ export default function RecentlyDeleted() {
             <TaskRowsPlaceholder rows={4} />
           </HillSection>
         ) : hills.length === 0 ? (
-          <HillSection title={search ? "Nothing by that name" : "Only mist"} on={1} seed={24} trees={14} last>
+          <HillSection title={search ? "Nothing by that name" : "Only mist"} on={1} seed={24} trees={14} doing="mist" last>
             <p className="max-w-md text-[17px] text-ink-700 dark:text-ink-200">
               {search ? "Try another word, or clear the search." : "Nothing in Recently deleted. What you delete waits here for a while, in case you want it back."}
             </p>
@@ -330,6 +330,7 @@ export default function RecentlyDeleted() {
               on={hills.length === 1 ? 1 : Math.round((i * 2) / (hills.length - 1))}
               seed={[24, 9, 31, 14, 5, 41, 17, 29, 8, 22, 13, 6][i % 12]}
               trees={i === hills.length - 1 ? 14 : 0}
+              doing={i === 0 ? "mist" : undefined}
               last={i === hills.length - 1}
               data-testid={`mist-${hill.key}`}
             >

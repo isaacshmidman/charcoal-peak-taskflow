@@ -36,9 +36,10 @@ import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
 import { fullClock } from "@/lib/day-picture";
-import { climbShown, setClimbShown } from "@/lib/climb/shown";
+import { airShown, climbShown, setAirShown, setClimbShown } from "@/lib/climb/shown";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
+import LookSection from "./LookSection";
 import { ReorderButtons, SettingRow, SettingsSection, settingsHint, settingsTag } from "./parts";
 
 /** How many places fit on the phone's tab bar (components/nav/PhoneTabs.jsx). */
@@ -101,6 +102,7 @@ export default function DefaultsSection() {
     ? start.tasksView
     : TASKS_VIEW_OPTIONS.find((o) => o.path === taskViews[0]?.path)?.value;
   const [climb, setClimb] = useState(climbShown);
+  const [air, setAir] = useState(airShown);
   const [calendarView, setCalendarView] = useState(getSavedCalendarView);
 
   const moveNav = (idx, dir) => {
@@ -237,14 +239,18 @@ export default function DefaultsSection() {
 
       <SettingsSection
         label="The climb"
-        footnote="Today as a mountain: every task is a ledge, and finishing one takes the climber up to it. Turned off, the climber leaves the navigation, Home and Today."
+        footnote="Today as a mountain: every task is a ledge, and finishing one takes the climber up to it. Turned off, the climber and the dog leave every page. The weather is what's late: it gathers as things pile up and clears as you do them. The season is your own, from this device's time zone."
       >
         <div className="ds-list">
           <SettingRow label="Show the climb">
             <Switch checked={climb} onChange={(next) => { setClimb(next); setClimbShown(next); }} label="Show the climb" />
           </SettingRow>
+          <SettingRow label="Weather and seasons">
+            <Switch checked={air} onChange={(next) => { setAir(next); setAirShown(next); }} label="Weather and seasons" />
+          </SettingRow>
         </div>
       </SettingsSection>
+      {climb && <LookSection />}
 
       <p className={settingsHint}>Everything on this page is kept on this device, so a phone and a laptop can each look and open their own way.</p>
     </>

@@ -5,6 +5,7 @@
  * lib/shortcuts.js; keep this list in sync when adding bindings.
  */
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { climbShown } from "@/lib/climb/shown";
 import { isMacLike } from "@/lib/shortcuts";
 import { isGoToShown, readHiddenViews, readNavOrder, shownPlaces } from "@/lib/navigation";
 
@@ -81,6 +82,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
           <Section title="Actions">
             <Row keys={["n"]} label="New task (new note on the Notes page)" />
             <Row keys={[mod, "K"]} label="Command palette — actions, navigation, task search" />
+            {climbShown() && <Row keys={["f"]} label="Fetch: the dog brings something to do next" />}
             <Row keys={["v"]} label="Move overdue tasks to today (on Today)" />
             <Row keys={["/"]} label="Search the current page" />
             <Row keys={["z"]} label="Undo a just-deleted task (while the toast shows)" />

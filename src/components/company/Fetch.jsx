@@ -1,0 +1,142 @@
+// @ts-nocheck
+/**
+ * @file "What next?", answered by the dog. Asked (a press on the dog on
+ * any page, `f`, or from search), it runs in along a hill that comes up at
+ * the foot of the window with one task in its mouth, and says why that one
+ * (lib/climb/fetch.js). Do it, open it, take it to the wall, or send the
+ * dog for something else.
+ *
+ * It lies over the page without closing it off: nothing behind it stops
+ * working, and Escape puts it away.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
+import { Ridge } from "@/components/sky/Scene";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ClearButton } from "@/components/ui/clear-button";
+import { useClimb } from "@/components/climb/ClimbContext";
+import { FetchScene } from "@/components/climb/engine/company";
+import { useStage } from "@/components/climb/engine/stage";
+import Flag from "@/components/tasks/Flag";
+import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { skyNow } from "@/hooks/useSky";
+import { findsFor } from "@/lib/climb/fetch";
+import { dogName, useLook } from "@/lib/climb/look";
+import * as sound from "@/lib/climb/sound";
+import { landLine } from "@/lib/sky";
+import { tellCompany } from "./company-news";
+
+const RIDGE = { on: 4, seed: 19, height: 40 };
+
+/** @param {{ asked: number, onDone: () => void }} props  `asked`: how many times the dog has been sent */
+export default function Fetch({ asked, onDone }) {
+  const { tasks, priorities, hidden, todayStart } = useClimb();
+  const ui = useTaskDialogs(tasks);
+  const navigate = useNavigate();
+  const phone = useIsMobile();
+  const still = useReducedMotion();
+  const choice = useLook();
+  const [scene] = useState(() => new FetchScene());
+  const [canvas, redraw] = useStage(scene);
+  const box = useRef(null);
+  const [passed, setPassed] = useState(() => new Set());
+  // What it has in its mouth, and whether it is here yet.
+  const [brought, setBrought] = useState(null);
+  const [here, setHere] = useState(false);
+
+  const finds = useMemo(
+    () => findsFor({ tasks, priorities, hiddenCalendars: hidden, todayStart, minutes: skyNow().real }),
+    // Asking again, or finishing something, makes it look again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, priorities, hidden, todayStart, asked],
+  );
+
+  const fetch = useCallback((without) => {
+    const find = finds.find(({ task }) => !without.has(task.id)) || null;
+    setPassed(without);
+    setHere(false);
+    scene.run(Boolean(find), () => { setBrought(find); setHere(true); sound.yip(); });
+    redraw.current();
+  }, [finds, scene, redraw]);
+
+  useEffect(() => {
+    tellCompany("out");
+    return () => tellCompany("home");
+  }, []);
+  useEffect(() => {
+    scene.land = { line: landLine({ ...RIDGE, width: phone ? 520 : 1440 }), width: phone ? 520 : 1440, height: RIDGE.height };
+    scene.spot = phone ? 0.16 : 0.5;
+    scene.k = phone ? 1 : 1.15;
+    redraw.current();
+  }, [scene, redraw, phone, choice]);
+  // Each time it is asked it starts from the best again.
+  useEffect(() => {
+    fetch(new Set());
+    const before = document.activeElement;
+    box.current?.focus({ preventScroll: true });
+    return () => { if (box.current?.contains(document.activeElement) || document.activeElement === document.body) before?.focus?.({ preventScroll: true }); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
+  const name = dogName(choice);
+  const task = brought?.task;
+  // Finished somewhere else in the meantime.
+  const gone = here && task && !finds.some((find) => find.task.id === task.id);
+  const again = () => fetch(new Set([...passed, ...(task ? [task.id] : [])]));
+
+  return (
+    <>
+      <motion.section
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-label={`${name} brought something`}
+        data-testid="fetch"
+        className="land dark land-4 fixed inset-x-0 bottom-[72px] z-[45] px-[var(--gutter)] pb-4 pt-2 outline-none sm:bottom-0 sm:pb-6"
+        initial={still ? { opacity: 0 } : { y: 240 }}
+        animate={still ? { opacity: 1 } : { y: 0 }}
+        exit={still ? { opacity: 0 } : { y: 280 }}
+        transition={{ type: "spring", stiffness: 170, damping: 24 }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onDone(); } }}
+      >
+        <Ridge {...RIDGE} width={phone ? 520 : 1440} trees={14} treeHeight={phone ? 20 : 30} />
+        <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-14px)] h-[134px] w-full" />
+        <div className="relative mx-auto flex min-h-[6.6rem] max-w-3xl flex-col gap-x-6 gap-y-3 sm:min-h-[4.6rem] sm:flex-row sm:items-center" aria-live="polite">
+          {!here ? (
+            <p className="flex-1 pt-1 text-[17px] text-ink-200">{name} is looking…</p>
+          ) : !task || gone ? (
+            <>
+              <p className="min-w-0 flex-1 pt-1">
+                <span className="block text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50">{gone ? "Good. That one's done." : passed.size ? "That's everything there is." : "Nothing left to fetch."}</span>
+                <span className="block text-[15px] text-ink-200">{gone ? `${name} would go again.` : passed.size ? "It could start again from the first." : "Clear skies. Go and throw a stick."}</span>
+              </p>
+              {(gone || passed.size > 0) && <Button type="button" className="h-10 px-5" onClick={() => fetch(new Set())}>{gone ? "What's next?" : "Start again"}</Button>}
+            </>
+          ) : (
+            <>
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <Checkbox size="task" className="mt-1.5" checked={false} aria-label={`Finish ${task.title}`} data-testid="fetch-done" onCheckedChange={() => ui.toggleDone(task)} />
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2">
+                    <button type="button" className="min-w-0 truncate rounded text-left text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sun-400" onClick={() => ui.edit(task)} data-testid="fetch-title">{task.title}</button>
+                    <Flag priority={priorities.find((p) => p.id === task.priority_id)} />
+                  </p>
+                  <p className="text-[15px] text-ink-200" data-testid="fetch-why">{brought.why}</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(`/Climb?view=wall&task=${encodeURIComponent(task.id)}`); }}>Do it now</Button>
+                <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Something else</Button>
+              </div>
+            </>
+          )}
+          <ClearButton label="Close" className="absolute -top-2 right-0 dark:text-ink-300 sm:static" onClick={onDone} />
+        </div>
+      </motion.section>
+      {ui.dialogs}
+    </>
+  );
+}

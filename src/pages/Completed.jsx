@@ -288,6 +288,7 @@ export default function Completed() {
               homes={homesFor(weeks[key].length)}
               lights={weeks[key].length}
               trees={12}
+              doing={i === 0 ? "stroll" : undefined}
               last={i === shownWeeks.length - 1}
               data-testid={`finished-${key}`}
             >

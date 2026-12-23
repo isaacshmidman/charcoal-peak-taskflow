@@ -11,8 +11,7 @@ import { skyVars, treePath } from "@/lib/sky";
 import { chance, wander } from "@/lib/climb/terrain";
 import * as sound from "@/lib/climb/sound";
 import { coloursNow, see } from "./stage";
-import { drawSitter, drawSleepingDog, kit, limb } from "./figures";
-import { flames } from "./trail";
+import { drawSitter, drawSleepingDog, flames, kit, limb } from "./figures";
 
 /** The middle of the night, for the picture and for the words on it. */
 export const NIGHT = skyVars(0, { sunrise: 420, sunset: 1020, dawn: 390, dusk: 1050, noon: 720, always: null }, true);

@@ -99,6 +99,8 @@ function DateHill({ group, first, last, todayRef, sorting, onBring, ...card }) {
       on={group.land}
       seed={group.seed}
       trees={group.land >= 2 ? 16 : 0}
+      doing={group.today ? "sign" : undefined}
+      spot={0.72}
       last={last}
       aside={group.late && (
         <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onBring(group.tasks)}>

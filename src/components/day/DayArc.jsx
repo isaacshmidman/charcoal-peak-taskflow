@@ -4,12 +4,17 @@
  * the sun where it is now (the moon once it has set), and a point for
  * each thing with a time, today's tasks and calendar events. On Home, and
  * small under Today's title on a phone.
+ *
+ * The sun can be dragged along it (sky/HoldSun.jsx): past either end of
+ * the arc it goes on down behind the hills, into the night.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import HoldSun from "@/components/sky/HoldSun";
 import { SkyBody } from "@/components/sky/Scene";
 import { useSize } from "@/hooks/useSize";
 import { useSky } from "@/hooks/useSky";
-import { clock, daySpan, fullClock, labelSides } from "@/lib/day-picture";
+import { DAY_MINUTES } from "@/lib/sun";
+import { clock, daySpan, fullClock, labelSides, onAt } from "@/lib/day-picture";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,16 +23,28 @@ import { cn } from "@/lib/utils";
  */
 export default function DayArc({ rows, onOpen, height, names = false, body = 40, className }) {
   const [ref, { width }] = useSize();
-  const { minutes, sun, up } = useSky();
+  const { minutes, real, sun, up } = useSky();
+  const [holding, setHolding] = useState(false);
   const timed = useMemo(() => rows.filter((row) => row.start != null), [rows]);
-  const span = daySpan(timed, minutes, sun, { before: 20, after: 40 });
+  // The arc is the day's own: it stays as it is while the sun is moved along it.
+  const span = daySpan(timed, real, sun, { before: 20, after: 40 });
 
   const side = Math.min(60, 20 + width * 0.03);
   const base = height - (names ? 26 : 14);
   const rise = base - (body * 0.9 + (names ? 34 : 14));
+  // The night at either end: how much of it the sun can be taken into.
+  const before = Math.min(span.from, Math.max(0, sun.dawn - 60));
+  const after = Math.max(span.to, Math.min(DAY_MINUTES - 1, sun.dusk + 75));
   const place = (at) => {
+    const past = at < span.from ? -(span.from - at) / (span.from - before || 1) : at > span.to ? (at - span.to) / (after - span.to || 1) : 0;
     const t = Math.max(0, Math.min(1, (at - span.from) / (span.to - span.from)));
-    return [side + t * (width - side * 2), base - Math.sin(Math.PI * (0.06 + t * 0.88)) * rise];
+    return [side + t * (width - side * 2) + past * side * 0.55, base - Math.sin(Math.PI * (0.06 + t * 0.88)) * rise + Math.abs(past) * body * 0.5];
+  };
+  const minuteAt = ({ x }) => {
+    const end = width - side;
+    if (x < side) return span.from - Math.min(1, (side - x) / (side * 0.55)) * (span.from - before);
+    if (x > end) return span.to + Math.min(1, (x - end) / (side * 0.55)) * (after - span.to);
+    return span.from + ((x - side) / (end - side)) * (span.to - span.from);
   };
   const line = (from, to) => {
     const steps = 48;
@@ -39,19 +56,22 @@ export default function DayArc({ rows, onOpen, height, names = false, body = 40,
   // The sun has its own room: a label that would sit on it is left out.
   const sides = labelSides(points.map(({ at }) => at[0]), labelWidth);
   const [sunX, sunY] = place(minutes);
+  // "Drag the sun" goes over it, where no label has to be read through.
+  const clearOver = !points.some(({ at: [x] }, i) => sides[i] === "over" && x > sunX - labelWidth - 40 && x < sunX + labelWidth + 40);
 
   return (
     <div ref={ref} className={cn("relative max-sm:overflow-x-clip", className)} style={{ height }} data-testid="day-arc">
       {width > 0 && (
         <>
           <svg width={width} height={height} aria-hidden="true" className="pointer-events-none absolute inset-0 text-ink-900 dark:text-ink-50">
-            <path d={line(span.from, minutes)} fill="none" stroke="currentColor" strokeWidth="2" opacity=".35" />
-            <path d={line(minutes, span.to)} fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="0.1 7" strokeLinecap="round" opacity=".7" />
+            <path d={line(span.from, Math.max(span.from, Math.min(span.to, minutes)))} fill="none" stroke="currentColor" strokeWidth="2" opacity=".35" />
+            <path d={line(Math.max(span.from, Math.min(span.to, minutes)), span.to)} fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="0.1 7" strokeLinecap="round" opacity=".7" />
           </svg>
           <SkyBody up={up} size={body} style={{ left: sunX, top: sunY }} />
+          <HoldSun x={sunX} y={sunY} size={body} within={ref} minuteAt={minuteAt} says={onAt(timed, minutes)} words={sunX > width * 0.5 ? "left" : "right"} hint={clearOver} onHold={setHolding} />
           {points.map(({ row, at: [x, y], over }, i) => {
             const underSun = Math.abs(x - sunX) < body * 0.7 + (names ? 60 : 16) && Math.abs(x - sunX) < body;
-            const label = underSun && sides[i] === "over" ? null : sides[i];
+            const label = underSun && (holding || sides[i] === "over") ? null : sides[i];
             const toRight = x > width - labelWidth * 0.6;
             const toLeft = x < labelWidth * 0.5;
             return (

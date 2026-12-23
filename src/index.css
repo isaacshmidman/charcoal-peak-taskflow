@@ -317,13 +317,12 @@
      first. Only the picture moves: nothing that can be pressed does. */
   @media (prefers-reduced-motion: no-preference) {
     .hills-rise {
-      transform-box: view-box;
       animation: hills-rise 760ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
     }
   }
   @keyframes hills-rise {
     from {
-      transform: translateY(72%);
+      transform: translate(calc(var(--travel, 0) * var(--slide, 0px)), var(--rise, 40px));
     }
   }
 

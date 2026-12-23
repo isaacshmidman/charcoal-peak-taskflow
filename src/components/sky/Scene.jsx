@@ -10,10 +10,18 @@
 import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { useSky } from "@/hooks/useSky";
-import { hillPath, ridge, ridgeAt, rng, treesOn } from "@/lib/sky";
+import { goingOn, hillPath, landLine, ridge, ridgeAt, rng, treesOn } from "@/lib/sky";
 
 /** The width every hill is drawn at; a narrower page sees the middle of it. */
 const WIDTH = 1440;
+
+/**
+ * How far each hill slides as you go from one place to the next, the
+ * farthest least (lib/travel.js, `.hills-rise` in index.css), and how much
+ * land there is past the sides for it to slide in from.
+ */
+export const SLIDE = [26, 52, 96, 148, 210, 270];
+const PAST = 300;
 
 /**
  * @typedef {{
@@ -26,18 +34,19 @@ const WIDTH = 1440;
 function HillShape({ hill, width, height }) {
   const { body, rim, trees } = useMemo(() => {
     const line = ridge({ width, y: hill.y, amp: hill.amp, seed: hill.seed, rough: hill.rough });
+    const long = goingOn(line, PAST);
     return {
-      rim: hillPath(line, height),
-      body: hillPath(line, height, 9, 9),
+      rim: hillPath(long, height),
+      body: hillPath(long, height, 9, 9),
       trees: hill.trees ? treesOn(line, { count: hill.trees, height: hill.treeHeight ?? 34, seed: hill.seed }) : "",
     };
   }, [hill, width, height]);
   return (
-    <>
-      {trees && <path d={trees} fill={`var(--hill-${hill.on})`} />}
-      <path d={rim} fill={`var(--edge-${hill.on})`} />
+    <g data-slides={SLIDE[hill.on]}>
+      {trees && <path d={trees} fill={`var(--tree-${hill.on})`} />}
+      <path d={rim} fill={`var(--rim-${hill.on})`} />
       <path d={body} fill={`var(--hill-${hill.on})`} />
-    </>
+    </g>
   );
 }
 
@@ -61,6 +70,13 @@ function HillsDrawing({ hills, height, width = WIDTH, className, children }) {
 export const Hills = memo(HillsDrawing);
 
 /**
+ * How a piece of land arrives with its page. What stands on it (the
+ * climber) is given the same, so they arrive together.
+ * @param {number} on @param {number} height
+ */
+export const rises = (on, height) => /** @type {import("react").CSSProperties} */ ({ "--slide": `${SLIDE[on]}px`, "--rise": `${Math.round(height * 0.72)}px`, animationDelay: `${on * 40}ms` });
+
+/**
  * The top edge of a stretch of land in a page (`.land`): its ridge rises
  * over whatever is above it. The land needs `relative`.
  * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number, from?: number, to?: number, homeSize?: number }} props
@@ -70,20 +86,14 @@ export const Hills = memo(HillsDrawing);
  */
 function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH, from, to, homeSize }) {
   const shape = useMemo(() => {
-    // Wander, then fit: the lowest point just above the land, the highest inside the strip.
-    const raw = ridge({ width, y: height * 0.5, amp: height * 0.62, seed, rough: on < 2 ? 0.52 : 0.42 });
-    const ys = raw.map(([, y]) => y);
-    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
-    const low = height - 12;
-    const k = Math.min(1, (low - height * 0.3) / (bottom - top || 1));
-    /** @type {Array<[number, number]>} */
-    const line = raw.map(([x, y]) => [x, low - (bottom - y) * k]);
+    const line = landLine({ on, seed, height, width });
+    const long = goingOn(line, PAST);
     return {
       line,
       // The nearest one runs a little into its land, so no seam shows. One
       // standing behind another stops short of it.
-      rim: hillPath(line, height + (behind ? -2 : 2)),
-      body: hillPath(line, height + (behind ? -2 : 2), 8, 8),
+      rim: hillPath(long, height + (behind ? -2 : 2)),
+      body: hillPath(long, height + (behind ? -2 : 2), 8, 8),
       trees: trees ? treesOn(line, { count: trees, height: treeHeight, seed }) : "",
     };
   }, [on, seed, height, trees, treeHeight, behind, width]);
@@ -96,11 +106,11 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
       // Treetops and roofs may rise over the strip, but nothing goes past its sides.
       style={{ height, clipPath: "inset(-60px 0 -4px 0)" }}
     >
-      {/* The land comes up as a page opens (.hills-rise, index.css). */}
-      <g className="hills-rise" style={{ animationDelay: `${on * 40}ms` }}>
-        {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
+      {/* The land comes up as a page opens, from the side it is on (.hills-rise, index.css). */}
+      <g className="hills-rise" style={rises(on, height)}>
+        {shape.trees && <path d={shape.trees} fill={`var(--tree-${on})`} />}
         {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
-        <path d={shape.rim} fill={`var(--edge-${on})`} />
+        <path d={shape.rim} fill={`var(--rim-${on})`} />
         <path d={shape.body} fill={`var(--hill-${on})`} />
       </g>
     </svg>

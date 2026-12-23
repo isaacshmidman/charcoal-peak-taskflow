@@ -10,6 +10,8 @@ import { isSameMonth } from "date-fns/isSameMonth";
 import { startOfDay } from "date-fns/startOfDay";
 import { startOfMonth } from "date-fns/startOfMonth";
 import { startOfWeek } from "date-fns/startOfWeek";
+import Company from "@/components/company/Company";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Ridge } from "@/components/sky/Scene";
 import { cn } from "@/lib/utils";
 import { fromDateStr, toDateStr } from "@/lib/dates";
@@ -189,6 +191,17 @@ export default function MonthCalendar({
     });
   }, [days, today]);
 
+  const phone = useIsMobile();
+  // The climber stands on this week, at today, or as near to it as the week
+  // before has a day with nothing on it for them to stand up into.
+  const standing = useMemo(() => {
+    const at = weeks.findIndex((week) => week.land === 4);
+    const over = weeks[at - 1]?.days;
+    return [0, 1, 2, 3, 4, 5, 6]
+      .filter((day) => !over || !tasksByDate.get(toDateStr(over[day]))?.length)
+      .sort((a, b) => Math.abs(a - today.getDay()) - Math.abs(b - today.getDay()))[0];
+  }, [weeks, tasksByDate, today]);
+
   const weekDayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   return (
@@ -213,6 +226,7 @@ export default function MonthCalendar({
             )}
           >
             <Ridge on={week.land} seed={5 + index * 7} height={30} trees={week.land === 4 ? 30 : week.land === 3 ? 14 : 0} treeHeight={20} />
+            {week.land === 4 && standing != null && <Company doing="lookout" on={4} seed={5 + index * 7} height={30} spot={0.03 + ((standing + (phone ? 0.45 : 0.62)) / 7) * 0.94} size={phone ? 0.5 : 0.62} pressable={false} />}
             {week.days.map((d) => {
           const ds = toDateStr(d);
           const dayTasks = tasksByDate.get(ds) || [];

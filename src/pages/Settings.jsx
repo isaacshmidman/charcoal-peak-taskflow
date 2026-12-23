@@ -43,6 +43,7 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import PageHeader from "@/components/PageHeader";
 import Picture from "@/components/sky/Picture";
+import Company from "@/components/company/Company";
 import { Journey, Ridge } from "@/components/sky/Scene";
 import { useWide } from "@/hooks/useWide";
 import { cn } from "@/lib/utils";
@@ -145,6 +146,7 @@ function SectionHills({ active, isPlus, onOpen }) {
         {SECTIONS.map(({ label, links }, i) => (
           <div key={label} className={cn("land relative pb-6 pt-0.5", `land-${i + 1}`, i > 0 && "dark", i === SECTIONS.length - 1 && "pb-4")}>
             <Ridge on={i + 1} seed={[8, 22, 5, 13][i]} height={26} width={560} trees={[0, 6, 0, 9][i]} treeHeight={22} />
+            {i === 0 && <Company doing="sign" on={1} seed={8} height={26} width={560} spot={0.62} size={0.76} />}
             <h2 className="px-[var(--gutter)] pb-0.5 text-xs font-medium text-ink-500 dark:text-ink-300">{label}</h2>
             {links.map(({ id, icon: Icon, label: name, subtitle, plusSubtitle }) => (
               <button

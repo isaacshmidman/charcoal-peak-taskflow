@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, dayLead, daySpan, fitRows, fullClock, greeting, labelSides, spread } from "./day-picture";
+import { clock, dayLead, daySpan, fitRows, fullClock, greeting, labelSides, spread, onAt } from "./day-picture";
 
 const sun = { sunrise: 436, sunset: 989, dawn: 405, dusk: 1020, noon: 712, always: null };
 const row = (start, end = null) => ({ id: String(start), title: "x", start, end });
@@ -43,5 +43,23 @@ describe("the day as a picture", () => {
 
   it("puts a label under its point, over it when crowded, and none when there's no room", () => {
     expect(labelSides([0, 50, 60, 130], 100)).toEqual(["under", "over", null, "under"]);
+  });
+});
+
+describe("onAt", () => {
+  const rows = [
+    { id: "a", title: "Check-in", start: 540, end: 570 },
+    { id: "b", title: "Lunch", start: 750, end: 810 },
+    { id: "c", title: "Any time", start: null, end: null },
+    { id: "d", title: "Call", start: 800, end: null },
+  ];
+  it("says what is on, or how long until something is", () => {
+    expect(onAt(rows, 545)).toBe("Check-in");
+    expect(onAt(rows, 570)).toBe("Free until 12:30 PM");
+    expect(onAt(rows, 760)).toBe("Lunch");
+    // The one that began last, and a thing with no end is on for a while.
+    expect(onAt(rows, 805)).toBe("Call");
+    expect(onAt(rows, 1000)).toBe("Nothing more on the clock");
+    expect(onAt([rows[2]], 600)).toBe("Nothing on the clock");
   });
 });

@@ -8,7 +8,10 @@
  * picture (Home, the board, the calendar) it fills the window.
  */
 import { memo } from "react";
+import Company from "@/components/company/Company";
+import { footOf } from "@/lib/sky";
 import { cn } from "@/lib/utils";
+import { useMedia } from "@/hooks/useMedia";
 import { Birds, Hills, Journey, Stars } from "./Scene";
 
 /** Hills for the tall narrow picture beside a page. @type {import("./Scene").Hill[]} */
@@ -19,6 +22,9 @@ const BESIDE = [
   { on: 4, y: 822, amp: 44, seed: 13, trees: 20, treeHeight: 64 },
 ];
 
+/** The nearest of them, to stand on. */
+const NEAREST = footOf({ ...BESIDE[3], width: 560, height: 900, from: 740 });
+
 /** Far hills for a page that is all picture: the page brings its own near ones. @type {import("./Scene").Hill[]} */
 const WHOLE = [
   { on: 0, y: 620, amp: 150, seed: 11 },
@@ -26,8 +32,10 @@ const WHOLE = [
   { on: 2, y: 812, amp: 60, seed: 29, trees: 26, treeHeight: 34 },
 ];
 
-/** @param {{ whole: boolean, bare?: boolean, narrowToo?: boolean }} props  `narrowToo`: behind the page on a phone as well.  `bare`: only the sky, for a page that draws its own land and sun */
-function Scenery({ whole, bare = false, narrowToo = false }) {
+/** @param {{ whole: boolean, bare?: boolean, narrowToo?: boolean, doing?: import("@/components/climb/engine/company").Doing }} props  `narrowToo`: behind the page on a phone as well.  `bare`: only the sky, for a page that draws its own land and sun. `doing`: what the climber does on its nearest hill */
+function Scenery({ whole, bare = false, narrowToo = false, doing }) {
+  // Between a phone and a wide screen, Notes has its list at the left and paper over the rest.
+  const narrow = useMedia("(min-width: 640px) and (max-width: 1023px)");
   return (
     <div
       aria-hidden="true"
@@ -42,6 +50,7 @@ function Scenery({ whole, bare = false, narrowToo = false }) {
           {whole ? <Journey size={58} glow={0.55} unit="px" top={246} bottom={272} /> : <Journey size={76} top={20} bottom={56} />}
           {!whole && <Birds style={{ left: "58%", top: "30%" }} />}
           <Hills hills={whole ? WHOLE : BESIDE} height={900} width={whole ? 1440 : 560} />
+          {doing && <Company doing={doing} on={4} {...NEAREST} spot={narrow ? 0.12 : 0.55} size={0.92} pressable={false} />}
         </>
       )}
     </div>
@@ -56,18 +65,25 @@ const BAND = [
   { on: 2, y: 82, amp: 24, seed: 14, trees: 20, treeHeight: 22 },
 ];
 
+const BAND_LAND = footOf({ ...BAND[2], width: 700, height: 100, from: 0 });
+
 /**
  * The foot of the sky, under a page's title on a phone or a tablet: hills,
  * with the sun or moon over them, and then the paper begins. What it
- * holds stands behind the hills.
+ * holds stands behind the hills, and the climber (`doing`) on them.
  */
-export const SkyBand = memo(function SkyBand(/** @type {{ children?: import("react").ReactNode }} */ { children }) {
+export const SkyBand = memo(function SkyBand(/** @type {{ children?: import("react").ReactNode, doing?: import("@/components/climb/engine/company").Doing }} */ { children, doing = "stroll" }) {
+  // On a wide screen the band is only hidden, and there is a picture for them there.
+  const shown = useMedia("(max-width: 1023px)");
   return (
-    <div aria-hidden="true" className="sky-band relative !mt-0 -mx-[var(--gutter)] h-[92px] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 50%, var(--sky-low))" }}>
-      <Stars />
-      <Journey size={34} top={16} bottom={52} />
-      {children}
-      <Hills hills={BAND} height={100} width={700} />
+    <div className="sky-band relative !mt-0 -mx-[var(--gutter)] h-[92px] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 50%, var(--sky-low))" }}>
+      <div aria-hidden="true">
+        <Stars />
+        <Journey size={34} top={16} bottom={52} />
+        {children}
+        <Hills hills={BAND} height={100} width={700} />
+      </div>
+      {shown && <Company doing={doing} on={2} {...BAND_LAND} spot={0.7} size={0.56} />}
     </div>
   );
 });

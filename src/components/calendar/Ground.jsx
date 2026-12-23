@@ -99,7 +99,7 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
     >
       <div className="flex" style={{ height: top }}>
       <div className="relative w-12 shrink-0">
-        <div className="absolute inset-x-0 bottom-0 border-t-4 border-[var(--edge-4)] bg-[var(--hill-4)]" style={{ height: heights[0] }} />
+        <div className="absolute inset-x-0 bottom-0 border-t-4 border-[var(--rim-4)] bg-[var(--hill-4)]" style={{ height: heights[0] }} />
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center pt-2 text-center text-[11px] font-medium leading-tight text-ink-100" style={{ height: heights[0] }}>
           {/* Only offered when some day has enough for it to hide anything. */}
           {canCollapse ? (
@@ -117,8 +117,8 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
       </div>
       <div className="relative flex min-w-0 flex-1">
         <svg viewBox={`0 0 ${heights.length * 100} ${top}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full">
-          <path d={trees} fill="var(--hill-4)" />
-          <path d={rim} fill="var(--edge-4)" />
+          <path d={trees} fill="var(--tree-4)" />
+          <path d={rim} fill="var(--rim-4)" />
           <path d={hill} fill="var(--hill-4)" />
         </svg>
         {days.map(({ dateStr, tasks }, i) => (

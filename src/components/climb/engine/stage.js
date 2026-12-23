@@ -48,9 +48,10 @@ export const see = (hex, a) => {
 export const stillWanted = () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
 /**
- * @typedef {{ frame: (ctx: CanvasRenderingContext2D, size: { w: number, h: number }, dt: number, time: number) => void, moving?: () => boolean, still?: (() => void) }} Scene
+ * @typedef {{ frame: (ctx: CanvasRenderingContext2D, size: { w: number, h: number }, dt: number, time: number) => void, moving?: () => boolean, still?: (() => void), sharp?: number }} Scene
  *   `moving`: something is happening that should be smooth. Otherwise the
- *   scene is drawn half as often, to go easy on a battery.
+ *   scene is drawn half as often, to go easy on a battery. `sharp`: the
+ *   most canvas pixels to one of the page's (2).
  */
 
 /**
@@ -70,7 +71,7 @@ export function useStage(scene) {
     const size = { w: 0, h: 0 };
     const fit = () => {
       const { clientWidth: w, clientHeight: h } = canvas;
-      const sharp = Math.min(2, window.devicePixelRatio || 1);
+      const sharp = Math.min(scene.sharp ?? 2, window.devicePixelRatio || 1);
       if (size.w === w && size.h === h && canvas.width === Math.round(w * sharp)) return;
       Object.assign(size, { w, h });
       canvas.width = Math.round(w * sharp);
@@ -84,8 +85,13 @@ export function useStage(scene) {
       fit();
       if (size.w && size.h) scene.frame(ctx, size, dt, now / 1000);
     };
+    // Scrolled out of sight there is nothing to draw.
+    let seen = true;
+    const eye = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; });
+    eye?.observe(canvas);
     const loop = (/** @type {number} */ now) => {
       id = requestAnimationFrame(loop);
+      if (!seen) { last = now; return; }
       odd = !odd;
       if (odd && scene.moving && !scene.moving()) return;
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -97,7 +103,7 @@ export function useStage(scene) {
     else id = requestAnimationFrame(loop);
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (still) redraw.current(); });
     watch?.observe(canvas);
-    return () => { cancelAnimationFrame(id); watch?.disconnect(); };
+    return () => { cancelAnimationFrame(id); watch?.disconnect(); eye?.disconnect(); };
   }, [scene]);
   return /** @type {const} */ ([ref, redraw]);
 }

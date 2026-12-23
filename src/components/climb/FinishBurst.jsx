@@ -14,16 +14,30 @@ import { HikerMark } from "./Profile";
 
 const COLOURS = ["#ffc02e", "#e2521f", "#ffffff", "#4f9bd9", "#6cc28a"];
 
+/** Where they rise from: the press, kept on the screen. */
+const placeOf = (burst) => [Math.max(56, Math.min(window.innerWidth - 56, burst.x)), Math.max(72, burst.y)];
+
 export default function FinishBurst({ burst, onGone }) {
   const still = useReducedMotion();
   const { pathname } = useLocation();
   const [banner, setBanner] = useState(null);
+  // Once they have been read, the metres go to the climber in the navigation, who is that much higher.
+  const [home, setHome] = useState(null);
 
   useEffect(() => {
     if (!burst) return undefined;
     if (burst.top && pathname !== "/Climb") setBanner(burst);
-    const timer = setTimeout(onGone, 1700);
-    return () => clearTimeout(timer);
+    setHome(null);
+    const off = setTimeout(() => {
+      const climber = still ? null : document.querySelector("[data-testid=nav-climb], [data-testid=tab-climb]");
+      const box = climber?.getBoundingClientRect();
+      if (!box?.width) return;
+      const [left, top] = placeOf(burst);
+      setHome({ x: box.left + Math.min(26, box.width / 2) - left, y: box.top + box.height / 2 - top - 14 });
+      setTimeout(() => climber.animate?.([{ transform: "none" }, { transform: "scale(1.16) translateY(-3px)" }, { transform: "none" }], { duration: 420, easing: "ease-out" }), 430);
+    }, 950);
+    const timer = setTimeout(onGone, 1450);
+    return () => { clearTimeout(off); clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [burst?.key]);
   useEffect(() => {
@@ -52,11 +66,11 @@ export default function FinishBurst({ burst, onGone }) {
             aria-hidden="true"
             data-testid="metres-burst"
             className="pointer-events-none fixed z-[70]"
-            style={{ left: Math.max(56, Math.min(window.innerWidth - 56, burst.x)), top: Math.max(72, burst.y) }}
+            style={{ left: placeOf(burst)[0], top: placeOf(burst)[1] }}
             initial={still ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.6 }}
-            animate={still ? { opacity: 1 } : { opacity: 1, y: -46, scale: 1 }}
-            exit={{ opacity: 0, y: still ? 0 : -78 }}
-            transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            animate={still ? { opacity: 1 } : home ? { opacity: 0.9, x: home.x, y: home.y, scale: 0.4 } : { opacity: 1, y: -46, scale: 1 }}
+            exit={home ? { opacity: 0 } : { opacity: 0, y: still ? 0 : -78 }}
+            transition={home ? { duration: 0.46, ease: [0.5, 0, 0.8, 0.4] } : { type: "spring", stiffness: 260, damping: 18 }}
           >
             {!still && flags.map((flag, i) => (
               <motion.svg
