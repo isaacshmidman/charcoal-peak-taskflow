@@ -143,7 +143,7 @@ function Board({ scrollRef, children }) {
     <div
       ref={scrollRef}
       data-testid="groupings-board"
-      className="-mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-12 sm:snap-none sm:pt-20"
+      className="-mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain [scrollbar-color:var(--border-strong)_transparent] pt-12 sm:snap-none sm:pt-20"
     >
       {children}
     </div>
