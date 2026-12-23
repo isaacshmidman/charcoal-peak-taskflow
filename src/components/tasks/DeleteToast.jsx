@@ -51,7 +51,7 @@ export default function DeleteToast() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.18 }}
-            className="pointer-events-auto flex max-w-[calc(100vw-2rem)] items-center gap-3 bg-ink-900 dark:bg-night-high dark:border dark:border-night-line-bold px-4 py-2.5 rounded-xl shadow-pop sm:max-w-md"
+            className="pointer-events-auto flex max-w-[calc(100vw-2rem)] items-center gap-3 bg-ink-900 dark:bg-night-high dark:border dark:border-night-line-bold px-5 py-3 rounded-full shadow-pop sm:max-w-md"
             data-testid="delete-toast"
           >
             <span className="text-[13px] font-medium text-white dark:text-ink-100">{toast.label}</span>

@@ -1,0 +1,102 @@
+// @ts-check
+/**
+ * @file The task form's picture, beside it on a wide screen: when, as
+ * land. Today is the ground you stand on and each hill behind it is
+ * further off; the flag is where the task is. The Date row in the form
+ * says and sets the same thing.
+ */
+import { forwardRef } from "react";
+import { addDays } from "date-fns/addDays";
+import { format } from "date-fns/format";
+import { OpenSky } from "@/components/sky/Outdoors";
+import { Ridge } from "@/components/sky/Scene";
+import { fromDateStr, toDateStr } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { DatePopover } from "./parts.jsx";
+
+/** The flag planted at the chosen day. */
+function Flag() {
+  return (
+    <svg viewBox="0 0 22 30" width="20" aria-hidden="true" className="absolute bottom-[calc(50%-2px)] left-[7px] overflow-visible">
+      <path d="M2 30V3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M2 3l17 5.5L2 14z" fill="#e2521f" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * One place to plant it. Takes a ref: one of them opens the pop-up month.
+ * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, big?: boolean } & import("react").RefAttributes<HTMLButtonElement>>}
+ */
+const Place = forwardRef(function Place({ label, says, chosen, onClick, big = false, ...rest }, ref) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      aria-pressed={chosen}
+      className="group relative flex min-w-0 items-center gap-2 rounded-2xl py-1.5 pl-1 pr-2 text-left outline-none transition-colors hover:bg-ink-900/[0.07] focus-visible:bg-ink-900/10 dark:hover:bg-white/10 dark:focus-visible:bg-white/15"
+      {...rest}
+    >
+      <span className={cn("h-4 w-4 shrink-0 rounded-full border-2 transition-colors", chosen ? "border-sun-400 bg-sun-400" : "border-current opacity-80")} />
+      {chosen && <Flag />}
+      <span className="min-w-0">
+        <span className={cn("block truncate font-medium leading-tight", big ? "text-2xl tracking-[-0.02em]" : "text-base")}>{label}</span>
+        <span className="block truncate text-xs leading-tight opacity-80">{says}</span>
+      </span>
+    </button>
+  );
+});
+
+/** Whole days from today to a day; rounded, as a day can be 23 or 25 hours long. @param {string} value @param {Date} today */
+const daysFromToday = (value, today) =>
+  Math.round((fromDateStr(value).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+
+/** How far off a day is, in words. @param {number} days */
+function howFar(days) {
+  if (days === 0) return "today";
+  if (days < 0) return days === -1 ? "yesterday" : `${-days} days ago`;
+  return days === 1 ? "tomorrow" : `in ${days} days`;
+}
+
+/** @param {{ value: string, onChange: (day: string) => void }} props  `value`: "yyyy-MM-dd", or "" for no date */
+export default function WhenHills({ value, onChange }) {
+  const today = new Date();
+  const day = (/** @type {number} */ n) => addDays(today, n);
+  /** @param {number} n */
+  const place = (n) => ({ chosen: value === toDateStr(day(n)), onClick: () => onChange(toDateStr(day(n))) });
+  // A day with no place of its own on these hills, such as a late task's.
+  const away = value ? daysFromToday(value, today) : null;
+  const elsewhere = away !== null && !(away >= 0 && away <= 5) && away !== 7;
+
+  return (
+    <div role="group" aria-label="When" data-testid="when-hills" className="on-sky relative isolate flex h-full flex-col justify-end overflow-hidden text-ink-900 dark:text-ink-100">
+      <div className="absolute inset-0 -z-10"><OpenSky hills={null} size={46} top={8} bottom={26} from={58} to={86} birds={false} /></div>
+      <p aria-hidden="true" className="absolute left-5 top-5 text-[2.5rem] font-semibold leading-none tracking-[-0.035em]">When?</p>
+
+      <div className="land land-0 relative px-4 pb-9 pt-1">
+        <Ridge on={0} seed={31} width={420} height={54} />
+        <div className="grid grid-cols-2 gap-x-1">
+          <Place label="Next week" says={format(day(7), "EEE, MMM d")} {...place(7)} />
+          <DatePopover value={value} onChange={(next) => next && onChange(next)} shortcuts={false}>
+            <Place label="Another day" says={elsewhere ? `${format(fromDateStr(value), "EEE, MMM d")}, ${howFar(away)}` : "Pick from a month"} chosen={elsewhere} />
+          </DatePopover>
+        </div>
+      </div>
+      <div className="land land-1 relative px-4 pb-9 pt-1">
+        <Ridge on={1} seed={8} width={420} height={40} trees={6} treeHeight={18} />
+        <div className="grid grid-cols-2 gap-x-1 gap-y-0.5">
+          {[2, 3, 4, 5].map((n) => <Place key={n} label={format(day(n), "EEEE")} says={format(day(n), "MMM d")} {...place(n)} />)}
+        </div>
+      </div>
+      <div className="dark land land-3 relative px-4 pb-10 pt-2 text-ink-100">
+        <Ridge on={3} seed={22} width={420} height={40} trees={8} treeHeight={28} />
+        <Place label="Tomorrow" says={format(day(1), "EEEE, MMM d")} {...place(1)} />
+      </div>
+      <div className="dark land land-5 relative px-4 pb-6 pt-2 text-ink-100">
+        <Ridge on={5} seed={13} width={420} height={44} trees={9} treeHeight={38} />
+        <Place big label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+      </div>
+    </div>
+  );
+}

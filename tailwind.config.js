@@ -30,9 +30,12 @@ module.exports = {
         'sun-gradient': 'var(--sun-gradient)',
       },
   		borderRadius: {
+  			// Round, like everything on a hill. A control 36px tall is a pill at `lg`.
+  			'2xl': 'var(--radius-2xl)',
+  			xl: 'var(--radius-xl)',
   			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			md: 'calc(var(--radius) - 8px)',
+  			sm: 'calc(var(--radius) - 12px)'
   		},
   		colors: {
   			// The Zephyrly palette (src/styles/zephyrly.css). `ink` is the deep
@@ -56,6 +59,7 @@ module.exports = {
   			'border-hairline': 'var(--border-hairline)',
   			selected: 'var(--selected)',
   			chosen: { DEFAULT: 'var(--chosen)', foreground: 'var(--chosen-text)' },
+  			flag: { DEFAULT: 'var(--flag)', pale: 'var(--flag-pale)' },
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {

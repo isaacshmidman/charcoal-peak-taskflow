@@ -32,7 +32,7 @@ const AlertDialogOverlay = React.forwardRef(function AlertDialogOverlay({ classN
   return (
     <AlertDialogPrimitive.Overlay
       className={cn(
-        "fixed inset-0 z-50 bg-ink-50/75 dark:bg-night-base/75 backdrop-blur-[3px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-[rgb(3_27_33/0.38)] dark:bg-[rgb(2_10_14/0.66)] backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -49,7 +49,7 @@ const AlertDialogContent = React.forwardRef(function AlertDialogContent({ classN
       <AlertDialogPrimitive.Content
         ref={ref}
         className={cn(
-          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border-hairline bg-surface-card text-ink-900 dark:text-ink-100 p-6 shadow-pop outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-2xl",
+          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border-hairline bg-surface-card text-ink-900 dark:text-ink-100 p-6 shadow-pop outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-[1.75rem]",
           className
         )}
         {...props} />
@@ -83,7 +83,7 @@ AlertDialogFooter.displayName = "AlertDialogFooter"
 /** @type {import("react").ForwardRefExoticComponent<AlertDialogTitleProps & import("react").RefAttributes<AlertDialogTitleElement>>} */
 const AlertDialogTitle = React.forwardRef(function AlertDialogTitle({ className, ...props }, ref) {
   return (
-    <AlertDialogPrimitive.Title ref={ref} className={cn("text-lg font-semibold", className)} {...props} />
+    <AlertDialogPrimitive.Title ref={ref} className={cn("text-xl font-semibold leading-tight tracking-[-0.02em]", className)} {...props} />
   );
 })
 AlertDialogTitle.displayName = AlertDialogPrimitive.Title.displayName

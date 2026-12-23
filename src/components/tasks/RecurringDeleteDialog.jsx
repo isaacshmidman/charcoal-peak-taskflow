@@ -34,7 +34,7 @@ export default function RecurringDeleteDialog({ open, onOpenChange, task, onDele
             type="button"
             data-testid="recurring-delete-this"
             onClick={() => { onDeleteThis(); onOpenChange(false); }}
-            className="w-full h-12 rounded-xl bg-orange-400 hover:bg-orange-500 text-white text-sm font-medium shadow-sm transition-colors"
+            className="w-full h-12 rounded-full bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground text-sm font-medium shadow-sm transition-colors"
           >
             Delete this task only
           </button>
@@ -42,14 +42,14 @@ export default function RecurringDeleteDialog({ open, onOpenChange, task, onDele
             type="button"
             data-testid="recurring-delete-all"
             onClick={() => { onDeleteAll(); onOpenChange(false); }}
-            className="w-full h-12 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-medium shadow-sm transition-colors"
+            className="w-full h-12 rounded-full bg-red-500 hover:bg-red-600 text-white text-sm font-medium shadow-sm transition-colors"
           >
             Delete this and all future tasks
           </button>
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="w-full h-12 rounded-xl bg-ink-100 dark:bg-night-raised hover:bg-ink-200 dark:hover:bg-night-high text-ink-700 dark:text-ink-200 text-sm font-medium shadow-sm transition-colors"
+            className="w-full h-12 rounded-full bg-ink-100 dark:bg-night-raised hover:bg-ink-200 dark:hover:bg-night-high text-ink-700 dark:text-ink-200 text-sm font-medium shadow-sm transition-colors"
           >
             Cancel
           </button>

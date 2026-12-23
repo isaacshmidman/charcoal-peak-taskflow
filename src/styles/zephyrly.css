@@ -126,6 +126,11 @@
   --go: #c93d14;
   --go-hover: #ad3210;
 
+  /* The flag on a mountain, the line at now. The pale one is for words on
+     a dark hill. */
+  --flag: #e2521f;
+  --flag-pale: #ff9a70;
+
   /* Adding, in the phone's tab bar, which is dark ground in both themes. */
   --phone-add: #e2521f;
   --phone-add-text: #ffffff;
@@ -156,8 +161,8 @@
   --control-height-lg: 44px;
 
   /* ── Radii beyond the shadcn base (--radius stays in index.css) ── */
-  --radius-xl: 14px;  /* lists, panels */
-  --radius-2xl: 18px; /* dialogs */
+  --radius-xl: 18px;  /* cards, panels */
+  --radius-2xl: 22px; /* menus */
   --radius-3xl: 28px; /* a sheet of paper on the landscape */
 
   /* ── Motion: quick and gentle, no bounce ──────────────────── */

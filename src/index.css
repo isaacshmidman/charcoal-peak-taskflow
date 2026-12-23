@@ -26,7 +26,7 @@
     --border: 155.3 21.5% 84.5%;  /* ink-200, hairlines */
     --input: 168.5 18.1% 71.8%;  /* ink-300, control borders */
     --ring: 192 78.9% 11.2%;
-    --radius: 0.625rem;
+    --radius: 1.125rem;
   }
 
   .dark {

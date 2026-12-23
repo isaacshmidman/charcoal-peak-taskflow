@@ -47,7 +47,7 @@ function Row({ keys, label }) {
 function Section({ title, children }) {
   return (
     <div>
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-500 mb-1">
+      <h3 className="text-xs font-medium text-ink-400 dark:text-ink-500 mb-1">
         {title}
       </h3>
       <div className="divide-y divide-ink-50 dark:divide-night-raised">{children}</div>

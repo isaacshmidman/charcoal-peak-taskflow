@@ -96,7 +96,7 @@ function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onT
           <span
             className={cn(
               "shrink-0 text-sm tabular-nums",
-              overdue && tasks.length > 0 ? "font-semibold text-red-600 dark:text-[#ff9a70]" : "text-ink-500 dark:text-ink-400"
+              overdue && tasks.length > 0 ? "font-semibold text-red-600 dark:text-flag-pale" : "text-ink-500 dark:text-ink-400"
             )}
           >
             {tasks.length}

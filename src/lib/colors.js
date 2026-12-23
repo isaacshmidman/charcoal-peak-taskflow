@@ -191,23 +191,6 @@ export function hexToRgba(hex, alpha = 1) {
   return `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
 }
 
-/** Mix a hex color with a solid target color and return a solid #rrggbb value. */
-/**
- * @param {string} hex
- * @param {string} targetHex
- * @param {number} [sourceWeight]
- * @returns {string | null}
- */
-export function mixHexColor(hex, targetHex, sourceWeight = 0.5) {
-  const source = parseHexColor(hex);
-  const target = parseHexColor(targetHex);
-  if (!source || !target) return null;
-  const w = Math.max(0, Math.min(1, sourceWeight));
-  const mix = (a, b) => Math.round(a * w + b * (1 - w));
-  const toHex = (n) => n.toString(16).padStart(2, "0");
-  return `#${toHex(mix(source.r, target.r))}${toHex(mix(source.g, target.g))}${toHex(mix(source.b, target.b))}`;
-}
-
 /**
  * True when an arbitrary hex color is "dark" (perceptual luminance below 50%).
  * Used to choose between light / dark text on a hex-colored surface.

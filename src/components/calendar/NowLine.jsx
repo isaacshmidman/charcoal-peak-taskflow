@@ -10,7 +10,7 @@ export default function NowLine({ hourHeight, className }) {
   return (
     <div
       data-testid="calendar-now"
-      className={cn("pointer-events-none absolute z-10 h-0.5 -translate-y-1/2 rounded-full bg-[#e2521f] shadow-[0_0_0_1px_rgb(255_255_255/0.35)]", className)}
+      className={cn("pointer-events-none absolute z-10 h-0.5 -translate-y-1/2 rounded-full bg-flag shadow-[0_0_0_1px_rgb(255_255_255/0.35)]", className)}
       style={{ top: (minutes / 60) * hourHeight }}
     >
       <SunMoon up={up} size={20} className="absolute -left-2.5 top-1/2 -translate-y-1/2" />

@@ -24,6 +24,7 @@ import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
 import { fuzzyFilter } from "@/lib/fuzzy";
 import { isGoToShown, placePath, readHiddenViews } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
+import { Ridge } from "@/components/sky/Scene";
 import { cn } from "@/lib/utils";
 
 const RECENTS_KEY = "commandPaletteRecents";
@@ -177,7 +178,7 @@ export default function CommandPalette({ open, onOpenChange }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-md p-0 gap-0 top-[20%] translate-y-0 overflow-hidden"
+        className="dark isolate sm:max-w-lg p-0 gap-0 top-[16%] translate-y-0 overflow-hidden"
         data-testid="command-palette"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
@@ -187,7 +188,7 @@ export default function CommandPalette({ open, onOpenChange }) {
           value={query}
           data-testid="command-palette-input"
           placeholder="Type a command or search tasks…"
-          className="w-full h-12 pl-4 pr-10 bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 placeholder:text-ink-400 dark:placeholder:text-ink-500 outline-none border-b border-ink-100 dark:border-night-line"
+          className="w-full h-14 pl-5 pr-10 bg-transparent text-base sm:text-lg text-ink-900 dark:text-ink-100 placeholder:text-ink-400 dark:placeholder:text-ink-500 outline-none border-b border-ink-100 dark:border-night-line"
           onChange={(e) => {
             setQuery(e.target.value);
             setActiveIndex(0);
@@ -213,7 +214,7 @@ export default function CommandPalette({ open, onOpenChange }) {
           />
         ) : null}
         </div>
-        <div ref={listRef} className="max-h-72 overflow-y-auto py-1.5">
+        <div ref={listRef} className="max-h-[min(26rem,52dvh)] overflow-y-auto p-2">
           {flat.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-ink-400 dark:text-ink-500">
               Nothing matches.
@@ -221,7 +222,7 @@ export default function CommandPalette({ open, onOpenChange }) {
           ) : (
             sections.map((section) => (
               <div key={section.title}>
-                <p className="px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-500">
+                <p className="px-3 pt-2 pb-1 text-xs font-medium text-ink-400 dark:text-ink-500">
                   {section.title}
                 </p>
                 {section.items.map((command) => {
@@ -236,14 +237,14 @@ export default function CommandPalette({ open, onOpenChange }) {
                       onClick={() => execute(command)}
                       onMouseEnter={() => setActiveIndex(index)}
                       className={cn(
-                        "w-full flex items-center gap-2.5 px-4 py-2 text-left text-sm text-ink-700 dark:text-ink-200",
-                        index === clampedIndex && "bg-ink-50 dark:bg-night-raised"
+                        "w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[15px] text-ink-700 dark:text-ink-200",
+                        index === clampedIndex && "bg-chosen text-chosen-foreground dark:text-chosen-foreground [&_*]:!text-inherit"
                       )}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0 text-ink-400 dark:text-ink-500" />
                       <span className="truncate">{command.label}</span>
                       {command.task?.due_date && (
-                        <span className="ml-auto shrink-0 text-[10px] text-ink-400 dark:text-ink-500">
+                        <span className="ml-auto shrink-0 text-xs text-ink-400 dark:text-ink-400">
                           {command.task.due_date}
                         </span>
                       )}
@@ -253,6 +254,10 @@ export default function CommandPalette({ open, onOpenChange }) {
               </div>
             ))
           )}
+        </div>
+        {/* The dark, with one light on in it. */}
+        <div aria-hidden="true" className="land land-5 relative -z-10 mt-8 h-2 max-sm:hidden">
+          <Ridge on={5} seed={6} height={44} width={520} trees={11} treeHeight={26} homes={0} />
         </div>
       </DialogContent>
     </Dialog>

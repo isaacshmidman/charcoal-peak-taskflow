@@ -51,10 +51,10 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" data-testid="overdue-dialog">
         <DialogHeader>
-          <DialogTitle className="text-sm font-semibold text-ink-900 dark:text-ink-100">
+          <DialogTitle className="text-ink-900 dark:text-ink-100">
             Overdue Tasks
           </DialogTitle>
-          <p className="text-xs text-ink-400 dark:text-ink-500 mt-0.5" data-testid="overdue-count">
+          <p className="text-sm text-ink-500 dark:text-ink-400 mt-0.5" data-testid="overdue-count">
             {n} Overdue Task{n === 1 ? "" : "s"}
           </p>
         </DialogHeader>
