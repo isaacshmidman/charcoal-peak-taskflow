@@ -138,3 +138,29 @@ test("carrying a task to another hill gives it that date, into the sky takes it 
   await carry(page, "Water plants", "group-tom");
   await expect.poll(() => due("weekly")).toBe(day(1));
 });
+
+test("a task put back before it has quite left can be seen, and carried again", async ({ page }) => {
+  const api = await installMockBackend(page, { priorities: [priority], tasks: [task("rent", "Pay rent", 0), task("b", "Water plants", 0)] });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/Groupings");
+  const due = async () => (await api.getState()).tasks.find((t) => t.id === "rent")?.due_date;
+  await expect(page.getByTestId("group-tod")).toContainText("Pay rent");
+  // Undo as soon as it can be, while the card is still on its way out. (For
+  // 50 ms after a drop the drag library swallows clicks.)
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const undo = document.querySelector<HTMLElement>('[data-testid="delete-toast-undo"]');
+      if (!undo) return;
+      seen.disconnect();
+      setTimeout(() => undo.click(), 80);
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
+  await carry(page, "Pay rent", "group-tom");
+  await expect(page.getByTestId("group-tom")).toContainText("Open ground.");
+  await expect(page.getByTestId("group-tod")).toContainText("Pay rent");
+  await expect.poll(due).toBe(day(0));
+
+  await carry(page, "Pay rent", "group-next7");
+  await expect.poll(due).toBe(day(2));
+});

@@ -32,8 +32,11 @@ const FEW = [3, 8];
  * copy is in the hand. (forwardRef: AnimatePresence measures a leaving
  * one, as in TaskCard.)
  */
-const Movable = forwardRef(function Movable({ task, cloud, ...card }, ref) {
-  const { listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, data: { task } });
+const Movable = forwardRef(function Movable({ task, place, cloud, ...card }, ref) {
+  // Named for where it is too: for a moment after a move the same task is
+  // in both places, and with one name between them the one that leaves
+  // (or, after a quick Undo, the one that stays) could not be picked up.
+  const { listeners, setNodeRef, isDragging } = useDraggable({ id: `${place}:${task.id}`, data: { task } });
   const setRefs = (node) => {
     setNodeRef(node);
     if (typeof ref === "function") ref(node);
@@ -60,7 +63,7 @@ function Standing({ group, className, sorting, cloud = false, ...card }) {
       <div className={className}>
         <RowPresence mode="popLayout">
           {list.shown.map((task) => (
-            <Movable key={task.id} task={task} cloud={cloud} meta={group.meta} late={group.late} {...card} />
+            <Movable key={task.id} task={task} place={group.key} cloud={cloud} meta={group.meta} late={group.late} {...card} />
           ))}
         </RowPresence>
       </div>
