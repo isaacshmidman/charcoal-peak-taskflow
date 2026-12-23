@@ -41,3 +41,36 @@ export function withEntry(note, { head, line }) {
     content_text: [`${head}\n\n${said}`, before].filter(Boolean).join("\n\n"),
   };
 }
+
+/** What today's page of the journal is called. @param {Date} day */
+export const pageTitle = (day) => day.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+/**
+ * Today's page, if it has been begun: the note with the day for a name,
+ * begun on that day (last year's has the same name).
+ * @template {{ title?: string, created_date?: string }} T
+ * @param {T[]} notes
+ * @param {Date} day
+ */
+export function pageOf(notes, day) {
+  const title = pageTitle(day);
+  return notes.find((note) => note.title === title && new Date(note.created_date || 0).toDateString() === day.toDateString()) || null;
+}
+
+/**
+ * A new page for today: the day for a name, and what has been climbed so
+ * far already on it, with room under that to write.
+ * @param {Date} day
+ * @param {{ name: string, climbed: number, done: string[] } | null} [climb]  left out by someone who has the climb turned off
+ */
+export function newPage(day, climb) {
+  const title = pageTitle(day);
+  if (!climb?.done.length) return { title, content_json: "", content_text: "" };
+  const head = `${climb.name}, ${climb.climbed.toLocaleString("en-US")} m`;
+  const list = { type: "bulletList", content: climb.done.map((text) => ({ type: "listItem", content: [{ type: "paragraph", content: [words(text)] }] })) };
+  return {
+    title,
+    content_json: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [words(head, true)] }, list, { type: "paragraph" }] }),
+    content_text: [head, ...climb.done].join("\n"),
+  };
+}

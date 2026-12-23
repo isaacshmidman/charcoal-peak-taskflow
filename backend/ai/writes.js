@@ -1257,7 +1257,7 @@ const formatNote = {
     "Format text in a note the way the editor's toolbar does. Name the exact text (read the note with get_note first); it's found " +
     "within one line or paragraph, across existing formatting. add/remove: bold, italic, underline, strike, code, " +
     "highlight:<purple|green|blue|pink|orange>, color:<red|orange|amber|green|teal|blue|indigo|violet|pink|slate>, " +
-    "font:<Arial|Helvetica|Georgia|Times New Roman|Courier New|Verdana|Trebuchet MS|Garamond|System UI|Monospace>, link:<https://…>; " +
+    "font:<Handwriting|Arial|Helvetica|Georgia|Times New Roman|Courier New|Verdana|Trebuchet MS|Garamond|System UI|Monospace>, link:<https://…>; " +
     'remove "all" clears formatting as the toolbar does (links to tasks are kept). block, list, checked and indent change the line(s) holding the text. ' +
     "Every change can be undone.",
   inputSchema: {

@@ -111,6 +111,9 @@ export function skyVars(minutes, sun, dark, { season = null, gloom = 0 } = {}) {
     "--sky-mid": p.sky[1],
     "--sky-low": p.sky[2],
     "--sky-body": p.body,
+    // Each on its own, for where one is seen to cover the other.
+    "--sky-sun": up ? p.body : PALETTES[dark ? "dark" : "light"][minutes < sun.noon ? "dawn" : "dusk"].body,
+    "--sky-moon": PALETTES[dark ? "dark" : "light"].night.body,
     "--sky-glow": p.glow,
     "--cloud": p.cloud,
     "--stars": dark ? (up ? "0" : part === "night" ? "1" : "0.45") : "0",

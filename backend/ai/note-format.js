@@ -39,6 +39,7 @@ export const HIGHLIGHTS = /** @type {Record<string, string>} */ ({
   orange: "#fed7aa",
 });
 export const FONTS = /** @type {Record<string, string>} */ ({
+  handwriting: 'Kalam, "Segoe Print", cursive',
   arial: "Arial, Helvetica, sans-serif",
   helvetica: "Helvetica, Arial, sans-serif",
   georgia: "Georgia, serif",
@@ -220,7 +221,7 @@ export function markChanges(add = [], remove = [], isAllowedLink) {
       steps.push((marks) => withStyle(marks, "color", hex));
     } else if (kind === "font") {
       const stack = FONTS[value.toLowerCase()];
-      if (!stack) throw new ToolError(`Fonts are Arial, Helvetica, Georgia, Times New Roman, Courier New, Verdana, Trebuchet MS, Garamond, System UI and Monospace.`);
+      if (!stack) throw new ToolError(`Fonts are Handwriting, Arial, Helvetica, Georgia, Times New Roman, Courier New, Verdana, Trebuchet MS, Garamond, System UI and Monospace.`);
       steps.push((marks) => withStyle(marks, "fontFamily", stack));
     } else if (kind === "link") {
       if (!isAllowedLink(value)) throw new ToolError("Links must be full web or email addresses (https://…, http://…, mailto:…).");

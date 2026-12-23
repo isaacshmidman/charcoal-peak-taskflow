@@ -69,9 +69,10 @@ const HIGHLIGHTS = [
   { label: "Orange", hex: "#fed7aa" },
 ];
 
-// 10 web-safe / system font stacks. "Default" clears.
+// The journal's own handwriting, then 10 web-safe / system font stacks. "Default" clears.
 const FONTS = [
   { label: "Default", stack: "" },
+  { label: "Handwriting", stack: 'Kalam, "Segoe Print", cursive' },
   { label: "Arial", stack: "Arial, Helvetica, sans-serif" },
   { label: "Helvetica", stack: "Helvetica, Arial, sans-serif" },
   { label: "Georgia", stack: "Georgia, serif" },

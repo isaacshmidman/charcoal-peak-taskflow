@@ -176,9 +176,10 @@ export const Stars = memo(StarsDrawing);
 /**
  * The sun, or the moon once the sun has set, as a round of light.
  * Placed by its centre: give it `left` and `top`.
- * @param {{ up: boolean, size?: number, className?: string, style?: import("react").CSSProperties, glow?: number }} props
+ * @param {{ up: boolean, moon?: number, size?: number, className?: string, style?: import("react").CSSProperties, glow?: number }} props
+ *   `moon`: how much of the sun the moon has covered, 0 to 1 (lib/day-path.js), where the change can be watched
  */
-export function SkyBody({ up, size = 72, className, style, glow = 1 }) {
+export function SkyBody({ up, moon = up ? 0 : 1, size = 72, className, style, glow = 1 }) {
   return (
     <span
       aria-hidden="true"
@@ -189,19 +190,22 @@ export function SkyBody({ up, size = 72, className, style, glow = 1 }) {
       {glow > 0 && (
         <span
           className="absolute rounded-full"
-          style={{ inset: -size * glow, background: "radial-gradient(closest-side, var(--sky-glow) 20%, transparent)", opacity: up ? 0.7 : 0.28 }}
+          style={{ inset: -size * glow, background: "radial-gradient(closest-side, var(--sky-glow) 20%, transparent)", opacity: 0.7 - moon * 0.42 }}
         />
       )}
-      <span className="absolute inset-0 rounded-full" style={{ background: "var(--sky-body)" }} />
-      {!up && (
-        // The moon's few craters, and the shade down one side of it.
-        <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full">
-          <circle cx="15" cy="15" r="4.2" fill="#b9b48f" opacity=".5" />
-          <circle cx="26" cy="25" r="3" fill="#b9b48f" opacity=".45" />
-          <circle cx="13" cy="27" r="2" fill="#b9b48f" opacity=".4" />
-          <path d="M20 0a20 20 0 0 1 0 40a26 26 0 0 0 0-40z" fill="#1c3548" opacity=".14" />
-        </svg>
-      )}
+      <span className="absolute inset-0 overflow-hidden rounded-full">
+        {moon < 1 && <span className="absolute inset-0 rounded-full" style={{ background: "var(--sky-sun)" }} />}
+        {moon > 0 && (
+          // The moon, its few craters, and the shade down one side of it.
+          <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full overflow-visible" style={{ transform: moon < 1 ? `translate(${(1 - moon) * 72}%, ${(1 - moon) * -72}%)` : undefined }}>
+            <circle cx="20" cy="20" r="20" fill="var(--sky-moon)" />
+            <circle cx="15" cy="15" r="4.2" fill="#b9b48f" opacity=".5" />
+            <circle cx="26" cy="25" r="3" fill="#b9b48f" opacity=".45" />
+            <circle cx="13" cy="27" r="2" fill="#b9b48f" opacity=".4" />
+            <path d="M20 0a20 20 0 0 1 0 40a26 26 0 0 0 0-40z" fill="#1c3548" opacity=".14" />
+          </svg>
+        )}
+      </span>
     </span>
   );
 }

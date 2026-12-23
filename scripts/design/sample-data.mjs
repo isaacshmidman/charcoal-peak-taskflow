@@ -42,8 +42,8 @@ const event = (title, when, from, to, calendar = "Work", color = "#4f7fc4") => (
   source_calendar_name: calendar,
   source_color_hex: color,
 });
-const note = (id, title, text, pinned) => ({
-  id, title, content_json: "", content_text: text, tags: [], pinned, updated_date: at(-1, "15:00"),
+const note = (id, title, text, pinned, begun = [-1, "15:00"]) => ({
+  id, title, content_json: "", content_text: text, tags: [], pinned, created_date: at(...begun), updated_date: at(-1, "15:00"),
 });
 
 /** A schedule that runs through a night into a second day. */
@@ -105,12 +105,12 @@ export const sampleState = {
   ],
   notes: [
     {
-      ...note("note-1", "Groceries", "For Sunday Milk, lemons, rice, coffee", true),
+      ...note("note-1", "Groceries", "For Sunday Milk, lemons, rice, coffee", true, [-2, "21:35"]),
       content_json: written(heading("For Sunday"), bullets("Milk", "Lemons", "Rice", "Coffee"), paragraph("Ask Sam whether they are bringing dessert.")),
     },
-    note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true),
-    note("note-3", "Paint colours", "Hall: warm white", false),
-    { ...note("note-4", "Weekend away", "", false), schedule_json: schedule },
+    note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true, [-7, "12:25"]),
+    note("note-3", "Paint colours", "Hall: warm white", false, [-23, "17:10"]),
+    { ...note("note-4", "Weekend away", "", false, [-16, "03:20"]), schedule_json: schedule },
   ],
   deletedTasks: [
     deleted("deleted-1", "Cancel the old gym membership", -1),

@@ -1,8 +1,10 @@
 // @ts-nocheck
 /**
- * @file Notes — pure note-taking. Two panes: a recency-ordered list on
- * the left, the note itself on the right. A note is a document; nothing
- * you type here becomes a task on its own.
+ * @file Notes, a climbing journal lying open on the hillside: what is in
+ * it on the left page, the most recent first, and a note on the right.
+ * Going from one to another turns the page. On a phone it is a pocket
+ * notebook, one page at a time. A note is a document; nothing you type
+ * here becomes a task on its own.
  *
  * Tasks come from SELECTIONS instead. Select text → Make task → the
  * existing TaskForm opens prefilled with that text as the title. Save and
@@ -17,16 +19,17 @@
  * Data: ["notes"] query + useOfflineEntityMutation("Note") — offline
  * cache/queue/replay ride the entity registry, no bespoke code here.
  */
-import EmptyScene from "@/components/sky/EmptyScene";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import PageHeader, { PageSearch } from "@/components/PageHeader";
+import { NotebookPen } from "lucide-react";
+import PageHeader, { headerIconButton, PageSearch } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { useClimb } from "@/components/climb/ClimbContext";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { useWide } from "@/hooks/useWide";
-import { cn } from "@/lib/utils";
+import { useMedia } from "@/hooks/useMedia";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
@@ -36,21 +39,24 @@ import NoteSidebar from "@/components/notes/NoteSidebar";
 import NoteCanvas from "@/components/notes/NoteCanvas";
 import { activeSchedule, scheduleSearchText } from "@/lib/schedule";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
+import { newPage, pageOf } from "@/lib/climb/log";
+import { climbedDays } from "@/lib/climb/metres";
+import Desk, { OnTheEdge } from "@/components/notes/journal/Desk";
+import Sketch from "@/components/notes/journal/Sketch";
+import { usePageTurn } from "@/components/notes/journal/usePageTurn";
+import "@/components/notes/journal/journal.css";
 
 // The list's divider has no sticky points. A constant, so the split hook
 // isn't rebuilt on every render.
 const NO_DETENTS = [];
 
-/** The list starts as wide as the picture beside every other page. */
-const startWidth = () => (typeof window === "undefined" ? 320 : Math.round(window.innerWidth * (window.innerWidth < 1280 ? 0.3 : 0.32)));
+/** The left page starts at about two fifths of the book. */
+const startWidth = () => (typeof window === "undefined" ? 380 : Math.round(Math.min(window.innerWidth - 60, 1536) * (window.innerWidth < 1280 ? 0.36 : 0.34)));
 
-/** The paper begins where the list ends, up through the navigation (`--picture`). */
-const movePaper = (px) => document.documentElement.style.setProperty("--picture", `${px}px`);
+/** The spine is where the left page ends (journal.css). */
+const moveSpine = (px) => document.documentElement.style.setProperty("--spine", `${px + 15}px`);
 
 export default function Notes() {
-  // Every other page keeps the picture its own width.
-  useEffect(() => () => { document.documentElement.style.removeProperty("--picture"); }, []);
-
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [openNoteId, setOpenNoteId] = useState(null);
@@ -129,6 +135,21 @@ export default function Notes() {
 
   const openNote = notes.find((n) => n.id === openNoteId) || null;
 
+  // What the pages are stamped with: how far up each day got.
+  const climb = useClimb();
+  const metresOn = useMemo(() => {
+    if (!climb?.shown) return () => 0;
+    const days = new Map(climbedDays({ tasks: climb.tasks, priorities: climb.priorities }).map((d) => [d.day, d.metres]));
+    return (day) => days.get(day) || 0;
+  }, [climb?.shown, climb?.tasks, climb?.priorities]);
+
+  // Every change of page is seen: turned on, turned back, or torn out.
+  const { book, lift } = usePageTurn(`${openNoteId} ${mobilePane}`);
+  const wayTo = (id) => {
+    const [from, to] = [openNoteId, id].map((one) => sortedNotes.findIndex((n) => n.id === one));
+    return to >= 0 && to < from ? "back" : "on";
+  };
+
   // Land on the most recent note so the page is never an empty right pane.
   useEffect(() => {
     if (openNoteId && notes.some((n) => n.id === openNoteId)) return;
@@ -155,13 +176,27 @@ export default function Notes() {
 
   // A blank note is created immediately and kept — pressing New note
   // gives you a blank page that's already real, Apple Notes style.
-  const newNote = async () => {
-    const created = await noteMutation.create({ title: "", content_json: "", content_text: "", schedule_json: "" });
+  const newNote = async (page) => {
+    const created = await noteMutation.create({ title: "", content_json: "", content_text: "", ...(page?.title ? page : null), schedule_json: "" });
+    lift("on");
     if (created?.id) setOpenNoteId(created.id);
     setMobilePane("editor");
   };
 
-  const selectNote = (id) => { setOpenNoteId(id); setMobilePane("editor"); };
+  const selectNote = (id) => {
+    if (id !== openNoteId || mobilePane === "list") lift(wayTo(id));
+    setOpenNoteId(id);
+    setMobilePane("editor");
+  };
+  const showList = () => { if (mobilePane !== "list") lift("back"); setMobilePane("list"); };
+
+  /** Today's page: opened if it is begun, and begun if it isn't, with what has been climbed so far on it. */
+  const openToday = () => {
+    const now = new Date();
+    const begun = pageOf(notes, now);
+    if (begun) selectNote(begun.id);
+    else newNote(newPage(now, climb?.shown ? { name: climb.route.name, climbed: climb.route.climbed, done: climb.route.stops.filter((stop) => stop.done).map((stop) => stop.task.title) } : null));
+  };
 
   /**
    * The note leaves the list at once and the rest happens behind it: a copy
@@ -178,6 +213,7 @@ export default function Notes() {
     setGoing((ids) => new Set(ids).add(listed.id));
     // The note being read stays open when it is another one that goes.
     if (listed.id === openNoteId) {
+      lift("tear");
       setOpenNoteId(next?.id || null);
       setMobilePane("list");
     }
@@ -219,13 +255,15 @@ export default function Notes() {
     }
   };
 
-  useShortcutEvent(SHORTCUT_EVENTS.newTask, newNote);
+  useShortcutEvent(SHORTCUT_EVENTS.newTask, () => newNote());
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
 
+  const showListRef = useRef(showList);
+  showListRef.current = showList;
   // Tapping the Notes nav icon while a note is open returns to the list,
   // mirroring how the Settings icon returns to the settings menu.
   useEffect(() => {
-    const handler = () => setMobilePane("list");
+    const handler = () => showListRef.current();
     window.addEventListener("navClicked:/Notes", handler);
     return () => window.removeEventListener("navClicked:/Notes", handler);
   }, []);
@@ -294,82 +332,107 @@ export default function Notes() {
     restorePlace();
   };
 
-  const wide = useWide();
-  const header = (
-    // Nothing scrolls under it here, so the sky and the sun show through.
-    <PageHeader className="!bg-transparent" title="Notes" sub={awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>}>
+  const roomy = useMedia("(min-width: 640px)");
+  const count = awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>;
+  const tools = (
+    <>
       <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} label="Search notes" />
-    </PageHeader>
+      {!showSearch && (
+        <Button type="button" variant="ghost" size="icon" className={headerIconButton} aria-label="Today's page" title="Today's page: begin it, or go back to it" data-testid="todays-page" onClick={openToday}>
+          <NotebookPen className="h-[18px] w-[18px]" />
+        </Button>
+      )}
+    </>
   );
 
   return (
-    <div className="-mx-[var(--gutter)] flex h-[calc(100dvh-73px)] min-h-[22rem] flex-col sm:h-[calc(100dvh-var(--header-height))]">
-      {/* Above both columns on a tablet, and on a phone above the list (an
-          open note has the screen to itself, with its own way back). On a
-          wide screen it heads the list's own column. */}
-      {!wide && <div className={cn("px-[var(--gutter)]", mobilePane === "editor" && "max-sm:hidden")}>{header}</div>}
+    <div className="relative -mx-[var(--gutter)] flex h-[calc(100dvh-73px)] min-h-[22rem] flex-col sm:overflow-clip sm:h-[calc(100dvh-var(--header-height))]">
+      <Desk />
+      {/* On a phone the list has the sky over it, as every page does; an
+          open note has the screen to itself, with its own way back. */}
+      {!roomy && mobilePane !== "editor" && <div className="shrink-0 px-[var(--gutter)]"><PageHeader title="Notes" sub={count}>{tools}</PageHeader></div>}
 
-      {/* List | note: the app's one two-column block (ui/two-pane.jsx),
-          the same as the calendar's day view. The list is on the picture
-          and the note is the paper beside it, so the divider moves the
-          paper's edge. On a phone the two can't sit side by side, so one
-          shows at a time, the way Notes behaves on a phone anywhere. The
-          list never takes more than half the page and drags freely;
-          double-click parks it at a third. */}
-      <TwoPane
-        className="flex-1"
-        storageKey="notes_list_width"
-        sized="start"
-        narrow={mobilePane === "editor" ? "end" : "start"}
-        minSize={256}
-        defaultSize={startWidth()}
-        maxFraction={0.5}
-        snapFractions={NO_DETENTS}
-        resetFraction={0.32}
-        dividerTitle="Drag to resize. Double-click for a third and two thirds."
-        onSize={movePaper}
-        startClassName="on-sky"
-        endClassName="bg-surface-page sm:rounded-tl-[1.75rem] lg:rounded-none"
-        start={
-          <>
-          {wide && <div className="shrink-0 px-[var(--gutter)]">{header}</div>}
-          <NoteSidebar
-            notes={sortedNotes}
-            activeId={openNoteId}
-            onSelect={selectNote}
-            onDelete={deleteNote}
-            search={search}
-            isLoading={awaitingFirstAnswer(notesQuery)}
-          />
-          </>
-        }
-        end={
-          openNote ? (
-            <NoteCanvas
-              // Fresh editor + fresh autosave baseline per note. NOT keyed on
-              // anything that changes while the task dialog is open, so the
-              // note underneath survives it untouched.
-              key={openNote.id}
-              onBack={() => setMobilePane("list")}
-              onDelete={() => deleteNote(openNote)}
-              note={openNote}
-              onSave={saveNote}
-              taskStatusById={taskStatusById}
-              onMakeTask={handleMakeTask}
-              onOpenTask={handleOpenTask}
-              onEditorReady={(editor) => { editorRef.current = editor; }}
-              scrollRef={scrollRef}
-              takeDraftRef={takeDraftRef}
-            />
-          ) : (
-            <section className="flex flex-1 flex-col p-4 sm:p-6">
-              <EmptyScene kind="clouds" className="h-auto min-h-[20rem] flex-1" title={search ? "Nothing matches" : "A quiet page"}>
-                {search ? "Try another word, or clear the search." : "Write anything. A note is a cloud until you give it a day."}
-              </EmptyScene>
-            </section>
-          )
-        }
-      />
+      <div ref={book} className="journal relative z-[7] mx-auto flex min-h-0 w-full max-w-[96rem] flex-1 flex-col sm:mt-[5.4rem] sm:w-[calc(100%-3.75rem)] lg:w-[calc(100%-5.5rem)] [@media(max-height:700px)]:sm:mt-[3.4rem]">
+        <OnTheEdge />
+        <div aria-hidden="true" className="journal-cover hidden sm:block" />
+        {/* What is in it | a note: the app's one two-column block
+            (ui/two-pane.jsx), the same as the calendar's day view, with the
+            book's spine for a divider. On a phone the two can't sit side by
+            side, so one shows at a time. The left page never takes more
+            than half the book and drags freely; double-click parks it at a
+            third. */}
+        <TwoPane
+          className="relative flex-1"
+          storageKey="journal_spine"
+          sized="start"
+          narrow={mobilePane === "editor" ? "end" : "start"}
+          minSize={256}
+          defaultSize={startWidth()}
+          maxFraction={0.5}
+          snapFractions={NO_DETENTS}
+          resetFraction={0.34}
+          dividerTitle="Drag to resize. Double-click for a third and two thirds."
+          onSize={moveSpine}
+          startClassName="journal-paper journal-page journal-page-start"
+          endClassName="journal-paper journal-page journal-page-end"
+          start={
+            <>
+              <div aria-hidden="true" className="journal-wire shrink-0 sm:hidden" />
+              {roomy && (
+                <header className="flex shrink-0 items-start justify-between gap-2 px-[var(--page-pad)] pb-3 pt-4">
+                  <div className="min-w-0 pl-2">
+                    <h1 className="by-hand truncate text-[2.1rem] font-bold leading-[1.15]">Notes</h1>
+                    <p className="text-[13px] text-ink-500 dark:text-ink-400">{count}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5">{tools}</div>
+                </header>
+              )}
+              <NoteSidebar
+                notes={sortedNotes}
+                activeId={openNoteId}
+                onSelect={selectNote}
+                onDelete={deleteNote}
+                search={search}
+                isLoading={awaitingFirstAnswer(notesQuery)}
+                metresOn={metresOn}
+              />
+            </>
+          }
+          end={
+            openNote ? (
+              <NoteCanvas
+                // Fresh editor + fresh autosave baseline per note. NOT keyed on
+                // anything that changes while the task dialog is open, so the
+                // note underneath survives it untouched.
+                key={openNote.id}
+                onBack={showList}
+                onDelete={() => deleteNote(openNote)}
+                note={openNote}
+                onSave={saveNote}
+                taskStatusById={taskStatusById}
+                onMakeTask={handleMakeTask}
+                onOpenTask={handleOpenTask}
+                onEditorReady={(editor) => { editorRef.current = editor; }}
+                scrollRef={scrollRef}
+                takeDraftRef={takeDraftRef}
+                metresOn={metresOn}
+              />
+            ) : (
+              <section className="journal-dots flex flex-1 flex-col items-center justify-center gap-5 p-6 pb-24 text-center">
+                <Sketch of="" name={search ? "compass" : "tent"} className="h-36 text-ink-500 dark:text-ink-400" />
+                <div>
+                  <h2 className="by-hand text-3xl font-bold">{search ? "Nothing matches" : "A blank page"}</h2>
+                  <p className="mx-auto mt-1.5 max-w-xs text-pretty text-[15px] text-ink-500 dark:text-ink-400">
+                    {search ? "Try another word, or clear the search." : "Write anything. Begin with today, or with whatever is on your mind."}
+                  </p>
+                </div>
+                {!search && !isLoading && <Button type="button" variant="outline" onClick={openToday}>Begin today’s page</Button>}
+              </section>
+            )
+          }
+        />
+        <span aria-hidden="true" className="journal-ribbon hidden sm:block" style={{ left: "calc(var(--spine) + 6px)" }} />
+      </div>
 
       <TaskForm
         open={taskFormOpen}

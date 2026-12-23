@@ -59,6 +59,24 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
 }
 
+/* ── Handwriting: Kalam (self-hosted, SIL OFL, the licence beside it).
+   For what is written by hand in the journal: a page's name, the date on
+   it, the map's labels. Never for a button or anything small and quiet. */
+@font-face {
+  font-family: "Kalam";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/kalam-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Kalam";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/kalam-latin-bold.woff2") format("woff2");
+}
+
 :root {
   /* ── Ink ──────────────────────────────────────────────────── */
   --ink-50-c: 241 247 240;  /* #f1f7f0 */
@@ -106,6 +124,8 @@
   --sky-mid: #def0e4;
   --sky-low: #ffe9ad;
   --sky-body: #ffc02e;
+  --sky-sun: #ffc02e;
+  --sky-moon: #fffbe8;
   --sky-glow: #fff3c4;
   --cloud: #ffffff;
   --stars: 0;
@@ -143,6 +163,7 @@
   /* ── Typography ───────────────────────────────────────────── */
   --font-sans: "Jost", "Futura", "Century Gothic", ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-hand: "Kalam", "Segoe Print", "Bradley Hand", var(--font-sans);
   --font-logo: var(--font-sans);
   --weight-logo: 700;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -213,6 +234,8 @@ html.dark {
   --sky-mid: #0b2636;
   --sky-low: #1d4a5e;
   --sky-body: #f4efd6;
+  --sky-sun: #ee7f4e;
+  --sky-moon: #f4efd6;
   --sky-glow: #a9cbd0;
   --cloud: #234c60;
   --stars: 1;

@@ -413,7 +413,7 @@ export default function Home() {
             {isLoading ? NO_COUNT_YET : <Lead rows={data.schedule} today={data.today.length} late={data.overdue.length} />}
           </p>
           <ClimbDoor className="absolute right-0 top-0 z-10 max-sm:hidden" />
-          <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
+          <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} floor={isPhone ? 62 : 104} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
         </div>
       )}
 

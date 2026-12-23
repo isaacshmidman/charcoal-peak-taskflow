@@ -6,7 +6,8 @@
  *
  * On a wide screen a page to read or type on is a sheet of paper to the
  * right of the picture; Today is land beside its day; Home, the board, the
- * finished tasks, what was deleted and the calendar are all picture.
+ * finished tasks, what was deleted and the calendar are all picture, and
+ * Notes is a book lying open on it.
  * A page begins with its own header (PageHeader.jsx), which stays put
  * while the page scrolls.
  */
@@ -57,9 +58,6 @@ const PAGE_WIDTH = {
   "/RecentlyDeleted": "max-w-none",
 };
 
-/** What the climber is up to in the picture beside a page that has none of its own. */
-const DOING = { "/Notes": "write" };
-
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
 const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb"]);
 
@@ -99,19 +97,18 @@ export default function Layout() {
   };
 
   const whole = WHOLE.has(pathname);
-  // Notes is the two side by side: its list on the picture, the note on paper.
   // The climb is a world of its own: the page draws the whole window.
   const climb = pathname === "/Climb";
   // On the wall there is one task and nothing else, the navigation included.
   const part = climb ? new URLSearchParams(search).get("view") : "";
   const alone = part === "wall";
-  const frame = climb ? "climb" : whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "panes" : "paper";
+  const frame = climb ? "climb" : whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "book" : "paper";
   const addLabel = pathname === "/Notes" ? "New note" : "New task";
 
   return (
     <ClimbProvider>
     <div className="min-h-screen" data-frame={frame} data-page={pathname.slice(1)}>
-      {!climb && <Scenery whole={whole} bare={pathname === "/Home"} narrowToo={frame === "panes"} doing={DOING[pathname]} />}
+      {!climb && <Scenery whole={whole || frame === "book"} bare={pathname === "/Home"} book={frame === "book"} />}
       {!alone && <TopNav
         items={items}
         counts={counts}
@@ -122,7 +119,7 @@ export default function Layout() {
         onAdd={add}
         addLabel={addLabel}
         online={online}
-        paper={frame === "paper" || frame === "panes"}
+        paper={frame === "paper"}
         clear={climb}
         // At camp it is always night.
         night={part === "camp"}
@@ -154,7 +151,7 @@ export default function Layout() {
       </main>
 
       {/* The climb has weather of its own. */}
-      {!climb && <Air beside={frame === "paper" || frame === "panes"} />}
+      {!climb && <Air beside={frame === "paper"} />}
 
       <AnimatePresence>
         {asked > 0 && !alone && <Suspense key="fetch" fallback={null}><Fetch asked={asked} onDone={() => setAsked(0)} /></Suspense>}

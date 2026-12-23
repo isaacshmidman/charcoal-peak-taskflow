@@ -285,7 +285,7 @@ export default function Today() {
         // Under the title on a phone or a tablet, the same day as an arc.
         band={
           <div className="on-sky relative !mt-0 -mx-[var(--gutter)] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
-            <DayArc rows={onTheClock} onOpen={handleEdit} height={132} body={34} />
+            <DayArc rows={onTheClock} onOpen={handleEdit} height={132} floor={roomy ? 58 : 34} body={34} />
             <div className="relative h-9 sm:h-20">
               <VillageRow lights={doneToday} />
               {!wide && <Company {...way} on={4} {...VILLAGE} box={roomy ? 80 : 36} size={0.6} style={{ bottom: -14 }} />}

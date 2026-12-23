@@ -22,9 +22,6 @@ const BESIDE = [
   { on: 4, y: 822, amp: 44, seed: 13, trees: 20, treeHeight: 64 },
 ];
 
-/** The nearest of them, to stand on. */
-const NEAREST = footOf({ ...BESIDE[3], width: 560, height: 900, from: 740 });
-
 /** Far hills for a page that is all picture: the page brings its own near ones. @type {import("./Scene").Hill[]} */
 const WHOLE = [
   { on: 0, y: 620, amp: 150, seed: 11 },
@@ -32,25 +29,23 @@ const WHOLE = [
   { on: 2, y: 812, amp: 60, seed: 29, trees: 26, treeHeight: 34 },
 ];
 
-/** @param {{ whole: boolean, bare?: boolean, narrowToo?: boolean, doing?: import("@/components/climb/engine/company").Doing }} props  `narrowToo`: behind the page on a phone as well.  `bare`: only the sky, for a page that draws its own land and sun. `doing`: what the climber does on its nearest hill */
-function Scenery({ whole, bare = false, narrowToo = false, doing }) {
-  // Between a phone and a wide screen, Notes has its list at the left and paper over the rest.
-  const narrow = useMedia("(min-width: 640px) and (max-width: 1023px)");
+/** @param {{ whole: boolean, bare?: boolean, book?: boolean }} props  `bare`: only the sky, for a page that draws its own land and sun. `book`: the page is a book lying on land of its own, and the sun goes along behind it */
+function Scenery({ whole, bare = false, book = false }) {
   return (
     <div
       aria-hidden="true"
       data-testid="scenery"
-      className={cn("sky pointer-events-none fixed inset-y-0 left-0 z-0 overflow-hidden", whole ? "right-0" : narrowToo ? "w-full lg:w-[var(--picture)]" : "hidden w-[var(--picture)] lg:block")}
+      className={cn("sky pointer-events-none fixed inset-y-0 left-0 z-0 overflow-hidden", whole ? "right-0" : "hidden w-[var(--picture)] lg:block")}
     >
       <Stars />
-      {!bare && (
+      {book && <Journey size={64} glow={0.8} unit="px" top={110} bottom={164} from={8} to={92} className="max-sm:hidden" />}
+      {!bare && !book && (
         <>
           {/* On a page that is all picture the sun keeps to the strip of
               sky between the page's header and its hills. */}
-          {whole ? <Journey size={58} glow={0.55} unit="px" top={246} bottom={272} /> : <Journey size={76} top={narrowToo ? 24 : 20} bottom={56} />}
+          {whole ? <Journey size={58} glow={0.55} unit="px" top={246} bottom={272} /> : <Journey size={76} top={20} bottom={56} />}
           {!whole && <Birds style={{ left: "58%", top: "30%" }} />}
           <Hills hills={whole ? WHOLE : BESIDE} height={900} width={whole ? 1440 : 560} />
-          {doing && <Company doing={doing} on={4} {...NEAREST} spot={narrow ? 0.12 : 0.55} size={0.92} pressable={false} />}
         </>
       )}
     </div>

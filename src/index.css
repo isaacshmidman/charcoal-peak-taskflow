@@ -264,9 +264,12 @@
   .sky {
     background: linear-gradient(var(--sky-top) 9rem, var(--sky-mid) 58%, var(--sky-low));
   }
-  [data-frame="whole"] .sky,
-  [data-frame="panes"] .sky {
+  [data-frame="whole"] .sky {
     background: linear-gradient(var(--sky-top) 16rem, var(--sky-mid) 64%, var(--sky-low));
+  }
+  /* Over an open book there is only a strip of it. */
+  [data-frame="book"] .sky {
+    background: linear-gradient(var(--sky-top) 5rem, var(--sky-mid) 8rem, var(--sky-low) 11rem);
   }
 
   /* The frame of a two-column view (ui/two-pane.jsx). */
@@ -305,8 +308,7 @@
 
   /* The title at the top of a page. */
   /* Home, the board and the calendar have the whole landscape behind them. */
-  [data-frame="whole"] .sky-band,
-  [data-frame="panes"] .sky-band {
+  [data-frame="whole"] .sky-band {
     display: none;
   }
   html[data-sun="down"] .birds {
