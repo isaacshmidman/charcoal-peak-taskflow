@@ -157,7 +157,7 @@ export default function Today() {
 
   const todayAndPast = useMemo(() => {
     // Open tasks due today or earlier, less those on calendars hidden in
-    // Settings. The same two questions the sidebar's count asks
+    // Settings. The same two questions the navigation's count asks
     // (lib/task-views.js), so the number beside "Today" is this list.
     const base = openTasks(tasks, hiddenCalendars)
       .filter(t => isDueByToday(t, todayStart))

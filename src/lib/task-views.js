@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * @file Which tasks belong where: the few questions every page, the
- * sidebar's counts and the Home blocks all ask, answered in one place so
+ * navigation's counts and the Home blocks all ask, answered in one place so
  * a count beside a link is always the number of rows behind it.
  */
 import { calendarKeyForTask } from "@/lib/calendar-order";

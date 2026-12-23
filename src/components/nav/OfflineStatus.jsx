@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * @file The "you're offline" mark and what it means, shown in the
- * sidebar (and floating above the tab bar on a phone) only while there
+ * navigation (and floating above the tab bar on a phone) only while there
  * is no connection.
  */
 import { WifiOff } from "lucide-react";

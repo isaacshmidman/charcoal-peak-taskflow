@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { Trash2, RotateCcw, Check, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AnimatePresence, motion } from "framer-motion";
@@ -283,7 +282,7 @@ export default function RecentlyDeleted({ onBack } = {}) {
       </PageHeader>
 
       {/* Retention setting */}
-      <Card className="flex items-center gap-3 px-4 py-3">
+      <div className="ds-list"><div className="flex items-center gap-3 px-4 py-3">
         <span className="text-xs font-medium text-ink-500 dark:text-ink-400 flex-1">Keep deleted items for</span>
         <Select value={retentionDays} onValueChange={handleRetentionChange}>
           <SelectTrigger className="w-32 h-8 text-xs">
@@ -295,7 +294,7 @@ export default function RecentlyDeleted({ onBack } = {}) {
             ))}
           </SelectContent>
         </Select>
-      </Card>
+      </div></div>
 
       {displayedTasks.length === 0 && displayedNotes.length === 0 && isLoading ? (
         <TaskRowsPlaceholder rows={4} />
@@ -307,8 +306,9 @@ export default function RecentlyDeleted({ onBack } = {}) {
         <>
           {/* Sections mirror the Notes page: heading only when non-empty. */}
           {displayedTasks.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-xs font-medium text-ink-500 dark:text-ink-400">Tasks</h2>
+            <div>
+              <h2 className="mb-2 px-1 text-xs font-medium text-ink-500 dark:text-ink-400">Tasks</h2>
+              <div className="ds-list">
               <AnimatePresence mode="popLayout">
                 {displayedTasks.map(record => (
                   <DeletedTaskCard
@@ -320,12 +320,13 @@ export default function RecentlyDeleted({ onBack } = {}) {
                   />
                 ))}
               </AnimatePresence>
+              </div>
             </div>
           )}
           {displayedNotes.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-xs font-medium text-ink-500 dark:text-ink-400">Notes</h2>
-              <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <h2 className="mb-2 px-1 text-xs font-medium text-ink-500 dark:text-ink-400">Notes</h2>
+              <div className="ds-list">
               <AnimatePresence mode="popLayout">
                 {displayedNotes.map(record => (
                   <DeletedNoteCard
@@ -355,7 +356,7 @@ const DeletedNoteCard = forwardRef(function DeletedNoteCard(
   { record, onRestore, onDelete },
   ref
 ) {
-  const cardBg = "bg-surface-card border-border-hairline";
+  const cardBg = "bg-surface-card";
   const deletedDate = record.deleted_at ? format(new Date(record.deleted_at), "MMM d, yyyy") : "";
 
   return (
@@ -368,7 +369,7 @@ const DeletedNoteCard = forwardRef(function DeletedNoteCard(
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.1 }}
     >
-      <div className={cn("rounded-xl border flex overflow-hidden", cardBg)}>
+      <div className={cn("flex", cardBg)}>
         <div className="flex-1 min-w-0 px-3 py-2.5">
           <div className="flex items-start gap-2">
             <NotebookPen className="shrink-0 w-6 h-6 text-ink-400 dark:text-ink-500" />
@@ -433,7 +434,7 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard(
 ) {
   const priority = priorityMap[record.priority_id];
   const colorKey = priority?.color || record.priority_color || "slate";
-  const cardBg = "bg-surface-card border-border-hairline";
+  const cardBg = "bg-surface-card";
   const isDone = record.was_completed;
 
   const deletedDate = record.deleted_at ? format(new Date(record.deleted_at), "MMM d, yyyy") : "";
@@ -448,12 +449,12 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard(
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.1 }}
     >
-      <div className={cn("rounded-xl border flex overflow-hidden", cardBg, isDone && "opacity-60")}>
+      <div className={cn("flex", cardBg, isDone && "opacity-60")}>
         <div className="flex-1 min-w-0 px-3 py-2.5">
           <div className="flex items-start gap-2">
             {/* Status indicator */}
             <div className={cn(
-              "shrink-0 w-6 h-6 rounded-md border-[1.5px] flex items-center justify-center",
+              "shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center",
               isDone ? "bg-sun-400 border-sun-500 text-ink-900 dark:border-sun-400" : colorCheck[colorKey] || colorCheck.slate
             )}>
               {isDone && <Check className="w-3.5 h-3.5" strokeWidth={3} />}

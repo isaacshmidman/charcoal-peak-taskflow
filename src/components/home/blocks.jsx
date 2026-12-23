@@ -265,7 +265,7 @@ export function TagsBlock({ ranking, most = 8 }) {
           </li>
         ))}
       </ol>
-      {rest > 0 && <p className="px-3 pb-1 pt-1.5 text-[12px] text-ink-400 dark:text-ink-500">and {rest} more in the sidebar</p>}
+      {rest > 0 && <p className="px-3 pb-1 pt-1.5 text-[12px] text-ink-400 dark:text-ink-500">and {rest} more under Tags, at the top</p>}
     </div>
   );
 }

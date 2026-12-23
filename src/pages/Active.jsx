@@ -36,7 +36,7 @@ const NO_TASKS = [];
 
 export default function Active() {
   const navigate = useNavigate();
-  // Narrowed to one tag when the sidebar's tag link brought us here.
+  // Narrowed to one tag when the navigation's tag link brought us here.
   const tag = useTagFilter();
   const [showForm, setShowForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);

@@ -6,7 +6,7 @@
  * architecture notes and guard rules.
  *
  * Bindings (all single keys are typing- and modal-guarded):
- *   1–5            → nav items in sidebar order
+ *   1–5            → nav items in navigation order
  *   g then t/a/g/c/d/s → Today / All Tasks / Groupings / Calendar /
  *                        Completed / Settings
  *   n              → new task (page handles)
@@ -99,7 +99,7 @@ export function useGlobalShortcuts() {
         return;
       }
 
-      // ── digits → sidebar order ──
+      // ── digits → navigation order ──
       if (key >= "1" && key <= "6") {
         const path = navPathForDigit(key);
         if (path) {

@@ -243,7 +243,7 @@ function byDateThenTime(a, b) {
 /**
  * Open tasks due today. With the overdue ones (below) this is exactly
  * the Today page's list, so the two blocks' counts add up to the number
- * beside Today in the sidebar.
+ * beside Today in the navigation.
  * @param {Task[]} open  open top-level tasks (lib/task-views.js openTasks)
  * @param {Date} todayStart
  * @param {Record<string, number>} [priorityOrder]

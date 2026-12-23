@@ -9,6 +9,8 @@ import { startPath } from "@/lib/navigation";
 import { lazyPage } from "@/lib/lazy-page";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import Trouble from "@/components/Trouble";
+import { Waking } from "@/components/sky/Outdoors";
 import PageNotFound from "./lib/PageNotFound";
 
 // Each page's code is fetched when the page is first opened (lib/lazy-page.js),
@@ -70,12 +72,6 @@ function usePagesFetchedAhead() {
   }, []);
 }
 
-const spinner = (
-  <div className="fixed inset-0 flex items-center justify-center">
-    <div className="w-8 h-8 border-4 border-ink-200 border-t-ink-800 rounded-full animate-spin" />
-  </div>
-);
-
 /** Pages anyone can read, signed in or not (Stripe links to them). */
 const LEGAL_PATHS = new Set(["/terms", "/privacy"]);
 
@@ -106,25 +102,16 @@ const AuthenticatedApp = () => {
   }, [authError, isAuthRoute, isOffline, navigateToLogin]);
 
   if ((isLoadingPublicSettings || isLoadingAuth) && !(isOffline && hasCachedData) && !isLegalRoute) {
-    return spinner;
+    return <Waking />;
   }
 
   if (authError && !isLegalRoute) {
     if (authError.type === "auth_required" && !isOffline && !isAuthRoute) return null;
     if (authError.type !== "auth_required") {
       return (
-        <div className="fixed inset-0 flex items-center justify-center px-4">
-          <div className="max-w-sm w-full bg-surface-card border border-border-strong rounded-2xl p-6 text-center shadow-sm">
-            <h1 className="text-base font-semibold text-ink-900 dark:text-ink-100">Couldn&apos;t load Zephyrly</h1>
-            <p className="text-sm text-ink-500 dark:text-ink-400 mt-2">{authError.message || "Something went wrong while loading the app."}</p>
-            <button
-              onClick={() => checkAppState()}
-              className="mt-4 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-[var(--primary-hover)]"
-            >
-              Try again
-            </button>
-          </div>
-        </div>
+        <Trouble full title="Couldn't load Zephyrly" actions={[{ label: "Try again", onClick: () => checkAppState(), main: true }]}>
+          {authError.message || "Something went wrong while loading the app."}
+        </Trouble>
       );
     }
   }
@@ -132,7 +119,7 @@ const AuthenticatedApp = () => {
   return (
     // Pages inside the app's frame wait behind Layout's own outline; this
     // one is for the pages outside it (sign-in, Terms, an AI app connecting).
-    <Suspense fallback={spinner}>
+    <Suspense fallback={<Waking />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />

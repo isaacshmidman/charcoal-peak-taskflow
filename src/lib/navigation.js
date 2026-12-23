@@ -1,5 +1,5 @@
 /**
- * The app's map. Five places in the sidebar; the board and the list of
+ * The app's map. Five places in the navigation; the board and the list of
  * finished tasks are two more ways of looking at Tasks, not places of
  * their own, so they sit behind a switch at the top of the Tasks page.
  */
@@ -56,7 +56,7 @@ function read(key) {
 /**
  * Pages someone can turn off (Settings → Appearance → Places and views):
  * every place, and each of the three views of Tasks. A page that is off
- * leaves the sidebar, the phone's tabs and More, the command palette,
+ * leaves the navigation, the phone's tabs and More, the command palette,
  * the keyboard's "go to" keys and the start-page choices. It still opens
  * from a link (a Home block's "Open in Calendar", a bookmark), because a
  * link that stopped working would be a broken link, not a preference.
@@ -257,7 +257,7 @@ export function startPath() {
 export const VALID_DEFAULT_ROUTES = [...VALID_NAV_ROUTES, "/Groupings", "/Completed"];
 
 /**
- * The sidebar entry a page belongs to: the board and Completed light up
+ * The navigation entry a page belongs to: the board and Completed light up
  * Tasks.
  * @param {string} pathname
  */

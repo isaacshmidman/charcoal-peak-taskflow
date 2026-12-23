@@ -35,7 +35,7 @@ import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
 
 export default function Completed() {
   const navigate = useNavigate();
-  // Narrowed to one tag when the sidebar's tag link brought us here.
+  // Narrowed to one tag when the navigation's tag link brought us here.
   const tag = useTagFilter();
   const [editingTask, setEditingTask] = useState(null);
   const [showForm, setShowForm] = useState(false);

@@ -11,7 +11,7 @@
  */
 import { cn } from "@/lib/utils";
 
-const bar = "rounded bg-ink-100 dark:bg-night-raised";
+const bar = "rounded-full bg-ink-100 dark:bg-night-raised";
 /** Uneven on purpose: a column of equal bars reads as a table, not as writing. */
 const WIDTHS = ["62%", "44%", "71%", "38%", "55%", "48%", "66%", "41%"];
 const breathe = "animate-pulse motion-reduce:animate-none";
@@ -36,7 +36,7 @@ export function TaskRowsPlaceholder({ rows = 5, className }) {
     <Outline className={cn("ds-list", className)}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-3 py-2 pl-[15px] pr-3 sm:py-1.5">
-          <span className={cn(bar, "h-6 w-6 shrink-0 rounded-md sm:h-5 sm:w-5")} />
+          <span className={cn(bar, "h-6 w-6 shrink-0 rounded-full sm:h-5 sm:w-5")} />
           <span className="flex h-[30.5px] min-w-0 flex-1 items-center sm:h-7">
             <span className={cn(bar, "h-3")} style={{ width: WIDTHS[index % WIDTHS.length] }} />
           </span>
@@ -74,7 +74,7 @@ export function BlockRowsPlaceholder({ rows = 3 }) {
     <div className="space-y-3 px-3 pb-4 pt-1.5">
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-2.5">
-          <span className={cn(bar, "h-4 w-4 shrink-0")} />
+          <span className={cn(bar, "h-4 w-4 shrink-0 rounded-full")} />
           <span className={cn(bar, "h-3.5")} style={{ width: WIDTHS[(index + 1) % WIDTHS.length] }} />
         </div>
       ))}

@@ -5,7 +5,7 @@
  * (/Active, /Groupings, /Completed) so a link or the Back button lands on
  * the view it meant, but to the person it is one place, Tasks.
  *
- * A tag picked in the sidebar (`?tag=`) stays picked across the switch.
+ * A tag picked in the navigation (`?tag=`) stays picked across the switch.
  *
  * Views turned off in Settings → Appearance leave the switch (the one
  * you're on stays, so you can see where you are); with one view left

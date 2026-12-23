@@ -49,7 +49,7 @@ describe("shortcuts core", () => {
   describe("navPathForDigit", () => {
     const order = ["/Today", "/Calendar", "/Active", "/Groupings", "/Completed"];
 
-    it("maps 1–5 to the given sidebar order", () => {
+    it("maps 1–5 to the given navigation order", () => {
       expect(navPathForDigit("1", order)).toBe("/Today");
       expect(navPathForDigit("2", order)).toBe("/Calendar");
       expect(navPathForDigit("5", order)).toBe("/Completed");

@@ -75,8 +75,8 @@ export function isModalOpen() {
 }
 
 /**
- * Resolve a digit key (1–5) to a nav path following the user's SIDEBAR
- * ORDER (the same localStorage `navOrder` the sidebar renders from, less
+ * Resolve a digit key (1–5) to a nav path following the user's NAVIGATION
+ * ORDER (the same localStorage `navOrder` the navigation renders from, less
  * the places turned off), so 1 is always whatever is first on screen.
  *
  * @param {string} digit  "1".."5"

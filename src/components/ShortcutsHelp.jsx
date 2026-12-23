@@ -71,7 +71,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
 
         <div className="space-y-4">
           <Section title="Navigation">
-            <Row keys={["1"]} label={places > 1 ? `Jump to a place (in your sidebar order, 1–${places})` : "Jump to your one place"} />
+            <Row keys={["1"]} label={places > 1 ? `Jump to a place (in your own order, 1–${places})` : "Jump to your one place"} />
             {GO_TO.filter(([, path]) => isGoToShown(path, hidden)).map(([key, , label]) => (
               <Row key={key} keys={["g", key]} label={label} />
             ))}

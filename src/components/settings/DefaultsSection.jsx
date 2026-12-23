@@ -3,11 +3,11 @@
  * @file The Appearance page: how Zephyrly looks, how it opens, and the
  * order of its places.
  *
- *   Theme                 three pictures of the app: system, light, dark
+ *   Theme                 four pictures of the app: with the day, system, light, dark
  *   When Zephyrly opens   the page it starts on, and the view each place
  *                         with more than one view (Tasks, Calendar) opens in
- *   Places and views      which pages are on, and the sidebar's order
- *                         (which is also the phone's). Tasks' three views
+ *   Places and views      which pages are on, and the navigation's
+ *                         order (which is also the phone's). Tasks' three views
  *                         sit under it, each with its own switch.
  *
  * All of it is kept on this device (localStorage), so a phone and a
@@ -34,6 +34,8 @@ import {
   shownTaskViews,
 } from "@/lib/navigation";
 import Switch from "./SettingsToggle";
+import { useSky } from "@/hooks/useSky";
+import { fullClock } from "@/lib/day-picture";
 import { useTheme } from "@/lib/ThemeProvider";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
@@ -50,6 +52,7 @@ const CALENDAR_VIEWS = [
 ];
 
 const THEMES = [
+  { value: "sun", label: "With the day", says: "Dark after sunset" },
   { value: "system", label: "System", says: "Matches device" },
   { value: "light", label: "Light", says: "Always light" },
   { value: "dark", label: "Dark", says: "Always dark" },
@@ -73,38 +76,45 @@ function getSavedCalendarView() {
 }
 
 /**
- * A small picture of the app in one theme: the sidebar, a title, three
- * tasks, one of them done. Its colours are the theme's own and stay put
- * whichever theme the page around it is in, which is the point of it.
+ * A small picture of the app in one theme: the hills with the sun or the
+ * moon over them, and the page beside. Its colours are the theme's own
+ * and stay put whichever theme the page around it is in, which is the
+ * point of it.
  */
 function ThemePicture({ dark }) {
-  const line = dark ? "bg-night-high" : "bg-ink-200";
-  const ring = dark ? "border-night-line-bold" : "border-ink-300";
+  const c = dark
+    ? { sky: "#05131a", low: "#173543", far: "#2a5160", near: "#0f2a37", paper: "#0d2430", ink: "#e9f3ee", line: "#2c4d5a", orb: "#f2ead2" }
+    : { sky: "#a6d2e0", low: "#e4f1dc", far: "#7fb4b6", near: "#10414b", paper: "#f1f5ef", ink: "#062a33", line: "#b9d0cd", orb: "#ffbf2e" };
   return (
-    <span aria-hidden className={cn("flex h-full min-w-0 flex-1", dark ? "bg-night-base" : "bg-ink-50")}>
-      <span className={cn("flex w-[32%] shrink-0 flex-col gap-[5px] border-r p-1.5", dark ? "border-night-line bg-night-sunken" : "border-ink-200 bg-ink-100")}>
-        <span className="h-2 w-2 rounded-[3px] bg-sun-400" />
-        <span className={cn("h-1 w-full rounded-full", dark ? "bg-night-line-strong" : "bg-ink-300")} />
-        <span className={cn("h-1 w-4/5 rounded-full", line)} />
-        <span className={cn("h-1 w-full rounded-full", line)} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-[5px] p-1.5">
-        <span className={cn("h-1.5 w-2/5 rounded-full", dark ? "bg-ink-200" : "bg-ink-800")} />
-        <span className={cn("mt-0.5 flex flex-col gap-1 rounded-[5px] border p-1", dark ? "border-night-line bg-night-card" : "border-ink-200 bg-white")}>
-          {[0, 1, 2].map((row) => (
-            <span key={row} className="flex items-center gap-1">
-              <span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", row === 0 ? "bg-sun-400" : cn("border", ring))} />
-              <span className={cn("h-1 rounded-full", line, row === 1 ? "w-3/5" : "w-4/5")} />
-            </span>
-          ))}
-        </span>
-      </span>
-    </span>
+    <svg aria-hidden viewBox="0 0 120 80" preserveAspectRatio="xMinYMid slice" className="h-full min-w-0 flex-1" style={{ background: c.paper }}>
+      <path d="M0 0H44V80H0z" fill={c.sky} />
+      <path d="M0 30H44V80H0z" fill={c.low} opacity=".55" />
+      <circle cx="25" cy="22" r="7.5" fill={c.orb} />
+      {dark && <circle cx="28.5" cy="19.5" r="6.4" fill={c.sky} />}
+      <path d="M0 52C8 40 14 44 22 49S36 38 44 44V80H0z" fill={c.far} />
+      <path d="M0 66C12 56 24 68 44 58V80H0z" fill={c.near} />
+      <path d="M54 15h25" stroke={c.ink} strokeWidth="5" strokeLinecap="round" />
+      {[32, 47, 62].map((y, i) => (
+        <g key={y}>
+          <circle cx="55" cy={y} r="3.6" fill={i === 0 ? "#ffbf2e" : "none"} stroke={i === 0 ? "#ffbf2e" : c.ink} strokeWidth="1.4" />
+          <path d={`M65 ${y}h${[34, 26, 38][i]}`} stroke={c.line} strokeWidth="3.4" strokeLinecap="round" />
+        </g>
+      ))}
+    </svg>
   );
+}
+
+/** What "With the day" goes by today, on the person's own clock. */
+function sunSays({ sunrise, sunset, always }) {
+  const today = always
+    ? `The sun ${always === "day" ? "doesn't set" : "doesn't rise"} there today.`
+    : `Today it rises at about ${fullClock(Math.round(sunrise))} and sets at about ${fullClock(Math.round(sunset))}.`;
+  return `The sky follows the real sun, worked out from this device's time zone. ${today}`;
 }
 
 export default function DefaultsSection() {
   const { appearance, setAppearance } = useTheme();
+  const { sun } = useSky();
   const [navOrder, setNavOrder] = useState(readNavOrder);
   const [hidden, setHidden] = useState(readHiddenViews);
   const [start, setStart] = useState(readStartSettings);
@@ -147,8 +157,8 @@ export default function DefaultsSection() {
 
   return (
     <>
-      <SettingsSection label="Theme">
-        <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-2.5 sm:gap-3">
+      <SettingsSection label="Theme" footnote={sunSays(sun)}>
+        <div role="group" aria-label="Theme" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {THEMES.map((theme) => {
             const chosen = appearance === theme.value;
             return (
@@ -160,14 +170,14 @@ export default function DefaultsSection() {
                 data-testid={`theme-${theme.value}`}
                 onClick={() => setAppearance(theme.value)}
                 className={cn(
-                  "group flex min-w-0 flex-col rounded-xl border bg-surface-card p-1.5 text-left outline-none transition-colors",
+                  "group flex min-w-0 flex-col rounded-[1.25rem] border-2 bg-surface-card p-1.5 text-left outline-none transition-colors",
                   chosen
                     ? "border-ink-900 dark:border-sun-400"
                     : "border-border-hairline hover:border-ink-300 focus-visible:border-ink-400 dark:hover:border-night-line-bold dark:focus-visible:border-ink-500",
                 )}
               >
-                <span className="flex h-[4.5rem] overflow-hidden rounded-lg border border-border-hairline sm:h-20">
-                  {theme.value === "system" ? (
+                <span className="flex h-[4.5rem] overflow-hidden rounded-[0.9rem]">
+                  {theme.value === "system" || theme.value === "sun" ? (
                     <>
                       <ThemePicture dark={false} />
                       <ThemePicture dark />
@@ -199,7 +209,7 @@ export default function DefaultsSection() {
 
       <SettingsSection
         label="When Zephyrly opens"
-        footnote="Tasks and Calendar open in the view chosen here from the sidebar, the phone's tabs and the keyboard. The switch at the top of each page still changes the view."
+        footnote="Tasks and Calendar open in the view chosen here from the top of the page, the phone's tabs and the keyboard. The switch at the top of each page still changes the view."
       >
         <div className="ds-list">
           <SettingRow label="Start page">
@@ -245,7 +255,7 @@ export default function DefaultsSection() {
 
       <SettingsSection
         label="Places and views"
-        hint={`Turn off anything you don't use. It leaves the sidebar, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
+        hint={`Turn off anything you don't use. It leaves the navigation, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
       >
         <div className="ds-list" data-testid="nav-order">
           {navOrder.map((path, idx) => {

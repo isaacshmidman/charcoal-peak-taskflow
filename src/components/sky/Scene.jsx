@@ -188,10 +188,10 @@ export function SkyBody({ up, size = 72, className, style, glow = 1 }) {
 /**
  * The sun or moon where it is in its journey: rising at the left, highest
  * in the middle, setting at the right.
- * @param {{ size?: number, top?: number, bottom?: number, unit?: string, className?: string, glow?: number }} props
- *   `top` and `bottom`: how high it gets and where the horizon is, in `unit`.
+ * @param {{ size?: number, top?: number, bottom?: number, unit?: string, from?: number, to?: number, className?: string, glow?: number }} props
+ *   `from` and `to`: how far across it rises and sets, in percent. `top` and `bottom`: how high it gets and where the horizon is, in `unit`.
  */
-export function Journey({ size = 72, top = 17, bottom = 46, unit = "%", className, glow }) {
+export function Journey({ size = 72, top = 17, bottom = 46, unit = "%", from = 14, to = 86, className, glow }) {
   const { up, progress } = useSky();
   return (
     <SkyBody
@@ -199,7 +199,7 @@ export function Journey({ size = 72, top = 17, bottom = 46, unit = "%", classNam
       size={size}
       glow={glow}
       className={className}
-      style={{ left: `${14 + progress * 72}%`, top: `${bottom - Math.sin(Math.PI * progress) * (bottom - top)}${unit}` }}
+      style={{ left: `${from + progress * (to - from)}%`, top: `${bottom - Math.sin(Math.PI * progress) * (bottom - top)}${unit}` }}
     />
   );
 }

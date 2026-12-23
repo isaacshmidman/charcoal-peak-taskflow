@@ -46,7 +46,7 @@ export default function PageHeader({ title, sub, back, backLabel = "Back", child
             </Button>
           )}
           <div className="min-w-0">
-            <h1 className="ds-page-title -mb-[0.12em] truncate pb-[0.12em]">{title}</h1>
+            <h1 className={cn("ds-page-title -mb-[0.12em] truncate pb-[0.12em]", String(title).length > 13 && "max-sm:text-[1.45rem] max-sm:leading-[1.4]")}>{title}</h1>
             {sub != null && sub !== "" && <p className="ds-page-sub truncate">{sub}</p>}
           </div>
         </div>
