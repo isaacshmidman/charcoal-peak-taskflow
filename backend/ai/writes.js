@@ -135,10 +135,10 @@ function reminderValue(input, timed) {
     if (minutes > MAX_BEFORE_MINUTES) throw new ToolError("A reminder can be at most 7 days before.");
     return `before:${minutes}`;
   }
-  const at = /^at\s+(.+)$/.exec(text);
-  if (at) {
+  const atTime = /^at\s+(.+)$/.exec(text);
+  if (atTime) {
     if (timed) throw new ToolError(`"at <time>" reminders are for all-day tasks. For a task with a time use something like "30 minutes before".`);
-    return `at:${normalizeTime(at[1], "reminder")}`;
+    return `at:${normalizeTime(atTime[1], "reminder")}`;
   }
   throw new ToolError(`"reminder" must be "default", "none", "at start", like "30 minutes before" (tasks with a time) or like "at 9:00AM" (all-day tasks).`);
 }
@@ -1513,7 +1513,7 @@ const addScheduleToCalendar = {
     const day = wanted[0].due_date === lastDay ? dayLabel(lastDay) : `${dayLabel(wanted[0].due_date)} to ${dayLabel(lastDay)}`;
     const several = wanted[0].due_date !== lastDay;
     /** A time, with its day when there are several. */
-    const when = (/** @type {{ due_date: string, task_time: string, task_end_time: string }} */ task) =>
+    const slotTime = (/** @type {{ due_date: string, task_time: string, task_end_time: string }} */ task) =>
       `${several ? `${dayLabel(task.due_date)} ` : ""}${task.task_time ? `${task.task_time}–${task.task_end_time}` : "all day"}`;
     const name = note.title ? quote(note.title) : "the untitled note";
     if (!fresh.length) {
@@ -1606,8 +1606,8 @@ const addScheduleToCalendar = {
       merged: merged.map(({ task, before }) => ({ task_id: task.id, before, updated_date: task.updated_date })),
     });
     const lines = [
-      ...created.map((task) => `- added ${when(task)} ${quote(task.title)} (id ${task.id})`),
-      ...merged.map(({ task }) => `- merged: ${quote(task.title)} now ${when(task)} (id ${task.id})`),
+      ...created.map((task) => `- added ${slotTime(task)} ${quote(task.title)} (id ${task.id})`),
+      ...merged.map(({ task }) => `- merged: ${quote(task.title)} now ${slotTime(task)} (id ${task.id})`),
     ];
     return {
       text:
