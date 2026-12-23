@@ -12,6 +12,7 @@ import { useMedia } from "@/hooks/useMedia";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { fromDateStr } from "@/lib/dates";
 import { climbedDays, inMetres, MOUNTAINS, seedOf, standing } from "@/lib/climb/metres";
+import { partway, path, shadeOn, SHAPES, snowOn, TALL } from "@/lib/climb/mountains";
 import { wallLog } from "@/lib/climb/pitch";
 import { wander } from "@/lib/climb/terrain";
 import { rng } from "@/lib/sky";
@@ -22,45 +23,7 @@ import { HikerMark } from "./Profile";
 
 /** How many of a person's days are drawn; the metres count all of them. */
 const DAYS = 180;
-/** A picture as tall as this, the tallest mountain nearly as tall. */
-const TALL = 330;
 const GAP = 250;
-/** Taller is taller, but the first ones are still mountains. */
-const tall = (height) => (height / 8849) ** 0.74 * (TALL - 34);
-
-/** A mountain's outline, its left side as points to climb. */
-function mountain(index) {
-  const h = tall(MOUNTAINS[index].height);
-  const r = rng(index * 97 + 11);
-  const half = 90 + h * 0.62;
-  const left = Array.from({ length: 6 }, (_, i) => {
-    const t = i / 5;
-    return [-half * (1 - t) + (i && i < 5 ? (r() - 0.5) * 15 : 0), -h * t ** 1.18 + (i && i < 5 ? (r() - 0.5) * h * 0.06 : 0)];
-  });
-  const right = Array.from({ length: 5 }, (_, i) => {
-    const t = (i + 1) / 5;
-    return [half * t + (i < 4 ? (r() - 0.5) * 15 : 0), -h * (1 - t) ** 1.12 + (i < 4 ? (r() - 0.5) * h * 0.06 : 0)];
-  });
-  // Snow, from a third of the way down on the tall ones.
-  const line = MOUNTAINS[index].height < 2500 ? 0 : 0.2 + (MOUNTAINS[index].height / 8849) * 0.24;
-  return { h, half, left, all: [...left, ...right], line };
-}
-const SHAPES = MOUNTAINS.map((_, i) => mountain(i));
-const path = (points) => points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
-
-/** The point a part of the way up a mountain's left side. */
-function partway(points, t) {
-  const top = -points[points.length - 1][1];
-  const want = -top * t;
-  for (let i = 1; i < points.length; i += 1) {
-    const [a, b] = [points[i - 1], points[i]];
-    if (b[1] <= want) {
-      const f = (want - a[1]) / (b[1] - a[1] || 1);
-      return { at: [a[0] + (b[0] - a[0]) * f, want], before: points.slice(0, i) };
-    }
-  }
-  return { at: points[points.length - 1], before: points };
-}
 
 /** The real ones, in the order they are climbed. */
 function BigOnes({ where, scale }) {
@@ -90,14 +53,8 @@ function BigOnes({ where, scale }) {
               <path d={`${path(shape.all)}z`} fill={rim} />
               <path d={`${path(shape.all)}z`} fill={ground} transform="translate(0 3.5)" />
               {/* The side away from the light. */}
-              <path d={`M0 ${-shape.h}${shape.all.slice(6).map(([px, py]) => `L${px.toFixed(1)} ${py.toFixed(1)}`).join("")}L${shape.half * 0.12} 0L${shape.h * 0.05} ${-shape.h * 0.4}z`} fill="var(--hill-5)" opacity={done || now ? 0.2 : 0.07} />
-              {shape.line > 0 && (() => {
-                const y = -shape.h * (1 - shape.line);
-                const l = partway(shape.left, 1 - shape.line).at[0];
-                const r0 = partway([...shape.all.slice(5)].reverse(), 1 - shape.line).at[0];
-                const w = r0 - l;
-                return <path d={`M0 ${-shape.h}L${l} ${y}L${l + w * 0.17} ${y - 7}L${l + w * 0.3} ${y + 13}L${l + w * 0.45} ${y - 3}L${l + w * 0.6} ${y + 17}L${l + w * 0.77} ${y - 6}L${r0} ${y}z`} fill="var(--snow)" opacity={done || now ? 0.95 : 0.6} />;
-              })()}
+              <path d={shadeOn(shape)} fill="var(--hill-5)" opacity={done || now ? 0.2 : 0.07} />
+              {shape.line > 0 && <path d={snowOn(shape)} fill="var(--snow)" opacity={done || now ? 0.95 : 0.6} />}
               {done && <path d={path(shape.left)} fill="none" stroke="#ffc02e" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />}
               <path d={`M0 ${-shape.h}v-26`} stroke={done ? "#fff" : rim} strokeWidth="2.4" strokeLinecap="round" />
               {done && <path d={`M0 ${-shape.h - 26}l17 6-17 6.4z`} fill="#e2521f" />}

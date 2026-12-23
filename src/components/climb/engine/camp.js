@@ -25,6 +25,9 @@ export class CampScene {
     /** Whether the fire is burning, and how much of it is left. */
     this.lit = true;
     this.heat = 1;
+    /** How high it leaps with something new to burn, and where it is. */
+    this.leap = 0;
+    this.fire = { x: 0, y: 0 };
     /** The part of the picture that has no words over it, in pixels. */
     this.clear = { left: 0, bottom: 0 };
     /** @type {{ x: number, y: number, vx: number, vy: number, life: number, d: number }[]} */
@@ -34,6 +37,13 @@ export class CampScene {
     this.moving = () => true;
     this.frame = this.frame.bind(this);
   }
+  /** Something thrown in: it leaps up, in a cloud of sparks. */
+  feed() {
+    this.leap = 1;
+    for (let i = 0; i < 46; i += 1) this.sparks.push({ x: this.fire.x + (Math.random() - 0.5) * 34, y: this.fire.y - 20 - Math.random() * 20, vx: (Math.random() - 0.5) * 110, vy: -(70 + Math.random() * 190), life: 1 + Math.random() * 1.7, d: Math.random() * 6 });
+    sound.crackle();
+  }
+
   /** Where each star of today goes, in a box from 0 to 1. */
   stars() {
     const n = this.names.length;
@@ -51,6 +61,7 @@ export class CampScene {
     if (this.born < 0) this.born = time;
     const since = dt === 0 ? 99 : time - this.born;
     this.heat += ((this.lit ? 1 : 0) - this.heat) * (dt ? 1 - Math.exp(-1.6 * dt) : 1);
+    this.leap *= Math.exp(-1.7 * dt);
     const heat = this.heat;
     const { left, bottom } = this.clear;
     const h = full - bottom;
@@ -160,9 +171,10 @@ export class CampScene {
     ctx.fillStyle = c.hill[5]; ctx.fillRect(0, ground + 5, w, full);
 
     // ── The fire's light on all of it ──
-    const flick = 1 + Math.sin(time * 9) * 0.03 + Math.sin(time * 14.3) * 0.025;
+    const flick = 1 + Math.sin(time * 9) * 0.03 + Math.sin(time * 14.3) * 0.025 + this.leap * 0.4;
     const fx = mid + 10 * k;
     const fy = ground + 5;
+    this.fire = { x: fx, y: fy };
     if (heat > 0.02) {
       const light = ctx.createRadialGradient(fx, fy - 14 * k, 4, fx, fy - 14 * k, 190 * k * flick);
       light.addColorStop(0, `rgba(255,176,82,${0.5 * heat})`); light.addColorStop(0.35, `rgba(255,140,60,${0.17 * heat})`); light.addColorStop(1, "rgba(255,130,50,0)");
@@ -187,7 +199,7 @@ export class CampScene {
       drawSleepingDog(ctx, mid + 54 * k, fy + 1, k, time, suit);
     }
     for (let i = 0; i < 7; i += 1) { ctx.fillStyle = i % 2 ? "#41535a" : "#2f4047"; ctx.beginPath(); ctx.ellipse(fx + (i - 3) * 6.4 * k, fy + 1 * k - Math.abs(Math.sin(i * 1.05)) * 0, 4 * k, 3 * k, 0, 0, 7); ctx.fill(); }
-    if (heat > 0.04) flames(ctx, fx, fy - 1 * k, k * (0.25 + heat * 0.75), time, 1.1);
+    if (heat > 0.04) flames(ctx, fx, fy - 1 * k, k * (0.25 + heat * 0.75) * (1 + this.leap * 0.9), time, 1.1);
     else { ctx.fillStyle = "#d9572f"; ctx.globalAlpha = 0.5 + Math.sin(time * 2) * 0.2; ctx.beginPath(); ctx.ellipse(fx, fy - 2 * k, 7 * k, 2 * k, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     limb(ctx, [[fx - 13 * k, fy], [fx + 11 * k, fy - 4 * k]], 4.6 * k, "#5a3418");
     limb(ctx, [[fx + 13 * k, fy], [fx - 10 * k, fy - 4 * k]], 4.6 * k, "#3d220d");

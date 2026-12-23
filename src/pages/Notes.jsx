@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
+import { useThrowAwayNote } from "@/hooks/useThrowAwayNote";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { useMedia } from "@/hooks/useMedia";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -87,7 +88,7 @@ export default function Notes() {
   const restoreRef = useRef(null);
 
   const noteMutation = useOfflineEntityMutation("Note");
-  const deletedNoteMutation = useOfflineEntityMutation("DeletedNote");
+  const { throwAway, bringBack } = useThrowAwayNote();
   const { createTask, updateTask, deleteTask } = useOfflineMutation();
 
   const notesQuery = useQuery({
@@ -199,9 +200,8 @@ export default function Notes() {
   };
 
   /**
-   * The note leaves the list at once and the rest happens behind it: a copy
-   * into Recently deleted, then the note itself. If the copy can't be made
-   * the note comes back, so nothing is ever lost without one.
+   * The note leaves the list at once and the rest happens behind it. If a
+   * copy can't be made for Recently deleted, the note comes back.
    */
   const deleteNote = async (listed) => {
     if (goingRef.current.has(listed.id)) return;
@@ -218,21 +218,7 @@ export default function Notes() {
       setMobilePane("list");
     }
 
-    const { id: _id, ...snapshot } = note;
-    const gone = (async () => {
-      const record = await deletedNoteMutation.create({
-        note_id: listed.id,
-        title: note.title || "",
-        content_json: note.content_json || "",
-        content_text: note.content_text || "",
-        schedule_json: note.schedule_json || "",
-        pinned: !!note.pinned,
-        tags: note.tags || [],
-        priority_id: note.priority_id || "",
-      });
-      await noteMutation.remove(listed.id);
-      return record;
-    })();
+    const gone = throwAway(note);
 
     showDeleteToast({
       label: "Note deleted",
@@ -240,9 +226,8 @@ export default function Notes() {
       onUndo: async () => {
         const record = await gone.catch(() => null);
         if (!record) return; // It never went: the note is already back.
-        const restored = await noteMutation.create(snapshot);
+        const restored = await bringBack(note, record);
         if (restored?.id) setOpenNoteId(restored.id);
-        if (record.id) await deletedNoteMutation.remove(record.id);
       },
     });
 

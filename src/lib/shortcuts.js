@@ -43,6 +43,7 @@ export const G_SEQUENCES = {
   n: "/Notes",
   s: "/Settings",
   m: "/Climb", // m for "mountain"
+  e: "/Expeditions",
 };
 
 /** How long a pending `g` prefix stays alive. */

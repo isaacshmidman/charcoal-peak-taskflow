@@ -19,6 +19,7 @@ const GO_TO = [
   ["d", "/Completed", "Go to completed tasks"],
   ["n", "/Notes", "Go to Notes"],
   ["m", "/Climb", "Go to the climb"],
+  ["e", "/Expeditions", "Go to your expeditions"],
   ["s", "/Settings", "Go to Settings"],
 ];
 

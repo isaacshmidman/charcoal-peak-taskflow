@@ -22,6 +22,7 @@ export const NAV_LABELS = {
   "/Groupings": "Tasks: board",
   "/Completed": "Tasks: completed",
   "/Climb": "The climb",
+  "/Expeditions": "Expeditions",
 };
 
 /** The three views of Tasks, in the order the switch shows them. */
@@ -144,7 +145,7 @@ export function isPlaceShown(path, hidden = readHiddenViews()) {
  */
 export function isGoToShown(path, hidden = readHiddenViews()) {
   // The climb has a switch of its own (lib/climb/shown.js).
-  if (path.startsWith("/Climb")) return climbShown();
+  if (path.startsWith("/Climb") || path.startsWith("/Expeditions")) return climbShown();
   if (!HIDEABLE_VIEWS.includes(path)) return true;
   return isPlaceShown(path, hidden);
 }

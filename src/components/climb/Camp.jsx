@@ -2,8 +2,9 @@
 /**
  * @file Camp: the end of the day. What got done is up there as a
  * constellation; what didn't can wait until tomorrow or be let go of; and
- * tomorrow's bag can be packed, with a feel for how heavy it is getting.
- * Then the fire is put out, and that's the day.
+ * tomorrow's bag can be packed, with a feel for how heavy it is getting,
+ * and its hours planned on a card, for whoever wants to. Then the fire is
+ * put out, and that's the day.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -29,7 +30,9 @@ import { cn } from "@/lib/utils";
 import { CampScene, NIGHT } from "./engine/camp";
 import { useStage } from "./engine/stage";
 import ClimbBar from "./ClimbBar";
+import RouteCard from "./RouteCard";
 
+const none = [];
 const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;
 const quiet = "rounded-full px-2.5 py-1 text-sm font-medium text-ink-200 outline-none transition-colors hover:bg-white/10 hover:text-ink-50 focus-visible:ring-2 focus-visible:ring-sun-400";
 
@@ -83,6 +86,12 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
     redraw.current();
   }, [scene, redraw, names, route.day, out, wide, panelWidth]);
   useEffect(() => sound.wind(() => 0.05), []);
+
+  /** Where the flames are in the window. */
+  const fire = () => {
+    const at = canvas.current?.getBoundingClientRect();
+    return at ? { x: at.left + scene.fire.x, y: at.top + scene.fire.y - 24 } : null;
+  };
 
   /** Move some to another day (or to none), with a way back. */
   const move = (list, due_date) => {
@@ -205,6 +214,7 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
                     <input value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Something for tomorrow" placeholder="Something for tomorrow" className="h-11 min-w-0 flex-1 bg-transparent !text-[17px] text-ink-50 outline-none placeholder:text-ink-300" />
                     <Button type="submit" variant="ghost" size="icon" aria-label="Put it in the bag" disabled={!adding.trim()} className="text-ink-50"><Plus className="h-5 w-5" /></Button>
                   </form>
+                  {keepsNotes && <RouteCard day={addDays(todayStart, 1)} bag={bag} notes={notes || none} ready={notesReady} fire={fire} onFed={() => scene.feed()} />}
                 </section>
 
                 {keepsNotes && (

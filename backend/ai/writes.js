@@ -1172,7 +1172,7 @@ const editTags = {
       logActivity(ctx, "edit_tags", `Removed #${savedRow.name} from the saved tags.`, {
         kind: "rows",
         entity: "SavedTag",
-        rows: [{ id: savedRow.id, before: { name: savedRow.name }, after_updated_date: null }],
+        rows: [{ id: savedRow.id, before: { name: savedRow.name, expedition_json: savedRow.expedition_json || "" }, after_updated_date: null }],
       });
       return { text: `Removed #${savedRow.name} from the saved tags. Tasks and notes that have it keep it.`, data: { changed: true } };
     }
@@ -1207,7 +1207,7 @@ const editTags = {
         const clash = saved.find((x) => x.id !== savedRow.id && lower(x.name) === lower(newName));
         if (clash) {
           deleteEntityRecord(ctx.db, { entityName: "SavedTag", ...scope, id: savedRow.id, config: ctx.config });
-          savedChange = { id: savedRow.id, before: { name: savedRow.name }, after_updated_date: null };
+          savedChange = { id: savedRow.id, before: { name: savedRow.name, expedition_json: savedRow.expedition_json || "" }, after_updated_date: null };
         } else {
           const updated = updateEntityRecord(ctx.db, { entityName: "SavedTag", ...scope, id: savedRow.id, input: { name: newName } });
           savedChange = { id: savedRow.id, before: { name: savedRow.name }, after_updated_date: String(updated.updated_date) };
