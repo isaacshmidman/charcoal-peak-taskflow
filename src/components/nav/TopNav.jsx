@@ -148,7 +148,7 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
           <span className="hidden truncate text-[1.375rem] font-bold tracking-[-0.03em] text-ink-900 dark:text-ink-100 lg:block">Zephyrly</span>
         </Link>
 
-        <nav aria-label="Main" className="-ml-3 flex min-w-0 flex-1 items-center">
+        <nav aria-label="Main" className="flex min-w-0 flex-1 items-center lg:-ml-3">
           {items.map((item) => {
             const active = !activeTag && navRouteFor(pathname) === item.path;
             const count = counts.byPath[item.path] || 0;

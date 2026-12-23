@@ -138,3 +138,14 @@ test("the task form's hills and its Date row are one and the same date", async (
   await page.getByTestId("task-form-submit").click();
   await expect.poll(async () => (await api.getState()).tasks[0]?.due_date).toBe("2026-12-17");
 });
+
+test("late at night the moon's glow doesn't make Home wider than the window", async ({ page }) => {
+  await installMockBackend(page, { tasks: [task("t", "Night train", { task_time: "10:00PM", task_end_time: "11:00PM" })], priorities: [priority] });
+  await at(page, "23:20");
+  for (const width of [390, 820, 1100]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/Home");
+    await expect(page.getByTestId("day-arc").getByTestId("sky-moon")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

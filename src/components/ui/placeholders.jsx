@@ -89,12 +89,13 @@ export function BlockRowsPlaceholder({ rows = 3 }) {
  * page's code after the first time it is opened). On a page that is all
  * picture, or has its list on it, there is only the heading: an outline
  * of rows would be a sheet of paper across the landscape.
- * @param {{ paper?: boolean }} props
+ * @param {{ frame?: "paper" | "whole" | "panes" }} props  as Layout.jsx has it
  */
-export function PagePlaceholder({ paper = true }) {
+export function PagePlaceholder({ frame = "paper" }) {
+  const paper = frame === "paper";
   return (
     <div data-testid="page-placeholder">
-      <header className="ds-page-head" role={paper ? undefined : "status"} aria-label={paper ? undefined : "Loading"} aria-hidden={paper || undefined}>
+      <header className={cn("ds-page-head", frame === "panes" && "lg:max-w-[var(--picture)]")} role={paper ? undefined : "status"} aria-label={paper ? undefined : "Loading"} aria-hidden={paper || undefined}>
         <div className={cn("flex min-h-[2.75rem] flex-col justify-center", breathe)}>
           <span className="block h-8 w-44 rounded-full bg-ink-900/10 dark:bg-white/10 sm:h-10" />
           <span className="mt-2 block h-3 w-24 rounded-full bg-ink-900/10 dark:bg-white/10" />

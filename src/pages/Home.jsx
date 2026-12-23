@@ -337,7 +337,8 @@ export default function Home() {
   const lead = isLoading ? NO_COUNT_YET : dayLead({ rows: data.schedule, minutes, today: data.today.length, late: data.overdue.length });
 
   return (
-    <div className="flex flex-1 flex-col" data-testid="home" data-editing={editing || undefined}>
+    // Edge to edge and clipped there: late in the day the moon's glow reaches past the window.
+    <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]" data-testid="home" data-editing={editing || undefined}>
       <PageHeader title={greeting(minutes)} sub={format(todayStart, "EEEE, MMMM d")}>
         {editing ? (
           <>

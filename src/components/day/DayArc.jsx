@@ -41,7 +41,7 @@ export default function DayArc({ rows, onOpen, height, names = false, body = 40,
   const [sunX, sunY] = place(minutes);
 
   return (
-    <div ref={ref} className={cn("relative", className)} style={{ height }} data-testid="day-arc">
+    <div ref={ref} className={cn("relative max-sm:overflow-x-clip", className)} style={{ height }} data-testid="day-arc">
       {width > 0 && (
         <>
           <svg width={width} height={height} aria-hidden="true" className="pointer-events-none absolute inset-0 text-ink-900 dark:text-ink-50">
@@ -76,7 +76,7 @@ export default function DayArc({ rows, onOpen, height, names = false, body = 40,
                   <span
                     className={cn(
                       "absolute flex flex-col leading-tight text-ink-900 dark:text-ink-50",
-                      label === "under" ? (underSun ? "top-[calc(50%+var(--clear))]" : "top-7") : "bottom-7",
+                      label === "under" ? (underSun ? "top-[calc(50%+var(--clear))]" : "top-7") : names ? "bottom-9" : "bottom-7",
                       toRight ? "right-1 items-end text-right" : toLeft ? "left-1 items-start text-left" : names ? "left-3 items-start text-left" : "left-1/2 -translate-x-1/2 items-center",
                       over && "opacity-65",
                     )}
