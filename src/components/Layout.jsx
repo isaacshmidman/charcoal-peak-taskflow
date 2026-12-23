@@ -10,8 +10,8 @@
  * A page begins with its own header (PageHeader.jsx), which stays put
  * while the page scrolls.
  */
-import { Suspense } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Suspense, useLayoutEffect } from "react";
+import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useOfflineData } from "@/hooks/useOfflineData";
 import { useAttachmentQueue } from "@/hooks/useAttachmentQueue";
@@ -31,7 +31,7 @@ import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isViewShown } from "@/lib/navigation";
 
 /** Pages that are all picture. The rest are paper with the picture beside them. */
-const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar"]);
+const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar", "/RecentlyDeleted"]);
 /** Pages that stand on hills, with a picture of their own beside them. */
 const LAND = new Set(["/Today"]);
 
@@ -46,6 +46,7 @@ const PAGE_WIDTH = {
   "/Home": "max-w-none",
   "/Today": "max-w-none",
   "/Completed": "max-w-none",
+  "/RecentlyDeleted": "max-w-none",
 };
 
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
@@ -54,6 +55,12 @@ const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calenda
 export default function Layout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  // A place opens at its top. Going back leaves the browser to put it where it was.
+  const how = useNavigationType();
+  useLayoutEffect(() => {
+    if (how !== "POP") window.scrollTo(0, 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   const { items, defaultNav, tagsTo, showTags } = useNavItems();
   const counts = useNavCounts();
   const online = useOnlineStatus();

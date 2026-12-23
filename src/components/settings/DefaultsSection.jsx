@@ -3,7 +3,7 @@
  * @file The Appearance page: how Zephyrly looks, how it opens, and the
  * order of its places.
  *
- *   Theme                 four pictures of the app: with the day, system, light, dark
+ *   Theme                 four views of the hills (ThemeCards.jsx)
  *   When Zephyrly opens   the page it starts on, and the view each place
  *                         with more than one view (Tasks, Calendar) opens in
  *   Places and views      which pages are on, and the navigation's
@@ -17,7 +17,6 @@
  * `defaultCalendarView` key the Calendar page reads when it opens.
  */
 import { useState } from "react";
-import { Check } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   HIDEABLE_VIEWS,
@@ -34,9 +33,9 @@ import {
   shownTaskViews,
 } from "@/lib/navigation";
 import Switch from "./SettingsToggle";
+import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
 import { fullClock } from "@/lib/day-picture";
-import { useTheme } from "@/lib/ThemeProvider";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
 import { ReorderButtons, SettingRow, SettingsSection, settingsHint, settingsTag } from "./parts";
@@ -49,13 +48,6 @@ const CALENDAR_VIEWS = [
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
   { value: "year", label: "Year" },
-];
-
-const THEMES = [
-  { value: "sun", label: "With the day", says: "Dark after sunset" },
-  { value: "system", label: "System", says: "Matches device" },
-  { value: "light", label: "Light", says: "Always light" },
-  { value: "dark", label: "Dark", says: "Always dark" },
 ];
 
 /** What each view of Tasks is, in a few words, under its name. */
@@ -75,35 +67,6 @@ function getSavedCalendarView() {
   return "month";
 }
 
-/**
- * A small picture of the app in one theme: the hills with the sun or the
- * moon over them, and the page beside. Its colours are the theme's own
- * and stay put whichever theme the page around it is in, which is the
- * point of it.
- */
-function ThemePicture({ dark }) {
-  const c = dark
-    ? { sky: "#05131a", low: "#173543", far: "#2a5160", near: "#0f2a37", paper: "#0d2430", ink: "#e9f3ee", line: "#2c4d5a", orb: "#f2ead2" }
-    : { sky: "#a6d2e0", low: "#e4f1dc", far: "#7fb4b6", near: "#10414b", paper: "#f1f5ef", ink: "#062a33", line: "#b9d0cd", orb: "#ffbf2e" };
-  return (
-    <svg aria-hidden viewBox="0 0 120 80" preserveAspectRatio="xMinYMid slice" className="h-full min-w-0 flex-1" style={{ background: c.paper }}>
-      <path d="M0 0H44V80H0z" fill={c.sky} />
-      <path d="M0 30H44V80H0z" fill={c.low} opacity=".55" />
-      <circle cx="25" cy="22" r="7.5" fill={c.orb} />
-      {dark && <circle cx="28.5" cy="19.5" r="6.4" fill={c.sky} />}
-      <path d="M0 52C8 40 14 44 22 49S36 38 44 44V80H0z" fill={c.far} />
-      <path d="M0 66C12 56 24 68 44 58V80H0z" fill={c.near} />
-      <path d="M54 15h25" stroke={c.ink} strokeWidth="5" strokeLinecap="round" />
-      {[32, 47, 62].map((y, i) => (
-        <g key={y}>
-          <circle cx="55" cy={y} r="3.6" fill={i === 0 ? "#ffbf2e" : "none"} stroke={i === 0 ? "#ffbf2e" : c.ink} strokeWidth="1.4" />
-          <path d={`M65 ${y}h${[34, 26, 38][i]}`} stroke={c.line} strokeWidth="3.4" strokeLinecap="round" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 /** What "With the day" goes by today, on the person's own clock. */
 function sunSays({ sunrise, sunset, always }) {
   const today = always
@@ -113,7 +76,6 @@ function sunSays({ sunrise, sunset, always }) {
 }
 
 export default function DefaultsSection() {
-  const { appearance, setAppearance } = useTheme();
   const { sun } = useSky();
   const [navOrder, setNavOrder] = useState(readNavOrder);
   const [hidden, setHidden] = useState(readHiddenViews);
@@ -158,53 +120,7 @@ export default function DefaultsSection() {
   return (
     <>
       <SettingsSection label="Theme" footnote={sunSays(sun)}>
-        <div role="group" aria-label="Theme" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-          {THEMES.map((theme) => {
-            const chosen = appearance === theme.value;
-            return (
-              <button
-                key={theme.value}
-                type="button"
-                aria-pressed={chosen}
-                aria-label={`${theme.label} theme`}
-                data-testid={`theme-${theme.value}`}
-                onClick={() => setAppearance(theme.value)}
-                className={cn(
-                  "group flex min-w-0 flex-col rounded-[1.25rem] border-2 bg-surface-card p-1.5 text-left outline-none transition-colors",
-                  chosen
-                    ? "border-ink-900 dark:border-sun-400"
-                    : "border-border-hairline hover:border-ink-300 focus-visible:border-ink-400 dark:hover:border-night-line-bold dark:focus-visible:border-ink-500",
-                )}
-              >
-                <span className="flex h-[4.5rem] overflow-hidden rounded-[0.9rem]">
-                  {theme.value === "system" || theme.value === "sun" ? (
-                    <>
-                      <ThemePicture dark={false} />
-                      <ThemePicture dark />
-                    </>
-                  ) : (
-                    <ThemePicture dark={theme.value === "dark"} />
-                  )}
-                </span>
-                <span className="flex items-start justify-between gap-1.5 px-1 pb-0.5 pt-2">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-ink-900 dark:text-ink-100">{theme.label}</span>
-                    <span className="mt-0.5 block text-xs text-ink-500 dark:text-ink-400">{theme.says}</span>
-                  </span>
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
-                      chosen ? "bg-ink-900 text-ink-50 dark:bg-sun-400 dark:text-ink-950" : "border border-border-strong",
-                    )}
-                  >
-                    {chosen && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <ThemeCards />
       </SettingsSection>
 
       <SettingsSection

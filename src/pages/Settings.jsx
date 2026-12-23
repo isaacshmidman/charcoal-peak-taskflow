@@ -2,7 +2,7 @@
 /**
  * @file Settings: two quick switches, and a list of sections (SECTIONS).
  *
- * On a phone and a tablet the list is on the page, under the switches;
+ * On a phone and a tablet the page is the list, a hill to a group;
  * choosing a section sets `activeSection` and the section takes the
  * page's place, and its back arrow clears it and puts the scroll back.
  * On a wide screen the same list is on the hills beside the page and
@@ -21,11 +21,12 @@
  *                                main) so the back-stack feels natural
  *   - "export"                → ExportSection (download a ZIP of it all,
  *                                or restore one)
- *   - "recentlyDeleted"       → RecentlyDeleted (renders its own
- *                                chrome; we just route to it)
+ *
+ * Recently deleted is a page of its own, all picture: its row goes there,
+ * and coming back finds the list where it was left.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
   Calendar,
@@ -42,7 +43,7 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import PageHeader from "@/components/PageHeader";
 import Picture from "@/components/sky/Picture";
-import { Ridge } from "@/components/sky/Scene";
+import { Journey, Ridge } from "@/components/sky/Scene";
 import { useWide } from "@/hooks/useWide";
 import { cn } from "@/lib/utils";
 import {
@@ -55,7 +56,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import RecentlyDeleted from "@/pages/RecentlyDeleted";
 import IntegrationsPanel from "@/components/settings/IntegrationsPanel";
 import NotificationsPanel from "@/components/settings/NotificationsPanel";
 import AdvancedNotificationSettings from "@/components/settings/AdvancedNotificationSettings";
@@ -71,6 +71,7 @@ import DefaultsSection from "@/components/settings/DefaultsSection";
 import PrioritiesSection from "@/components/settings/PrioritiesSection";
 import TagsSection from "@/components/settings/TagsSection";
 import CalendarOrderSection from "@/components/settings/CalendarOrderSection";
+import ThemeCards from "@/components/settings/ThemeCards";
 import QuickThemeToggle from "@/components/settings/QuickThemeToggle";
 import QuickNotificationsToggle from "@/components/settings/QuickNotificationsToggle";
 import { SettingsLink, SettingsSection } from "@/components/settings/parts";
@@ -123,7 +124,7 @@ const SECTIONS = [
     links: [
       { id: "files", icon: FolderOpen, label: "Files", subtitle: "Search attachments and check storage" },
       { id: "export", icon: Download, label: "Export & restore", subtitle: "Download everything as a .zip, or bring one back" },
-      { id: "recentlyDeleted", icon: Trash2, label: "Recently deleted", subtitle: "Bring back or clear what you've deleted" },
+      { id: "recentlyDeleted", path: "/RecentlyDeleted", icon: Trash2, label: "Recently deleted", subtitle: "Bring back or clear what you've deleted" },
     ],
   },
   {
@@ -170,15 +171,65 @@ function SectionHills({ active, isPlus, onOpen }) {
   );
 }
 
+/** Log out is a row like the others, not a red button in the header: it is the last thing here, and it asks first. */
+function LogOutRow({ onLogOut }) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <button
+          type="button"
+          className="flex w-full items-center gap-3 bg-surface-card px-4 py-3 text-left transition-colors hover:bg-ink-50 dark:hover:bg-night-raised"
+        >
+          <LogOut className="w-5 h-5 shrink-0 text-ink-500 dark:text-ink-400" />
+          <span className="flex-1 text-sm font-medium text-ink-900 dark:text-ink-100">Log out</span>
+        </button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Log out of Zephyrly?</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onLogOut()}>Log out</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function LegalLinks({ className }) {
+  return (
+    <p className={cn("text-xs text-ink-500 dark:text-ink-400", className)} data-testid="settings-legal-links">
+      <Link to="/terms" className="underline underline-offset-2 hover:text-ink-700 dark:hover:text-ink-200">Terms</Link>
+      {" · "}
+      <Link to="/privacy" className="underline underline-offset-2 hover:text-ink-700 dark:hover:text-ink-200">Privacy</Link>
+    </p>
+  );
+}
+
+/** A group of sections as a hill, on a phone and a tablet. */
+function Hill({ label, on, seed, trees = 0, last = false, children }) {
+  return (
+    <section aria-label={label} className={cn("land relative", `land-${on}`, on >= 2 && "dark", last ? "flex-1 pb-32" : "pb-12")}>
+      <Ridge on={on} seed={seed} height={34} width={560} trees={trees} treeHeight={22} />
+      <div className="mx-auto max-w-xl px-1.5">
+        {label && <h2 className="px-4 pb-1 pt-1 text-lg font-semibold tracking-[-0.02em]">{label}</h2>}
+        {children}
+      </div>
+    </section>
+  );
+}
+
 // ── Page ────────────────────────────────────────────────────────
 
 export default function Settings() {
-  /** @type {[null | "appearance" | "tasks" | "calendars" | "notifications" | "advancedNotifications" | "files" | "export" | "recentlyDeleted", any]} */
+  /** @type {[null | "appearance" | "tasks" | "calendars" | "notifications" | "advancedNotifications" | "files" | "export", any]} */
   const [activeSection, setActiveSection] = useState(null);
   const scrollPosRef = useRef(0);
-  const pendingScrollRestoreRef = useRef(null);
   const { user, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const pendingScrollRestoreRef = useRef(location.state?.listAt ?? null);
   const { isPlus } = useBilling();
   const wide = useWide();
 
@@ -229,6 +280,13 @@ export default function Settings() {
 
   // Helpers for card → sub-page navigation.
   const openSection = (id) => {
+    const path = SECTIONS.flatMap((group) => group.links).find((link) => link.id === id)?.path;
+    if (path) {
+      // Left on this visit's own entry, for the way back.
+      if (activeSection === null) navigate(".", { replace: true, state: { listAt: window.scrollY } });
+      navigate(path);
+      return;
+    }
     if (activeSection === null) scrollPosRef.current = window.scrollY;
     setActiveSection(id);
   };
@@ -334,76 +392,52 @@ export default function Settings() {
       );
     }
 
-    if (activeSection === "recentlyDeleted") {
+    // The server's own health: for the person who runs it, nobody else.
+    const server = user?.role === "admin" ? <SettingsSection label="Server"><ServerSection /></SettingsSection> : null;
+
+    if (wide) {
       return (
-        <RecentlyDeleted onBack={returnToMain} />
+        <div>
+          <PageHeader title="Settings" sub={user?.email || "..."} />
+          <div className={cn(column, "space-y-8 pt-3")}>
+            {/* The two things changed most often, without opening a section. */}
+            <SettingsSection label="Theme"><ThemeCards /></SettingsSection>
+            <div className="ds-list"><QuickNotificationsToggle /></div>
+            {server}
+            <SettingsGroup label="Account"><LogOutRow onLogOut={logout} /></SettingsGroup>
+          </div>
+          <LegalLinks className={cn(column, "mt-6 px-1")} />
+        </div>
       );
     }
 
+    // On a phone and a tablet the page itself is the hills.
     return (
       <div>
-        <PageHeader title="Settings" sub={user?.email || "..."} />
-
-        <div className={cn(column, "space-y-7 pt-5 lg:pt-3")}>
-          {/* The two things changed most often, without opening a section. */}
-          <div className="ds-list">
-            <QuickThemeToggle />
-            <QuickNotificationsToggle />
-          </div>
-
-          {!wide && SECTIONS.slice(0, -1).map(({ label, links }) => (
-            <SettingsGroup key={label} label={label}>
+        <PageHeader title="Settings" sub={user?.email || "..."} band={null} />
+        <div className="relative -mx-[var(--gutter)] -mb-28 flex min-h-[calc(100dvh-10rem)] flex-col overflow-x-clip pt-28" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 6rem, var(--sky-low) 9rem)" }}>
+          <Journey size={40} unit="px" top={26} bottom={64} glow={0.6} />
+          <Hill on={0} seed={31}>
+            <div className="ds-list">
+              <QuickThemeToggle />
+              <QuickNotificationsToggle />
+            </div>
+          </Hill>
+          {SECTIONS.map(({ label, links }, i) => (
+            <Hill key={label} label={label} on={i + 1 + (i > 1 ? 1 : 0)} seed={[8, 22, 5, 13][i]} trees={[0, 8, 0, 9][i]} last={i === SECTIONS.length - 1}>
               {links.map((link) => (
-                <SettingsLink key={link.id} icon={link.icon} label={link.label} subtitle={link.subtitle} onClick={() => openSection(link.id)} />
+                <SettingsLink key={link.id} icon={link.icon} label={link.label} subtitle={(isPlus && link.plusSubtitle) || link.subtitle} onClick={() => openSection(link.id)} />
               ))}
-            </SettingsGroup>
+              {i === SECTIONS.length - 1 && (
+                <>
+                  <LogOutRow onLogOut={logout} />
+                  {server && <div className="pt-6">{server}</div>}
+                  <LegalLinks className="px-4 pt-6" />
+                </>
+              )}
+            </Hill>
           ))}
-
-          {/* The server's own health: for the person who runs it, nobody else. */}
-          {user?.role === "admin" ? (
-            <SettingsSection label="Server">
-              <ServerSection />
-            </SettingsSection>
-          ) : null}
-
-          <SettingsGroup label="Account">
-            {!wide && SECTIONS.at(-1).links.map((link) => (
-              <SettingsLink key={link.id} icon={link.icon} label={link.label} subtitle={(isPlus && link.plusSubtitle) || link.subtitle} onClick={() => openSection(link.id)} />
-            ))}
-            {/* Log out is a row like the others, not a red button in the
-                header: it is the last thing here, and it asks first. */}
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <button
-                  type="button"
-                  className="w-full flex items-center gap-3 bg-surface-card px-4 py-3 hover:bg-ink-50 dark:hover:bg-night-raised transition-colors text-left"
-                >
-                  <LogOut className="w-5 h-5 shrink-0 text-ink-500 dark:text-ink-400" />
-                  <span className="flex-1 text-sm font-medium text-ink-900 dark:text-ink-100">Log out</span>
-                </button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Log out of Zephyrly?</AlertDialogTitle>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => logout()}>Log out</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </SettingsGroup>
         </div>
-
-        <p className={cn(column, "mt-6 text-center text-xs text-ink-400 dark:text-ink-500 lg:px-1 lg:text-left")} data-testid="settings-legal-links">
-          <Link to="/terms" className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300">
-            Terms
-          </Link>
-          {" · "}
-          <Link to="/privacy" className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300">
-            Privacy
-          </Link>
-        </p>
       </div>
     );
   }
