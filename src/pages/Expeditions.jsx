@@ -12,7 +12,8 @@
 import { useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import Expedition from "@/components/climb/expedition/Expedition";
-import Expeditions, { expeditionPath } from "@/components/climb/expedition/Expeditions";
+import Expeditions from "@/components/climb/expedition/Expeditions";
+import { expeditionPath } from "@/components/climb/expedition/paths";
 import SetOff from "@/components/climb/expedition/SetOff";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";

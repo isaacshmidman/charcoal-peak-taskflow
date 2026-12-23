@@ -6,11 +6,16 @@
  * scrolls inside its own column.
  */
 import { forwardRef } from "react";
+import { Link } from "react-router-dom";
+import { Flag } from "lucide-react";
 import { RowPresence } from "@/components/ui/row-presence";
 import { Peak } from "@/components/sky/Scene";
 import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
+import { useClimb } from "@/components/climb/ClimbContext";
+import { expeditionPath } from "@/components/climb/expedition/paths";
+import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSorted } from "./useSorted";
 
 /** Each mountain's two faces, so neighbours tell apart. */
@@ -26,7 +31,7 @@ const FEET = [5, 18, 31, 44].map((seed) => {
   return { ground: hillPath(line, H + 2), trees: treesOn(line, { count: 9, height: 30, seed }) };
 });
 
-function TagMountain({ tag, tasks, share, index, priorities, sorting, isLate, ...card }) {
+function TagMountain({ tag, way, tasks, share, index, priorities, sorting, isLate, ...card }) {
   const list = useGrowingList(useSorted(tasks, sorting));
   const face = FACES[index % FACES.length];
   const foot = FEET[index % FEET.length];
@@ -47,6 +52,11 @@ function TagMountain({ tag, tasks, share, index, priorities, sorting, isLate, ..
         <h3 className="truncate text-[1.55rem] font-semibold leading-tight tracking-[-0.025em] text-ink-50" title={tag}>
           {tag} <span className="text-base font-normal tracking-normal tabular-nums text-ink-300">{tasks.length}</span>
         </h3>
+        {way && (
+          <Link to={expeditionPath(tag)} aria-label={`The expedition: ${way.at} of ${way.total} steps up`} title="Go to the expedition" className="absolute bottom-full left-1/2 mb-6 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--hill-5)] px-3 text-sm font-medium tabular-nums text-ink-50 outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring">
+            <Flag className="h-3.5 w-3.5 text-sun-300" aria-hidden="true" />{way.at}/{way.total}
+          </Link>
+        )}
       </header>
       {/* Only up-and-down is held here: a sideways swipe over a list has to
           reach the board. */}
@@ -64,6 +74,8 @@ function TagMountain({ tag, tasks, share, index, priorities, sorting, isLate, ..
 
 /** @type {import("react").ForwardRefExoticComponent<any>} */
 const TagBoard = forwardRef(function TagBoard({ groups, ...rest }, ref) {
+  const { shown } = useClimb();
+  const { all } = useExpeditions();
   const most = Math.max(1, ...groups.map((group) => group.tasks.length));
   return (
     <div
@@ -74,7 +86,7 @@ const TagBoard = forwardRef(function TagBoard({ groups, ...rest }, ref) {
       className="relative -mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-[9rem] [scrollbar-color:var(--border-strong)_transparent] sm:snap-none sm:pt-[13rem]"
     >
       {groups.map(({ tag, tasks }, index) => (
-        <TagMountain key={tag} tag={tag} tasks={tasks} share={tasks.length / most} index={index} {...rest} />
+        <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={tasks.length / most} index={index} {...rest} />
       ))}
     </div>
   );

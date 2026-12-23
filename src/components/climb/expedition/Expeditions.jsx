@@ -16,10 +16,8 @@ import { stepsOf, timeLeft, whereabouts } from "@/lib/climb/expedition";
 import { SHAPES, path } from "@/lib/climb/mountains";
 import ClimbBar from "../ClimbBar";
 import MiniMountain from "./MiniMountain";
+import { expeditionPath } from "./paths";
 import "./expedition.css";
-
-/** Where the page of one is. @param {string} name */
-export const expeditionPath = (name) => `/Expeditions?to=${encodeURIComponent(name)}`;
 
 /** Tags with enough still to do to be one. */
 function couldBe(tags, tasks) {

@@ -17,6 +17,7 @@ import { subDays } from "date-fns/subDays";
 import TaskForm from "@/components/tasks/TaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
+import ExpeditionDoor from "@/components/climb/expedition/ExpeditionDoor";
 import { useTagFilter } from "@/hooks/useTagFilter";
 import { hasTag, isOverdue } from "@/lib/task-views";
 import { fromDateStr, toDateStr } from "@/lib/dates";
@@ -290,6 +291,7 @@ export default function Groupings() {
             <TasksViewSwitch className="flex-1 sm:flex-none" />
             {/* Columns by date or by tag. Within one tag there is only
                 the one way to divide it, so the choice goes away. */}
+            {onlyTag && <ExpeditionDoor tag={onlyTag} />}
             {!onlyTag && (
               <div className="ds-seg flex-1 sm:flex-none" role="group" aria-label="Columns">
                 {VIEWS.map(([key, label]) => (

@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useMedia } from "@/hooks/useMedia";
 import Company from "@/components/company/Company";
 import { ClimbDoor } from "@/components/climb/MiniClimb";
+import OnHorizon, { useOnHorizon } from "@/components/climb/expedition/OnHorizon";
 import { cn } from "@/lib/utils";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -378,6 +379,8 @@ export default function Home() {
   const { places, rows } = useMemo(() => layRows(layout, columns), [layout, columns]);
   const hills = hillsFor(Math.max(1, rows));
   const ridge = isPhone ? 34 : 52;
+  // The next expedition stands on the horizon.
+  const far = useOnHorizon();
 
   return (
     // Edge to edge and clipped there: late in the day the moon's glow reaches past the window.
@@ -458,7 +461,7 @@ export default function Home() {
 
       {/* The land: a hill for each row of blocks, and the last one is the ground underfoot. */}
       <div
-        className={cn("relative -mx-[var(--gutter)] grid flex-1 px-[var(--gutter)]", editing ? "mt-16" : "mt-16 sm:mt-24", isLoading && "animate-pulse motion-reduce:animate-none")}
+        className={cn("relative -mx-[var(--gutter)] grid flex-1 px-[var(--gutter)]", editing ? "mt-16" : far && isPhone ? "mt-24" : "mt-16 sm:mt-24", isLoading && "animate-pulse motion-reduce:animate-none")}
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.max(1, rows) - 1}, auto) 1fr`, columnGap: columns === 6 ? 44 : 32 }}
         {...(isLoading ? { role: "status", "aria-label": "Loading", "aria-busy": true, "data-testid": "placeholder" } : null)}
       >
@@ -466,6 +469,9 @@ export default function Home() {
         <div aria-hidden="true" className="relative -mx-[var(--gutter)]" style={{ gridRow: 1, gridColumn: "1 / -1" }}>
           <Ridge behind on={0} seed={11} height={isPhone ? 92 : 190} />
           {hills[0] > 1 && <Ridge behind on={1} seed={17} height={isPhone ? 66 : 128} />}
+        </div>
+        <div className="relative -mx-[var(--gutter)]" style={{ gridRow: 1, gridColumn: "1 / -1" }}>
+          {far && !editing && !isLoading && <OnHorizon way={far} phone={isPhone} style={isPhone ? { right: "2%" } : { left: "27%" }} />}
         </div>
         {hills.map((on, i) => (
           <Land

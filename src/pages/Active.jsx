@@ -16,6 +16,7 @@ import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
+import ExpeditionDoor from "@/components/climb/expedition/ExpeditionDoor";
 import { useTagFilter } from "@/hooks/useTagFilter";
 import { hasTag, isOverdue } from "@/lib/task-views";
 import { finishedThisWeek } from "@/lib/home-blocks";
@@ -205,7 +206,7 @@ export default function Active() {
         back={tag ? () => navigate("/Active") : undefined}
         backLabel="All tasks"
         band={isLoading || activeTasks.length ? <TrailBand /> : undefined}
-        below={<div className="mt-3 flex"><TasksViewSwitch className="flex-1 sm:flex-none" /></div>}
+        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" />{tag && <ExpeditionDoor tag={tag} />}</div>}
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="active" />

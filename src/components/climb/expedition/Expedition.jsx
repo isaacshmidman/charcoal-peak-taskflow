@@ -69,7 +69,7 @@ export default function Expedition({ way, today, ui }) {
   const { total, at, camps, atTop, stored, name } = way;
 
   const tall = useMemo(
-    () => (width ? tallMountain({ steps: total, camps, width, seed: nameSeed(name), left: wide ? 372 : 0, sky: wide ? 330 : 370 }) : null),
+    () => (width ? tallMountain({ steps: total, camps, width, seed: nameSeed(name), left: wide ? 372 : 0, sky: wide ? 372 : 384 }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [total, width, wide, name],
   );
@@ -258,7 +258,7 @@ export default function Expedition({ way, today, ui }) {
         {cheer && (
           <motion.div
             role="status"
-            className="pointer-events-none absolute inset-x-0 top-[24%] z-30 flex justify-center lg:left-[23rem]"
+            className={cn("pointer-events-none absolute inset-x-0 z-30 flex justify-center lg:left-[23rem]", cheer === "The top!" ? "top-[64%]" : "top-[24%]")}
             initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.6, y: 30 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, y: -24 }}

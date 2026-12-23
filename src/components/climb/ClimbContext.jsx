@@ -5,7 +5,7 @@
  * navigation and Home. It is also where the app notices that something
  * was just finished, on whatever page, and says how far up that got you.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
@@ -17,6 +17,7 @@ import { setGloom } from "@/hooks/useSky";
 import { climbShown, subscribeToClimbShown } from "@/lib/climb/shown";
 import * as sound from "@/lib/climb/sound";
 import { tellCompany } from "@/components/company/company-news";
+import ExpeditionNews from "./expedition/ExpeditionNews";
 import FinishBurst from "./FinishBurst";
 
 const Climb = createContext(null);
@@ -69,6 +70,8 @@ export function ClimbProvider({ children }) {
     };
   }, []);
 
+  const justPressed = useCallback(() => Date.now() - press.current.at <= JUST_PRESSED, []);
+
   const [burst, setBurst] = useState(null);
   const before = useRef(null);
   useEffect(() => {
@@ -77,13 +80,13 @@ export function ClimbProvider({ children }) {
     // Only something finished just now, by hand: not yesterday turning into
     // today, and not what another device or an AI app finished meanwhile.
     if (!was || !ready || was.day !== route.day || route.at <= was.at) return;
-    if (Date.now() - press.current.at > JUST_PRESSED) return;
+    if (!justPressed()) return;
     const metres = route.climbed - was.climbed;
     if (metres <= 0) return;
     tellCompany("hooray");
     if (window.location.pathname !== "/Climb") sound.ledge();
     setBurst({ key: Date.now(), x: press.current.x, y: press.current.y, metres, top: route.at === route.stops.length, name: route.name, climbed: route.climbed });
-  }, [route, ready]);
+  }, [route, ready, justPressed]);
 
   const value = useMemo(
     () => ({ route, ready, shown, tasks, priorities, hidden, todayStart }),
@@ -92,6 +95,7 @@ export function ClimbProvider({ children }) {
   return (
     <Climb.Provider value={value}>
       {children}
+      {shown && <ExpeditionNews justPressed={justPressed} />}
       {shown && <FinishBurst burst={burst} onGone={() => setBurst(null)} />}
     </Climb.Provider>
   );
