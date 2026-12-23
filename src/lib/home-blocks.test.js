@@ -10,6 +10,7 @@ import {
   dayAgenda,
   eventDays,
   finishedThisWeek,
+  layRows,
   monthGrid,
   moveBlock,
   moveBlockTo,
@@ -308,5 +309,22 @@ describe("what the Home blocks show", () => {
       { id: "c", pinned: true, updated_date: "2026-11-13T10:00:00Z" },
     ];
     expect(ids(pinnedNotes(notes))).toEqual(["c", "a"]);
+  });
+});
+
+describe("layRows: which hill a block is on", () => {
+  const blocks = (...sizes) => sizes.map((size, i) => ({ id: `b${i}`, size }));
+  const rows = (layout, columns) => layRows(layout, columns).places.map((place) => place.row);
+
+  it("fills a laptop's six columns, and starts a new row when the next doesn't fit", () => {
+    expect(rows(blocks("half", "half", "third", "third", "third", "full"), 6)).toEqual([0, 0, 1, 1, 1, 2]);
+    expect(rows(blocks("third", "full", "half"), 6)).toEqual([0, 1, 2]);
+    expect(layRows(blocks("third", "half"), 6)).toEqual({ places: [{ row: 0, column: 0, span: 2 }, { row: 0, column: 2, span: 3 }], rows: 1 });
+  });
+
+  it("has two columns on a tablet and one on a phone, and no rows when there is nothing", () => {
+    expect(rows(blocks("half", "third", "full", "half"), 2)).toEqual([0, 0, 1, 2]);
+    expect(rows(blocks("full", "third"), 1)).toEqual([0, 1]);
+    expect(layRows([], 6).rows).toBe(0);
   });
 });

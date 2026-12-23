@@ -27,7 +27,11 @@ nothing is said only by the picture: the same thing is always in words too.
 | A cloud (`.cloud`) | Something with no date: a note, a task without a day. |
 | The sun or the moon | Now. On Today's day, the calendar's now-line, a schedule. |
 | A lit window | A task finished (Home, Completed). |
-| The path up the mountain (Tasks) | The open tasks in the list's order, late ones red; the flag is an empty list. |
+| Height | How much: a tag's mountain is its open tasks, a month's is what was finished in it, the ground under a day in the calendar is what it has at no particular time, the ground in Files is the room used. |
+| The path up the mountain (Tasks) | The open tasks in the list's order, late ones red; the flag at the top is an empty list. On a phone the path is the list's own, through its tick boxes. |
+| A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
+| Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
+| Night with a lighthouse | Search. |
 | Orange-red (`flag`) | The main thing to press, and the line at now. |
 
 ## The sky
@@ -51,17 +55,26 @@ nothing is said only by the picture: the same thing is always in words too.
 
 ## The page
 
-`Layout.jsx` gives a page one of three frames (`data-frame`):
+`Layout.jsx` gives a page one of four frames (`data-frame`):
 
 - **Paper** (most pages): on a wide screen the picture is at the left
   (`--picture`) and the page is a sheet of paper beside it. A page may put
-  something of its own on the picture (`sky/Picture.jsx`): Today its day,
-  Tasks its path, Settings its sections. Narrower than that, the page's
+  something of its own on the picture (`sky/Picture.jsx`): Tasks its path, Settings its sections. Narrower than that, the page's
   title is on the sky, with a strip of hills (`SkyBand`) under it.
-- **Whole** (Home, the board, the calendar): the landscape fills the
-  window and the page is part of it.
+  Settings itself is hills there, a hill to a group.
+- **Whole** (Home, the board, Completed, Recently deleted, the calendar):
+  the landscape fills the window and the page is part of it.
+- **Land** (Today): the day at the left, and the page is sky and hills.
 - **Panes** (Notes): the list is on the picture, the note is the paper,
   and the divider between them moves the paper's edge.
+
+**A page on the land is made of `sky/HillSection.jsx`**: a named part of
+the page that is a hill, its ridge rising over the one before, far ones
+first. Its name is at the left on a wide screen and above the rest on a
+narrow one. `Land` and `Ridge` (`sky/Scene.jsx`) are the hill without the
+heading, `Peak` a mountain, `hillsFor(n)` which hills to use for n parts.
+Each hill is one flat colour, so what is on it is as easy to read as on
+paper. A page of paper with nothing on it shows a view (`sky/EmptyScene.jsx`).
 
 Words on the sky go inside `.on-sky`, words on a hill inside `.land
 .land-N` (which sets the surface, the hairlines and the quiet greys).
@@ -94,7 +107,9 @@ Rules:
 - **Yellow highlight inside a note still means "this is a task."**
 - **Red is for trouble only**: overdue, delete, errors.
 - **Priority colours** belong to the person (they pick them in Settings).
-  In a list they colour the ring of the tick box (`colorCheck`); on the
+  In a list each is a small flag after the title (`tasks/Flag.jsx`,
+  `colorFlag`), an outline for the plain one; tick boxes are all one
+  colour. On the
   calendar they tint the chip and run at full strength down its left edge
   (`colorEdge`). A calendar's own colour is thinned with `--chip` and
   `--tint`, which know what the chip is lying on.
@@ -119,7 +134,10 @@ its address so links and Back land where they meant.
   page, whatever its frame.
 - **On a phone: a tab bar** (`nav/PhoneTabs.jsx`). A word under every
   icon. The first three places, adding in the middle, and More for the
-  rest.
+  rest: search, the other places and the tags, as hills over the bar.
+- **Search everything** (`CommandPalette.jsx`, also Ctrl or Cmd K) is the
+  whole window at night whatever the hour or the theme: tasks, notes, then
+  things to do and places to go.
 - **One "New task" button**, in the navigation. Pages don't have their
   own; they hear `SHORTCUT_EVENTS.newTask`.
 - **Tags are places too.** A tag opens Tasks narrowed to it (`?tag=`), and
@@ -144,7 +162,7 @@ its address so links and Back land where they meant.
   `shownTaskViews`) rather than listing places by hand, or a new list of
   places will offer pages people turned off.
 - **Appearance is per device** (`settings/DefaultsSection.jsx`): theme
-  as four pictures of the app, how it opens, which places are on and
+  as four views of the hills (`ThemeCards.jsx`), how it opens, which places are on and
   their order. The
   pictures use fixed palette colours on purpose; they are the one place
   a light surface is drawn in dark mode.
@@ -162,7 +180,23 @@ The list is the page. Beside it (above it, on a phone and a tablet) is the
 day itself, from sunrise to a while after sunset, with everything that has
 a time on it and the sun where it is now (`day/DayColumn.jsx`, `DayArc.jsx`;
 the arithmetic is `src/lib/day-picture.js`). What is left from before is
-part of the list, and one line over it brings it all to today, with Undo.
+on a nearer hill of its own, "Still with you", and one press brings it all
+to today, with Undo.
+
+## The board, Completed and the calendar
+
+- **By date** (`board/DateBoard.jsx`): a hill for each stretch of time,
+  Later the farthest, and tasks with no date on clouds. A task carried to
+  another hill gets that day, one carried up to the clouds loses it; both
+  can be undone. A long hill shows its first rows and says how many more.
+- **By tag** (`board/TagBoard.jsx`): a mountain for each tag, as tall as
+  its open tasks, side by side; the page never scrolls, the row does.
+- **Completed**: this week, last week and before, each a hill with a
+  village, a window lit for each task.
+- **The calendar's month** is a hill to a week. **Week and day** are hours
+  on their real sky, over the ground (`calendar/Ground.jsx`): all-day
+  tasks, at the foot of the view while the hours scroll behind. **The
+  year** is a range with a peak for each month (`lib/year.js`).
 
 ## Home
 
@@ -172,10 +206,10 @@ itself.
 
 - **The top is the day.** A greeting, two short sentences about what is
   next (`dayLead` in `src/lib/day-picture.js`), and the sun's own path with
-  today's timed things on it (`day/DayArc.jsx`). The blocks are on the
-  near hill, and each task finished today lights a window in the village
-  on its ridge.
-- **A block** is `home/HomeBlock.jsx`: a card whose heading row is the
+  today's timed things on it (`day/DayArc.jsx`). Each row of
+  blocks is a hill, nearer as you go down (`layRows` in
+  `src/lib/home-blocks.js` says which row a block is in).
+- **A block** is `home/HomeBlock.jsx`: a heading row that is the
   link to the full page (name, a count, an arrow at the far end), and the
   content from `home/blocks.jsx`. Six columns on a laptop (a block is a
   third, a half or the whole row), two on a tablet, one on a phone.
@@ -263,15 +297,15 @@ follows. Inside `cn()`, write `text-[11px]` instead.
 | A list of rows | Wrap in `.ds-list`. Rows straight on the paper, hairlines between them, no box round them. Rows bring no border or radius of their own. |
 | A choice of a few (Day · Week · Month) | `.ds-seg` around `.ds-seg-item` buttons; mark the chosen one `aria-pressed="true"`. |
 | A card | `ui/Card`. Rare: on paper, a `.ds-list` is enough. |
-| A tick box | `ui/Checkbox` (pass `tone` for a priority-coloured ring). |
+| A tick box | `ui/Checkbox`. |
 | Buttons | `ui/Button`, all pills: `default` (the red-orange flag in the light, moonlight in the dark), `outline`, `ghost`, `destructive`. Small "add" buttons are `outline` circles. |
 | An on/off switch | `ui/Switch` (`checked`, `onChange`, `label`). |
 | A page's top | `components/PageHeader.jsx` — title, sub-line, actions, on the sky (on paper on a wide screen); it stays put while the page scrolls. `PageSearch` is its search button. Every quiet icon button in a header takes `headerIconButton` from the same file, so search, sort and the rest are one grey. |
 | The x that empties a box or removes a row | `ui/clear-button.jsx`: `ClearButton` (faint, red under the pointer). Every search box shows one once something is typed. |
 | A page inside Settings | `settings/parts.jsx`: `SettingsSection` (a quiet label over one surface), `SettingRow` (name left, control right) and `SettingsLink` on a `.ds-list`, `ReorderButtons`. Sentence-case labels; no card per row; no heading heavier than the label. |
-| A board that fills the screen | `pages/Groupings.jsx`: the page is exactly the screen's height, columns scroll inside themselves, and sideways wheel movement anywhere on the page is handed to the board (`useSidewaysScroll`). |
+| A board that fills the screen | `board/TagBoard.jsx`: the page is exactly the screen's height, columns scroll inside themselves, and sideways wheel movement anywhere on the page is handed to the board (`useSidewaysScroll`). |
 | Two columns with a divider you can drag | `ui/TwoPane` (Notes, the calendar's day view). |
-| A form in a dialog | `tasks/TaskForm/parts.jsx`: `FormDialog` (quiet heading, a body that scrolls, a footer that stays), `Field` (one property per line: label left, control right), `DateField` (the date button and its pop-up). The task form and the subtask form are both built from these. `side` is a picture at its left on a wide screen: the task form's is `WhenHills`, the date as land. |
+| A form in a dialog | `tasks/TaskForm/parts.jsx`: `FormDialog` (quiet heading, a body that scrolls, a footer that stays), `Field` (one property per line: label left, control right), `DateField` (the date button and its pop-up). The task form and the subtask form are both built from these. `side` is a picture at its left on a wide screen: the task form's is `WhenHills`, the date as land; `top` is its shorter self (`WhenBand`) on a narrower one. |
 | A text box | `ui/Input`, `ui/Textarea`. 16px on phones (anything smaller makes iOS zoom the page), 14px from tablets up — the primitive does this, so don't set a size at the call site. No hand-rolled `<input>` borders, no native tick boxes: `ui/Checkbox` and `ui/Switch`. |
 | Rich text | `tasks/RichDescriptionEditor.jsx`. Its format bar arrives on first focus and then stays (quieter when you're elsewhere); its menus float in a portal so nothing can cut them off; on a touch screen the bar is one line that scrolls sideways. A link looks the same everywhere: ink, sun underline. |
 | Picking a date | `ui/Calendar`. The picked day is the only filled one; today is a small sun dot under its number. |

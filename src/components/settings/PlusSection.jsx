@@ -45,7 +45,8 @@ function PlanScene({ plus, children }) {
   return (
     <section aria-label="Your plan" className="on-sky relative overflow-hidden rounded-[1.75rem]" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}>
       <Stars />
-      <svg viewBox="0 0 700 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" className="absolute inset-0 h-full w-full">
+      {/* Beside the words, or on a phone under them. */}
+      <svg viewBox="0 0 700 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-52 w-full sm:h-full">
         {plus && (
           <>
             <circle cx="612" cy="104" r="62" fill="var(--sky-glow)" opacity=".28" />
@@ -56,7 +57,7 @@ function PlanScene({ plus, children }) {
         <Peak x={545} base={300} width={170} height={196} snow />
       </svg>
       <Hills hills={FOOT} height={300} width={700} />
-      <div className="relative max-w-[25rem] px-5 pb-28 pt-5 sm:px-6 sm:pt-6">{children}</div>
+      <div className="relative max-w-[25rem] px-5 pb-48 pt-5 sm:px-6 sm:pb-28 sm:pt-6">{children}</div>
     </section>
   );
 }

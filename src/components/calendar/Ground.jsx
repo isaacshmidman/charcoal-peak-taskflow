@@ -33,7 +33,7 @@ function DayGround({ dateStr, tasks, height, priorities, onTaskClick, onToggleDo
   const visible = collapsed && canCollapseAllDay(tasks.length) ? tasks.slice(0, COLLAPSED_ALLDAY_VISIBLE) : tasks;
   const hidden = tasks.length - visible.length;
   return (
-    <div className="flex min-w-0 flex-1 items-end">
+    <div className="relative flex min-w-0 flex-1 items-end">
       <div
         ref={setNodeRef}
         {...createHandlers}
@@ -94,9 +94,10 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
   return (
     <div
       data-testid="calendar-ground"
-      className={cn("land land-4 dark pointer-events-none sticky bottom-0 z-30 flex !bg-transparent", top > 340 && "max-h-[60%] overflow-y-auto")}
-      style={{ minHeight: top }}
+      // Never more than half the window: past that it scrolls in itself.
+      className="land land-4 dark pointer-events-none sticky bottom-0 z-30 max-h-[50dvh] overflow-y-auto overflow-x-hidden overscroll-contain !bg-transparent"
     >
+      <div className="flex" style={{ height: top }}>
       <div className="relative w-12 shrink-0">
         <div className="absolute inset-x-0 bottom-0 border-t-4 border-[var(--edge-4)] bg-[var(--hill-4)]" style={{ height: heights[0] }} />
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center pt-2 text-center text-[11px] font-medium leading-tight text-ink-100" style={{ height: heights[0] }}>
@@ -132,6 +133,7 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
             {...card}
           />
         ))}
+      </div>
       </div>
     </div>
   );

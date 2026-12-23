@@ -5,7 +5,7 @@
  * caret-mirroring). Selection uses onMouseDown + preventDefault so the
  * input never blurs; keyboard state lives in useTokenCompletion.
  */
-import { colorDot } from "@/lib/colors";
+import Flag from "@/components/tasks/Flag";
 import { cn } from "@/lib/utils";
 
 export default function TokenAutocomplete({ open, items, activeIndex, onHover, onSelect }) {
@@ -30,7 +30,7 @@ export default function TokenAutocomplete({ open, items, activeIndex, onHover, o
           )}
         >
           {item.sigil === "!" && (
-            <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", colorDot[item.color] || colorDot.slate)} />
+            <Flag silent priority={item} />
           )}
           {item.sigil === "#" && (
             <span className="text-ink-400 dark:text-ink-500 shrink-0">#</span>

@@ -135,3 +135,20 @@ test("the year: a peak for each month something was finished in, and a day opens
   await page.getByRole("button", { name: "Monday, October 5, something finished" }).click();
   await expect(page.getByText("Oct 5, 2026")).toBeVisible();
 });
+
+test("the week: the ground shows the first of a full day, says how many more, and opens up", async ({ page }) => {
+  await now(page);
+  await page.addInitScript(() => window.localStorage.setItem("defaultCalendarView", "week"));
+  await installMockBackend(page, { tasks: Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Errand ${i}`)), priorities: [priority] });
+  await page.goto("/Calendar");
+  const today = page.getByTestId("calendar-allday-2026-12-16");
+  await expect(today.getByText(/^Errand/)).toHaveCount(2);
+  // Written on the hill, not under it.
+  const more = today.getByRole("button", { name: "4 more" });
+  const box = (await more.boundingBox())!;
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [box.x + 12, box.y + 10])).toBe("4 more");
+  await more.click();
+  await expect(today.getByText(/^Errand/)).toHaveCount(6);
+  await page.getByRole("button", { name: "Collapse all-day" }).click();
+  await expect(today.getByText(/^Errand/)).toHaveCount(2);
+});

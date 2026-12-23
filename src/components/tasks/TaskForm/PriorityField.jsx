@@ -5,7 +5,8 @@
  */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { colorDot, hexToRgba } from "@/lib/colors";
+import Flag from "@/components/tasks/Flag";
+import { hexToRgba } from "@/lib/colors";
 import { Field } from "./parts.jsx";
 
 export default function PriorityField({
@@ -48,7 +49,7 @@ export default function PriorityField({
           {priorities.map((p) => (
             <SelectItem key={p.id} value={p.id}>
               <span className="flex items-center gap-2">
-                <span className={cn("inline-block h-2.5 w-2.5 shrink-0 rounded-full", colorDot[p.color] || colorDot.slate)} />
+                <Flag silent priority={p} />
                 {p.name}
               </span>
             </SelectItem>
