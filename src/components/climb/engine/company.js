@@ -282,6 +282,14 @@ export class CompanyScene {
       }
     }
     this.bits = this.bits.filter((bit) => bit.life > 0);
+    // Firelight and lamplight on the ground fade out before the strip ends.
+    if (this.land.under) {
+      ctx.globalCompositeOperation = "destination-out";
+      const end = ctx.createLinearGradient(0, h - UNDER, 0, h);
+      end.addColorStop(0, "rgba(0,0,0,0)"); end.addColorStop(1, "#000");
+      ctx.fillStyle = end; ctx.fillRect(0, h - UNDER, w, UNDER);
+      ctx.globalCompositeOperation = "source-over";
+    }
     this.onDog({ x: this.dogX, y: y(this.dogX), here: !this.away && this.dogX > 0 && this.dogX < w });
   }
 
