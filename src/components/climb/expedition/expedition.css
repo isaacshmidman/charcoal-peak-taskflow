@@ -125,6 +125,7 @@ html.dark .tall-sign.is-next .tall-when {
   color: #4a3a10;
 }
 .tall-go {
+  white-space: nowrap;
   position: absolute;
   top: calc(100% + 4px);
   display: flex;

@@ -135,6 +135,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   const folds = !sheet || sheet.wide ? 6 : width < 560 ? 3 : 4;
   const scale = sheet ? Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXELS / (sheet.W * sheet.H))) : 1;
   const land = useRef(null);
+  const world = useRef(null);
   const strips = useRef(null);
   const scroller = useRef(null);
   const stop = useRef(() => {});
@@ -197,8 +198,25 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   }, [still, folds, width, height, scale, onClose, setPhase]);
   closer.current = close;
 
+  // "You are here" is written on whichever side of the climber has room for it.
+  const label = useRef(null);
+  useLayoutEffect(() => {
+    if (phase !== "open" || !label.current) return;
+    const sheetBox = world.current.getBoundingClientRect();
+    const mine = world.current.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (mine) label.current.style.setProperty("--under", `${mine.bottom - sheetBox.top - here.y}px`);
+    const names = [...world.current.querySelectorAll(".map-link:not([aria-current]) :is(.map-name > *, .map-mark), [aria-current] .map-name > *")].map((el) => el.getBoundingClientRect());
+    const inTheWay = (side) => {
+      label.current.dataset.side = side;
+      const box = label.current.getBoundingClientRect();
+      const out = Math.max(0, sheetBox.left + 24 - box.left) + Math.max(0, box.right - sheetBox.right + 24);
+      return names.reduce((sum, b) => sum + Math.max(0, Math.min(box.right, b.right) - Math.max(box.left, b.left) + 6) * Math.max(0, Math.min(box.bottom, b.bottom) - Math.max(box.top, b.top)), out * 40);
+    };
+    const [best] = ["", "right", "beside", "above", "under"].map((side) => ({ side, much: inTheWay(side) })).sort((a, b) => a.much - b.much);
+    label.current.dataset.side = best.side;
+  }, [phase, sheet, here]);
+
   // ── Going somewhere on it ──
-  const world = useRef(null);
   const climber = useRef(null);
   const steps = useRef(null);
   const [look, setLook] = useState(null);
@@ -312,7 +330,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
             <div ref={climber} className="map-here" aria-hidden="true" style={{ transform: `translate(${here.x}px, ${here.y}px)` }}>
               <span className="map-ring" />
               <span className="map-you">{shown ? <HikerMark className="h-full w-full" /> : <MapPin className="h-full w-full" fill="#e2521f" stroke="#fff" />}</span>
-              <span className="map-label by-hand">You are here</span>
+              <span ref={label} className="map-label by-hand">You are here</span>
             </div>
           </div>
         )}

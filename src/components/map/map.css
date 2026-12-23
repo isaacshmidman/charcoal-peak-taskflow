@@ -165,6 +165,11 @@
 .map-here[data-left] :is(.map-label, .map-ring) { display: none; }
 .map-here[data-left="true"] .map-you { transform: scaleX(-1); }
 .map-label { position: absolute; right: 0.9rem; top: -3.7rem; width: max-content; font-size: 1.05rem; color: var(--map-late); rotate: -4deg; }
+/* Where it goes when there is a name in the way (TrailMap.jsx). */
+.map-label[data-side="right"] { right: auto; left: 1.5rem; top: -2.7rem; }
+.map-label[data-side="beside"] { right: 3.4rem; top: -1.9rem; }
+.map-label[data-side="above"] { right: auto; left: -2.7rem; top: -4.6rem; }
+.map-label[data-side="under"] { right: auto; left: -2.7rem; top: calc(var(--under, 2.2rem) - 0.2rem); }
 .map-ring { position: absolute; left: -1.9rem; top: -0.55rem; width: 3.8rem; height: 1.5rem; border: 2.5px solid #e2521f; border-radius: 50%; animation: map-ring 2.4s ease-out infinite; }
 @keyframes map-ring { from { opacity: 0.9; transform: scale(0.55); } 70%, to { opacity: 0; transform: scale(1.15); } }
 

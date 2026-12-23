@@ -200,7 +200,7 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
                     <Bag count={bag.length} usual={usual} />
                     <div className="min-w-0">
                       <h2 className="text-[1.35rem] font-semibold tracking-[-0.02em] text-ink-50">Tomorrow&apos;s bag</h2>
-                      <p className="text-[15px] text-ink-200" aria-live="polite">{weight(bag.length, usual)}</p>
+                      <p className="text-pretty text-[15px] text-ink-200" aria-live="polite">{weight(bag.length, usual)}</p>
                     </div>
                   </div>
                   <ul className="mt-2">
