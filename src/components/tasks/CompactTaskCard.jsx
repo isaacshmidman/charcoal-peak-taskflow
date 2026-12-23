@@ -2,7 +2,7 @@ import { forwardRef, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import Flag from "@/components/tasks/Flag";
+import Flag, { FlaggedTitle } from "@/components/tasks/Flag";
 import { CalendarDays, Repeat } from "lucide-react";
 import { dayLabel, dayTimeLabel, lateLabel } from "@/lib/dates";
 import { DatePopover } from "@/components/tasks/TaskForm/parts";
@@ -95,8 +95,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             )}
           >
             <span className="line-clamp-2 [overflow-wrap:anywhere]">
-              {task.title}
-              {priority && <Flag priority={priority} className="ml-1.5" silent />}
+              <FlaggedTitle title={task.title} priority={priority} silent />
             </span>
           </button>
           {priority?.name && <span className="sr-only">{priority.name} priority</span>}

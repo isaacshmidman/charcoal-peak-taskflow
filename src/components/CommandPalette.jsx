@@ -261,8 +261,10 @@ export default function CommandPalette({ open, onOpenChange }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         // The whole window is the night sky, so there is no outside to press:
-        // the empty sky closes it, as do Escape and Close.
-        className="dark inset-0 block h-[100dvh] max-w-none translate-x-0 translate-y-0 overflow-hidden border-0 p-0 text-ink-100 shadow-none data-[state=closed]:!zoom-out-100 data-[state=open]:!zoom-in-100 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 sm:rounded-none"
+        // the empty sky closes it, as do Escape and Close. It takes presses
+        // from the first moment (`!pointer-events-auto`): the page under a
+        // dialog stops taking them just before the dialog itself starts to.
+        className="dark data-[state=open]:!pointer-events-auto inset-0 block h-[100dvh] max-w-none translate-x-0 translate-y-0 overflow-hidden border-0 p-0 text-ink-100 shadow-none data-[state=closed]:!zoom-out-100 data-[state=open]:!zoom-in-100 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 sm:rounded-none"
         style={{ ...NIGHT, background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}
         aria-describedby={undefined}
         data-testid="command-palette"

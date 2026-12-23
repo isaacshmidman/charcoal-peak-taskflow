@@ -117,11 +117,11 @@ export function WhenBand({ value, onChange }) {
         </div>
       </div>
       <div className="dark land land-3 relative px-4 pb-4 text-ink-100">
-        <Ridge on={3} seed={22} width={420} height={24} trees={7} treeHeight={18} />
+        <Ridge on={3} seed={22} width={420} height={24} trees={7} treeHeight={10} />
         <SmallPlace label="Tomorrow" says={format(day(1), "EEEE, MMM d")} {...place(1)} />
       </div>
       <div className="dark land land-5 relative px-4 pb-1.5 text-ink-100">
-        <Ridge on={5} seed={13} width={420} height={24} trees={7} treeHeight={20} />
+        <Ridge on={5} seed={13} width={420} height={24} trees={7} treeHeight={12} />
         <SmallPlace label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
       </div>
     </div>
@@ -155,11 +155,11 @@ export default function WhenHills({ value, onChange }) {
         </div>
       </div>
       <div className="dark land land-3 relative px-4 pb-10 pt-2 text-ink-100">
-        <Ridge on={3} seed={22} width={420} height={40} trees={8} treeHeight={28} />
+        <Ridge on={3} seed={22} width={420} height={40} trees={8} treeHeight={18} />
         <Place label="Tomorrow" says={format(day(1), "EEEE, MMM d")} {...place(1)} />
       </div>
       <div className="dark land land-5 relative px-4 pb-6 pt-2 text-ink-100">
-        <Ridge on={5} seed={13} width={420} height={44} trees={9} treeHeight={38} />
+        <Ridge on={5} seed={13} width={420} height={44} trees={9} treeHeight={20} />
         <Place big label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
       </div>
     </div>

@@ -33,7 +33,7 @@ const HillSection = forwardRef(function HillSection(
     <section
       ref={ref}
       aria-label={title}
-      className={cn("land relative px-[var(--gutter)] pt-2 sm:pt-3", `land-${on}`, on >= 2 && "dark", last ? "flex-1 pb-28 sm:pb-12" : "pb-11 sm:pb-14", className)}
+      className={cn("land relative px-[var(--gutter)] pt-2 sm:pt-3", `land-${on}`, on >= 2 && "dark", last ? "flex-1 pb-28 sm:pb-12" : "pb-12 sm:pb-[4.75rem]", className)}
       {...props}
     >
       <Ridge

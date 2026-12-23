@@ -92,8 +92,9 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
-      className={cn("pointer-events-none absolute inset-x-0 bottom-full w-full", width === WIDTH ? "overflow-visible" : "overflow-hidden", className)}
-      style={{ height }}
+      className={cn("pointer-events-none absolute inset-x-0 bottom-full w-full overflow-visible", className)}
+      // Treetops and roofs may rise over the strip, but nothing goes past its sides.
+      style={{ height, clipPath: "inset(-60px 0 -4px 0)" }}
     >
       {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
       {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
@@ -104,14 +105,20 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
 }
 export const Ridge = memo(RidgeDrawing);
 
+/** The light around a window, cut off at the ground. @param {number} x @param {number} y @param {number} s @param {number} r */
+function halo(x, y, s, r) {
+  const half = Math.sqrt(r * r - 81) * s;
+  return `M${x - half} ${y + 4 * s}A${r * s} ${r * s} 0 1 1 ${x + half} ${y + 4 * s}z`;
+}
+
 /** A little house. Its window is lit for each task finished. @param {{ x: number, y: number, size: number, lit: boolean, fill: string }} props */
 function House({ x, y, size: s, lit, fill }) {
   return (
     <>
       <path d={`M${x - 10 * s} ${y + 4 * s}v${-13 * s}l${10 * s} ${-9 * s}l${10 * s} ${9 * s}v${13 * s}z`} fill={fill} />
       <g className="transition-opacity duration-700 motion-reduce:transition-none" opacity={lit ? 1 : 0}>
-        <circle cx={x} cy={y - 5 * s} r={19 * s} fill="#ffc84a" opacity=".12" />
-        <circle cx={x} cy={y - 5 * s} r={12 * s} fill="#ffc84a" opacity=".2" />
+        <path d={halo(x, y, s, 19)} fill="#ffc84a" opacity=".12" />
+        <path d={halo(x, y, s, 12)} fill="#ffc84a" opacity=".2" />
         <rect x={x - 3.4 * s} y={y - 9 * s} width={6.8 * s} height={8 * s} rx={s} fill="#ffd767" />
       </g>
     </>

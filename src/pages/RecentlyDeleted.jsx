@@ -31,7 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
-import Flag from "@/components/tasks/Flag";
+import { FlaggedTitle } from "@/components/tasks/Flag";
 import HillSection from "@/components/sky/HillSection";
 import { Ridge } from "@/components/sky/Scene";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -451,8 +451,10 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMa
       }
       title={
         <p className={titleLook}>
-          {record.title}
-          {(priority || record.priority_color) && <Flag priority={{ name: priority?.name, color: priority?.color || record.priority_color || "slate" }} className="ml-1.5" />}
+          <FlaggedTitle
+            title={record.title || ""}
+            priority={(priority || record.priority_color) && { name: priority?.name, color: priority?.color || record.priority_color || "slate" }}
+          />
         </p>
       }
       details={

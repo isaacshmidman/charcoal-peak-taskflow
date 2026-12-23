@@ -22,3 +22,17 @@ export default function Flag({ priority, className, silent = false }) {
     </span>
   );
 }
+
+/**
+ * A title that can run to a second line, with its flag after it. The flag
+ * stays with the last word, so it never starts a line alone. (A very long
+ * last word, such as a link, still has to be free to break.)
+ * @param {{ title: string, priority?: { name?: string, color?: string } | null, silent?: boolean }} props
+ */
+export function FlaggedTitle({ title, priority, silent = false }) {
+  if (!priority) return <>{title}</>;
+  const flag = <Flag priority={priority} className="ml-1.5" silent={silent} />;
+  const at = title.lastIndexOf(" ") + 1;
+  if (title.length - at > 18) return <>{title}{flag}</>;
+  return <>{title.slice(0, at)}<span className="whitespace-nowrap">{title.slice(at)}{flag}</span></>;
+}
