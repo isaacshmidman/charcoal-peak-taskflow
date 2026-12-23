@@ -26,7 +26,7 @@ export default mergeConfig(
       // `forks` pool also dodges the vitest-4 thread-worker hang.
       pool: "forks",
       maxWorkers: 2,
-      include: ["src/**/*.{test,spec}.{js,jsx,ts,tsx}", "backend/**/*.{test,spec}.js"],
+      include: ["src/**/*.{test,spec}.{js,jsx,ts,tsx}", "backend/**/*.{test,spec}.js", "scripts/**/*.test.js"],
       exclude: ["e2e/**", "playwright.config.ts"],
       coverage: {
         provider: "v8",

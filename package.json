@@ -10,6 +10,8 @@
   "scripts": {
     "audit:deps": "npx --yes depcheck --skip-missing",
     "audit:size": "find src backend -type f \\( -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' \\) -not -path '*/node_modules/*' -exec wc -l {} + | sort -rn | head -20",
+    "design:changes": "node scripts/design/changes.mjs",
+    "design:export": "node scripts/design/export.mjs",
     "dev": "vite",
     "dev:open": "vite --open",
     "start": "node backend/server.js",
