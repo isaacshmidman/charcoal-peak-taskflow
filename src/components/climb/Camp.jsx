@@ -142,9 +142,10 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-full w-full" />
       <div className="absolute right-[var(--gutter)] top-[calc(var(--header-height)+1rem)] z-10 sm:top-[calc(var(--header-height)+0.25rem)]"><ClimbBar view="camp" /></div>
 
+      <div aria-hidden="true" className="camp-shade absolute inset-y-0 left-0 w-[min(34rem,44vw)] max-lg:hidden" />
       <div
         ref={panel}
-        className="camp-panel absolute overflow-y-auto max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-[45%] max-lg:pb-[100px] lg:inset-y-0 lg:left-0 lg:w-[min(34rem,44vw)] lg:pb-10 lg:pt-[calc(var(--header-height)+0.25rem)]"
+        className="camp-panel absolute overflow-y-auto max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-[45%] max-lg:pb-[100px] lg:bottom-0 lg:left-0 lg:top-[var(--header-height)] lg:w-[min(34rem,44vw)] lg:pb-10 lg:pt-1"
       >
         <div className="px-[var(--gutter)] max-lg:pt-5">
           <AnimatePresence mode="wait" initial={false}>

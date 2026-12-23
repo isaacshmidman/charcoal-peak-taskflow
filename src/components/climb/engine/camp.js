@@ -110,6 +110,8 @@ export class CampScene {
     const small = w - left < 560;
     ctx.font = `500 ${small ? 11.5 : 14}px ${face}`;
     ctx.textAlign = "center";
+    /** Where names are already, so no two are written over each other. @type {number[][]} */
+    const taken = [];
     stars.forEach((s, i) => {
       const on = stars.length === 1 ? 1 : clamp(drawn - i + 1, 0, 1);
       if (on <= 0) return;
@@ -128,7 +130,10 @@ export class CampScene {
         ctx.globalAlpha = on * 0.85; ctx.fillStyle = "#e9eef0";
         const name = s.name.length > most ? `${s.name.slice(0, most - 1).trim()}…` : s.name;
         const half = ctx.measureText(name).width / 2;
-        ctx.fillText(name, clamp(s.px, left + half + 8, w - half - 8), s.py + (i % 2 ? -17 : 27));
+        const at = clamp(s.px, left + half + 8, w - half - 8);
+        const free = (/** @type {number} */ y) => taken.every(([x, was, far]) => Math.abs(was - y) > 17 || Math.abs(x - at) > far + half + 8);
+        const y = (i % 2 ? [-17, 27] : [27, -17]).map((d) => s.py + d).find(free);
+        if (y != null) { ctx.fillText(name, at, y); taken.push([at, y, half]); }
         ctx.globalAlpha = 1;
       }
     });

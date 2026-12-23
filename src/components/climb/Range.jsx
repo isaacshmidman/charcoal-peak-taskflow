@@ -170,7 +170,7 @@ export default function Range({ tasks, priorities, hidden }) {
   }, [where.index, shown.length, scale]);
 
   return (
-    <div className="absolute inset-0 flex flex-col overflow-y-auto overflow-x-hidden" style={{ background: "linear-gradient(var(--sky-top) 9rem, var(--sky-mid) 50%, var(--sky-low) 74%)" }} data-testid="range">
+    <div className="absolute inset-0" style={{ background: "linear-gradient(var(--sky-top) 9rem, var(--sky-mid) 50%, var(--sky-low) 74%)" }} data-testid="range">
       <Stars />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <Journey size={64} top={16} bottom={44} />
@@ -178,57 +178,60 @@ export default function Range({ tasks, priorities, hidden }) {
         <DriftingCloud width={110} style={{ left: "80%", top: "30%" }} />
         <Birds style={{ left: "62%", top: "24%" }} />
       </div>
-      <header className="on-sky relative z-10 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-[var(--gutter)] pt-[calc(var(--header-height)+1rem)] sm:pt-[calc(var(--header-height)+0.25rem)]">
-        <div className="min-w-0">
-          <h1 className="ds-page-title -mb-[0.12em] pb-[0.12em] tabular-nums">{inMetres(total)}</h1>
-          <p className="ds-page-sub">
-            {finished
-              ? <>{finished.toLocaleString("en-US")} thing{finished === 1 ? "" : "s"} finished on {days.length.toLocaleString("en-US")} day{days.length === 1 ? "" : "s"}{minutes > 0 && <>, {minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} on the wall on this device</>}</>
-              : "Finish something and the first peak goes up."}
-          </p>
-          <p className="mt-1 max-w-xl text-[15px] text-ink-800 dark:text-ink-200">
-            {inMetres(where.toGo)} to the top of {where.mountain.name}, {where.mountain.where}{where.round > 0 && `. Time ${where.round + 1} around`}.
-          </p>
-        </div>
-        <ClimbBar view="range" />
-      </header>
-
-      <div className="relative mt-auto">
-        <div ref={big} className="on-sky relative overflow-x-auto overflow-y-hidden pt-4 [scrollbar-width:none]" tabIndex={0} role="group" aria-label="The mountains so far, and the ones to come"><BigOnes where={where} scale={scale} /></div>
-      </div>
-
-      <section aria-label="Your days" className="land dark land-5 relative px-[var(--gutter)] pb-24 pt-3 sm:pb-6">
-        <Ridge on={5} seed={17} height={22} />
-        {day ? (
-          <div className="relative flex flex-col gap-x-10 gap-y-3 lg:flex-row lg:items-end">
-            <div className="min-w-0 shrink-0 lg:w-[21rem] lg:pb-2" aria-live="polite">
-              <p className="text-[15px] text-ink-300">{format(fromDateStr(day.day), "EEEE, MMMM d")}{best?.day === day.day && shown.length > 2 && <span className="text-sun-300">, your highest</span>}</p>
-              <h2 className="text-[1.6rem] font-semibold leading-tight tracking-[-0.025em] text-ink-50">{day.name}, {inMetres(day.metres)}</h2>
-              <ul className="mt-1.5 max-h-[5.6rem] overflow-y-auto text-[15px] leading-[1.4rem] text-ink-100 [scrollbar-width:thin]">
-                {day.tasks.map((task) => <li key={task.id} className="truncate">{task.title || "Untitled"}</li>)}
-              </ul>
-            </div>
-            <ol ref={own} className="flex min-w-0 items-end overflow-x-auto lg:flex-1 pb-1 pt-3 [scrollbar-width:thin]">
-              {shown.map((d, i) => (
-                <li key={d.day} className="-mr-3 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setChosen(d.day)}
-                    aria-pressed={d.day === day.day}
-                    aria-label={`${format(fromDateStr(d.day), "MMMM d")}, ${d.name}, ${inMetres(d.metres)}`}
-                    className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
-                  >
-                    <DayPeak day={d} height={26 + (d.metres / most) * 100} on={d.day === day.day} still={still} delay={Math.min(0.9, Math.max(0, shown.length - 1 - i) * 0.03)} />
-                    <span className={cn("block text-center text-xs tabular-nums", d.day === day.day ? "font-semibold text-sun-300" : "text-ink-300")}>{format(fromDateStr(d.day), i === 0 || d.day.endsWith("-01") || shown[i - 1].day.slice(0, 7) !== d.day.slice(0, 7) ? "MMM d" : "d")}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
+      {/* In a short window this scrolls, under the navigation and never behind it. */}
+      <div className="absolute inset-x-0 bottom-0 top-[var(--header-height)] flex flex-col overflow-y-auto overflow-x-hidden">
+        <header className="on-sky relative z-10 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-[var(--gutter)] pt-4 sm:pt-1">
+          <div className="min-w-0">
+            <h1 className="ds-page-title -mb-[0.12em] pb-[0.12em] tabular-nums">{inMetres(total)}</h1>
+            <p className="ds-page-sub">
+              {finished
+                ? <>{finished.toLocaleString("en-US")} thing{finished === 1 ? "" : "s"} finished on {days.length.toLocaleString("en-US")} day{days.length === 1 ? "" : "s"}{minutes > 0 && <>, {minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} on the wall on this device</>}</>
+                : "Finish something and the first peak goes up."}
+            </p>
+            <p className="mt-1 max-w-xl text-[15px] text-ink-800 dark:text-ink-200">
+              {inMetres(where.toGo)} to the top of {where.mountain.name}, {where.mountain.where}{where.round > 0 && `. Time ${where.round + 1} around`}.
+            </p>
           </div>
-        ) : (
-          <p className="py-6 text-[17px] text-ink-200">Your own range starts here, with a peak for every day you finish something.</p>
-        )}
-      </section>
+          <ClimbBar view="range" />
+        </header>
+
+        <div className="relative mt-auto">
+          <div ref={big} className="on-sky relative overflow-x-auto overflow-y-hidden pt-4 [scrollbar-width:none]" tabIndex={0} role="group" aria-label="The mountains so far, and the ones to come"><BigOnes where={where} scale={scale} /></div>
+        </div>
+
+        <section aria-label="Your days" className="land dark land-5 relative px-[var(--gutter)] pb-24 pt-3 sm:pb-6">
+          <Ridge on={5} seed={17} height={22} />
+          {day ? (
+            <div className="relative flex flex-col gap-x-10 gap-y-3 lg:flex-row lg:items-end">
+              <div className="min-w-0 shrink-0 lg:w-[21rem] lg:pb-2" aria-live="polite">
+                <p className="text-[15px] text-ink-300">{format(fromDateStr(day.day), "EEEE, MMMM d")}{best?.day === day.day && shown.length > 2 && <span className="text-sun-300">, your highest</span>}</p>
+                <h2 className="text-[1.6rem] font-semibold leading-tight tracking-[-0.025em] text-ink-50">{day.name}, {inMetres(day.metres)}</h2>
+                <ul className="mt-1.5 max-h-[5.6rem] overflow-y-auto text-[15px] leading-[1.4rem] text-ink-100 [scrollbar-width:thin]">
+                  {day.tasks.map((task) => <li key={task.id} className="truncate">{task.title || "Untitled"}</li>)}
+                </ul>
+              </div>
+              <ol ref={own} className="flex min-w-0 items-end overflow-x-auto lg:flex-1 pb-1 pt-3 [scrollbar-width:thin]">
+                {shown.map((d, i) => (
+                  <li key={d.day} className="-mr-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setChosen(d.day)}
+                      aria-pressed={d.day === day.day}
+                      aria-label={`${format(fromDateStr(d.day), "MMMM d")}, ${d.name}, ${inMetres(d.metres)}`}
+                      className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
+                    >
+                      <DayPeak day={d} height={26 + (d.metres / most) * 100} on={d.day === day.day} still={still} delay={Math.min(0.9, Math.max(0, shown.length - 1 - i) * 0.03)} />
+                      <span className={cn("block text-center text-xs tabular-nums", d.day === day.day ? "font-semibold text-sun-300" : "text-ink-300")}>{format(fromDateStr(d.day), i === 0 || d.day.endsWith("-01") || shown[i - 1].day.slice(0, 7) !== d.day.slice(0, 7) ? "MMM d" : "d")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : (
+            <p className="py-6 text-[17px] text-ink-200">Your own range starts here, with a peak for every day you finish something.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

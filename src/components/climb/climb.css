@@ -237,6 +237,9 @@ html .trail-go:hover {
 .camp-panel {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+/* Behind the words, up to the top of the window: the words stop under the navigation. */
+.camp-shade {
   background: linear-gradient(to right, rgb(3 11 24 / 0.72) 70%, rgb(3 11 24 / 0));
 }
 @media (max-width: 1023px) {
