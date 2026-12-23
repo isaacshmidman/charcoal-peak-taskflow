@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Hash, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
+import { Hash, Map as MapIcon, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
 import Logo from "@/components/Logo";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { isMacLike } from "@/lib/shortcuts";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { unfoldMap } from "@/lib/climb/unfold";
 import { NavClimb } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 
@@ -102,6 +103,11 @@ function YouMenu() {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 p-1.5">
         {user?.email && <p className="truncate px-2.5 pb-1.5 pt-1 text-xs text-ink-500 dark:text-ink-400">{user.email}</p>}
+        {/* Its own button on a wide screen; here on every one. */}
+        <button type="button" onClick={() => { setOpen(false); unfoldMap(); }} className={cn(menuRow, "w-full text-left")}>
+          <MapIcon className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
+          Unfold the map
+        </button>
         <Link
           to="/Settings"
           onClick={() => { setOpen(false); window.dispatchEvent(new Event("settingsNavClicked")); }}
@@ -194,6 +200,9 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
             className={round}
           >
             <Search className="h-[18px] w-[18px]" />
+          </button>
+          <button type="button" onClick={unfoldMap} aria-label="Unfold the map" title="Unfold the map (u)" className={cn(round, "hidden lg:inline-flex")}>
+            <MapIcon className="h-[18px] w-[18px]" />
           </button>
           {tags.length > 0 && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}
           <YouMenu />

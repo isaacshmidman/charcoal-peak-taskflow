@@ -11,7 +11,7 @@
  * A page begins with its own header (PageHeader.jsx), which stays put
  * while the page scrolls.
  */
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -33,11 +33,13 @@ import { useNavCounts, useNavItems } from "@/components/nav/useNav";
 import Air from "@/components/company/Air";
 import { ClimbProvider } from "@/components/climb/ClimbContext";
 import { onAskDog } from "@/lib/climb/fetch";
+import { onUnfoldMap } from "@/lib/climb/unfold";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isViewShown } from "@/lib/navigation";
 import { travel, wayFrom } from "@/lib/travel";
 
 const Fetch = lazy(() => import("@/components/company/Fetch"));
+const TrailMap = lazy(() => import("@/components/map/TrailMap"));
 
 /** Pages that are all picture. The rest are paper with the picture beside them. */
 const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar", "/RecentlyDeleted"]);
@@ -86,6 +88,10 @@ export default function Layout() {
   // How many times the dog has been sent for something to do; 0 when it is at home.
   const [asked, setAsked] = useState(0);
   useEffect(() => onAskDog(() => setAsked((n) => n + 1)), []);
+  // The map lies over whatever page it was unfolded on.
+  const [map, setMap] = useState(false);
+  useEffect(() => onUnfoldMap(() => setMap(true)), []);
+  const foldMap = useCallback(() => setMap(false), []);
   const { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen } = useGlobalShortcuts();
 
   // New task, at the top of the screen or in the phone's tab bar. A page with a form of its own opens it; from
@@ -156,6 +162,7 @@ export default function Layout() {
       <AnimatePresence>
         {asked > 0 && !alone && <Suspense key="fetch" fallback={null}><Fetch asked={asked} onDone={() => setAsked(0)} /></Suspense>}
       </AnimatePresence>
+      {map && <Suspense fallback={null}><TrailMap onClose={foldMap} /></Suspense>}
       <DeleteToast />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

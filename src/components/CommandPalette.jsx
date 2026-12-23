@@ -20,7 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Dog, Flag as FlagIcon, House, LayoutGrid, ListTodo, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, Dog, Flag as FlagIcon, House, LayoutGrid, ListTodo, Map as MapIcon, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
@@ -31,6 +31,7 @@ import { apiClient } from "@/api/apiClient";
 import Flag from "@/components/tasks/Flag";
 import { Ridge, Stars } from "@/components/sky/Scene";
 import { askDog } from "@/lib/climb/fetch";
+import { unfoldMap } from "@/lib/climb/unfold";
 import { climbShown } from "@/lib/climb/shown";
 import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
 import { skyVars } from "@/lib/sky";
@@ -72,6 +73,13 @@ const ACTION_COMMANDS = [
     icon: Dog,
     shown: climbShown,
     run: askDog,
+  },
+  {
+    key: "action:map",
+    label: "Unfold the map",
+    icon: MapIcon,
+    shown: () => true,
+    run: unfoldMap,
   },
   {
     key: "action:new-note",

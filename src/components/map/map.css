@@ -1,0 +1,200 @@
+/* ── The map (components/map/TrailMap.jsx) ───────────────────────────────
+   A sheet of paper over the page: strips while it folds, then one flat
+   sheet with its places on it. Its labels are printed in the map's own
+   ink with paper behind them, so they read over any contour line. */
+
+.map-behind {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(3 27 33 / 0.62);
+  animation: map-dim 0.32s ease-out;
+  transition: opacity 0.36s ease-in;
+}
+.dark .map-behind { background: rgb(1 7 10 / 0.8); }
+.map-behind[data-phase="folding"] { opacity: 0; }
+@keyframes map-dim { from { opacity: 0; } }
+
+.map-holder {
+  --map-paper: #f6eed9;
+  --map-ink: #33291a;
+  --map-soft: #5c4b32;
+  --map-late: #b3300c;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  padding: 1.1rem 1.4rem;
+  outline: none;
+}
+.dark .map-holder {
+  --map-paper: #13201f;
+  --map-ink: #f0ead8;
+  --map-soft: #b7c2b6;
+  --map-late: #ffb38f;
+}
+@media (max-width: 639px) {
+  .map-holder { padding: 0.4rem; }
+}
+.map-frame { position: relative; width: 100%; height: 100%; }
+
+/* ── Folding ── */
+.map-strips { position: absolute; inset: 0; perspective: 2200px; pointer-events: none; }
+.map-strip { position: absolute; left: 0; top: 0; transform-origin: left center; will-change: transform; backface-visibility: visible; }
+.map-strip canvas { display: block; width: 100%; height: 100%; }
+.map-strip i { position: absolute; inset: 0; background: #1b1206; opacity: 0; }
+.map-holder[data-phase="folding"] .map-strips { animation: map-away 0.38s cubic-bezier(0.6, 0, 0.9, 0.5) forwards; }
+@keyframes map-away { 55% { opacity: 1; } to { opacity: 0; transform: translateY(-6%) scale(0.72); } }
+.map-cover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  width: 12rem;
+  height: 17rem;
+  margin: -8.5rem 0 0 -6rem;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #0f434d;
+  color: #fff9ea;
+  text-align: center;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.4), inset 6px 0 0 rgb(0 0 0 / 0.16);
+  animation: map-out 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.map-cover svg { display: block; width: 100%; margin-top: auto; order: 2; }
+.map-cover b { padding: 1.1rem 0 0; font-size: 1.7rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+.map-cover i { font-family: var(--font-hand); font-style: normal; font-size: 1.05rem; color: #ffd76a; }
+@keyframes map-out { from { opacity: 0; transform: translate(30vw, -42vh) rotate(24deg) scale(0.3); } }
+
+/* ── The flat sheet ── */
+.map-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 3px;
+  background: var(--map-paper);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.45);
+  scrollbar-width: none;
+}
+.map-world { position: relative; color: var(--map-ink); }
+.map-land { display: block; width: 100%; height: 100%; }
+.map-world > div:first-child { position: absolute; inset: 0; }
+.map-ways { position: absolute; inset: 0; pointer-events: none; }
+.map-ways path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map-ahead { stroke: #ffb300; stroke-width: 4.5; stroke-dasharray: 0.1 9; }
+.map-steps { stroke: #ffb300; stroke-width: 4.5; }
+
+/* Clouds passing over, by the shadows they leave on the ground. */
+.map-shadows { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.map-shadows i { position: absolute; left: -30%; top: 8%; width: 26rem; height: 13rem; border-radius: 50%; background: radial-gradient(closest-side, rgb(38 46 30 / 0.17), rgb(38 46 30 / 0.11) 55%, transparent); animation: map-pass 74s linear infinite; }
+.map-shadows i:nth-child(2) { top: 52%; width: 19rem; height: 10rem; animation-duration: 96s; animation-delay: -58s; }
+.map-shadows i:nth-child(3) { top: 30%; width: 32rem; height: 12rem; animation-duration: 118s; animation-delay: -30s; }
+@keyframes map-pass { to { transform: translate(150vw, 9vh); } }
+
+/* By night: a headlamp, wherever you look. */
+.map-lamp {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle 27rem at var(--lx) var(--ly), rgb(255 214 140 / 0.13), rgb(255 214 140 / 0.04) 45%, rgb(3 9 12 / 0.36) 100%);
+}
+
+.map-title { position: absolute; left: 2.6rem; top: 2.1rem; max-width: 20.5rem; pointer-events: none; }
+.map-title .map-heading { margin: 0; font-size: 2.6rem; line-height: 1; color: var(--map-ink); }
+.map-title p { margin-top: 0.3rem; font-size: 0.95rem; line-height: 1.32; }
+.map-title .map-key { font-size: 0.85rem; color: var(--map-soft); }
+.map-title a { pointer-events: auto; text-decoration: underline; text-underline-offset: 2px; }
+.map-title p, .map-name :is(b, i, u), .map-label {
+  text-shadow: 0 0 3px var(--map-paper), 0 0 3px var(--map-paper), 0 0 5px var(--map-paper), 0 0 7px var(--map-paper), 0 0 9px var(--map-paper);
+}
+.map-compass { position: absolute; left: 2.2rem; bottom: 2.2rem; width: 4.6rem; opacity: 0.8; }
+
+/* ── Places ── */
+.map-place { position: absolute; width: 0; height: 0; list-style: none; }
+.map-link {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  width: max-content;
+  max-width: 10.5rem;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 0.4rem 0.3rem;
+  border-radius: 0.8rem;
+  outline: none;
+  transform: translate(-50%, -2.1rem);
+  text-align: center;
+  touch-action: manipulation;
+}
+.map-mark { position: relative; display: grid; width: 2.35rem; height: 2.35rem; place-items: end center; transform-origin: 50% 100%; transition: transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.map-holder[data-phase="open"] .map-mark { animation: map-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) var(--delay) backwards; }
+.map-holder[data-phase="open"] .map-name { animation: map-ink 0.4s ease-out calc(var(--delay) + 120ms) backwards; }
+@keyframes map-pop { from { opacity: 0; transform: scale(0.2) translateY(-14px); } }
+@keyframes map-ink { from { opacity: 0; } }
+.map-link:is(:hover, :focus-visible) .map-mark { transform: scale(1.22); }
+.map-link:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 3px; }
+.map-link:focus-visible { box-shadow: 0 0 0 2.5px #e2521f; }
+.map-name { display: block; max-width: 100%; line-height: 1.12; }
+.map-name b { display: block; overflow: hidden; padding: 1px 0; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.map-name i { display: block; font-family: var(--font-hand); font-style: normal; font-size: 0.95rem; line-height: 1.1; color: var(--map-soft); }
+.map-name em { font-style: normal; color: var(--map-late); }
+.map-name u { display: block; font-size: 0.75rem; color: var(--map-soft); text-decoration: none; font-variant-numeric: tabular-nums; }
+.map-top { width: 0; height: 0; margin-bottom: 1px; border: 6px solid transparent; border-top: 0; border-bottom: 10px solid #8e582c; filter: drop-shadow(0 0 1.5px var(--map-paper)); }
+.dark .map-top { border-bottom-color: #ffd98a; }
+.map-flag { width: 1.6rem; height: 1.9rem; overflow: visible; transform: translateX(0.5rem); }
+.map-cloth { transform-origin: 6px 9px; animation: map-wave 1.7s ease-in-out infinite; }
+@keyframes map-wave { 50% { transform: skewY(7deg) scaleX(0.9); } }
+.map-place[data-kind="climb"] b { font-size: 1.15rem; }
+.map-blank { display: grid; width: 1.9rem; height: 1.9rem; place-items: center; border: 2px dashed var(--map-soft); border-radius: 50%; font-family: var(--font-hand); font-size: 1.15rem; color: var(--map-soft); }
+.map-storm { position: absolute; bottom: 0.55rem; left: 62%; width: 2rem; animation: map-drift 5s ease-in-out infinite alternate; }
+@keyframes map-drift { to { transform: translateX(5px); } }
+.map-bolt { animation: map-flash 4.2s linear infinite; }
+@keyframes map-flash { 0%, 88%, 93%, 97% { opacity: 0.35; } 90%, 95% { opacity: 1; } }
+.map-flame { transform-origin: 20px 31px; animation: map-burn 0.9s ease-in-out infinite alternate; }
+.map-flame + .map-flame { animation-duration: 0.65s; }
+@keyframes map-burn { to { transform: scale(0.94, 1.1) skewX(-3deg); } }
+
+.dark .map-mark svg:not(.map-storm) { filter: drop-shadow(0 0 1.5px rgb(255 240 210 / 0.55)); }
+
+/* ── You are here ── */
+.map-here { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.map-you { position: absolute; left: -3.1rem; top: -2.5rem; width: 2.5rem; height: 2.5rem; color: var(--map-ink); filter: drop-shadow(0 0 2px var(--map-paper)) drop-shadow(0 0 2px var(--map-paper)); }
+.map-here[data-left] .map-you { left: -1.25rem; top: -2.4rem; }
+.map-here[data-left] :is(.map-label, .map-ring) { display: none; }
+.map-here[data-left="true"] .map-you { transform: scaleX(-1); }
+.map-label { position: absolute; right: 0.9rem; top: -3.7rem; width: max-content; font-size: 1.05rem; color: var(--map-late); rotate: -4deg; }
+.map-ring { position: absolute; left: -1.9rem; top: -0.55rem; width: 3.8rem; height: 1.5rem; border: 2.5px solid #e2521f; border-radius: 50%; animation: map-ring 2.4s ease-out infinite; }
+@keyframes map-ring { from { opacity: 0.9; transform: scale(0.55); } 70%, to { opacity: 0; transform: scale(1.15); } }
+
+.map-close {
+  position: absolute;
+  right: 2.6rem;
+  top: 2.3rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #072c35;
+  color: #fff;
+  outline: none;
+  transition: transform 0.18s;
+}
+.map-close:hover { transform: scale(1.07); }
+.map-close:focus-visible { box-shadow: 0 0 0 3px #ffc02e; }
+.map-holder[data-phase="folding"] .map-close { opacity: 0; }
+
+@media (max-width: 979px) {
+  .map-title { left: 1.6rem; top: 1.4rem; max-width: calc(100% - 7rem); }
+  .map-title .map-heading { font-size: 2.2rem; }
+  .map-close { right: 1.5rem; top: 1.4rem; }
+  .map-compass { right: auto; left: 1.4rem; bottom: 1.4rem; width: 3.6rem; }
+  .map-link { max-width: 8.6rem; }
+  .map-name b { font-size: 0.95rem; }
+  .map-name i { font-size: 0.9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-holder *, .map-behind { animation: none !important; transition: none !important; }
+}

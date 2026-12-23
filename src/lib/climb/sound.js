@@ -133,6 +133,13 @@ export function yip() {
   });
 }
 
+/** A sheet of paper opened, or folded away: a crease at a time. */
+export function paper() {
+  const d = desk();
+  if (!d) return;
+  [0, 0.09, 0.17, 0.28, 0.36, 0.5].forEach((from) => setTimeout(() => puff({ low: 1500 + Math.random() * 1200, high: 7000, length: 0.05 + Math.random() * 0.05, loud: 0.05 + Math.random() * 0.05 }), from * 1000));
+}
+
 /** One crack from the fire. */
 export const crackle = () => puff({ low: 900 + Math.random() * 2600, high: 5200, length: 0.02 + Math.random() * 0.03, loud: 0.03 + Math.random() * 0.12 });
 

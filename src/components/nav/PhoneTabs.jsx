@@ -12,11 +12,12 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, Map as MapIcon, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { unfoldMap } from "@/lib/climb/unfold";
 import { TabRidge } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 
@@ -166,6 +167,10 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
               </MoreHill>
             )}
             <MoreHill on={5} seed={13} className="pb-3">
+              <button type="button" onClick={() => { setMoreOpen(false); unfoldMap(); }} className={cn(moreRow, "w-full text-left")}>
+                <MapIcon className="h-5 w-5 opacity-80" />
+                Unfold the map
+              </button>
               <Link to="/RecentlyDeleted" className={cn(moreRow, pathname === "/RecentlyDeleted" && moreOn)}>
                 <Trash2 className="h-5 w-5 opacity-80" />
                 Recently deleted
