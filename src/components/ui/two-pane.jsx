@@ -30,7 +30,9 @@
  * @param {string} [props.className]                height and the like
  * @param {string} [props.startClassName]
  * @param {string} [props.endClassName]
+ * @param {(px: number) => void} [props.onSize]     told the sized column's width, as it changes
  */
+import { useLayoutEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useSplitPane } from "@/hooks/useSplitPane";
 import SplitDivider from "@/components/ui/split-divider";
@@ -50,6 +52,7 @@ export default function TwoPane({
   className,
   startClassName,
   endClassName,
+  onSize,
   ...rest
 }) {
   const { size, containerRef, startResize, resetSplit, snapped, glide } = useSplitPane({
@@ -61,6 +64,7 @@ export default function TwoPane({
     resetFraction,
     fromEnd: sized === "end",
   });
+  useLayoutEffect(() => { onSize?.(size); }, [size, onSize]);
   const both = start != null && end != null;
 
   /** @param {"start" | "end"} which */

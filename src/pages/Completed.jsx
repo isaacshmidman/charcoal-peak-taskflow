@@ -23,6 +23,7 @@ import TaskForm from "@/components/tasks/TaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { useNavigate } from "react-router-dom";
+import VillagePicture from "@/components/sky/VillagePicture";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
 import { useTagFilter } from "@/hooks/useTagFilter";
 import { hasTag } from "@/lib/task-views";
@@ -259,6 +260,8 @@ export default function Completed() {
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
       )}
+
+      <VillagePicture lights={completedItems.length} />
 
       <TaskForm
         open={showForm}

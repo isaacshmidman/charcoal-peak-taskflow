@@ -17,7 +17,10 @@ import SubtaskForm from "@/components/tasks/SubtaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
 import { useTagFilter } from "@/hooks/useTagFilter";
-import { hasTag } from "@/lib/task-views";
+import { hasTag, isOverdue } from "@/lib/task-views";
+import { finishedThisWeek } from "@/lib/home-blocks";
+import { useTodayStart } from "@/hooks/useTodayStart";
+import TrailPicture from "@/components/sky/TrailPicture";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { compareTasks } from "@/lib/task-sort";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
@@ -188,6 +191,10 @@ export default function Active() {
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(activeTasks);
 
+  // The picture beside the list: the way up, and how much is behind you.
+  const todayStart = useTodayStart();
+  const doneThisWeek = useMemo(() => finishedThisWeek(tasks, todayStart, hiddenCalendars).length, [tasks, todayStart, hiddenCalendars]);
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -200,10 +207,6 @@ export default function Active() {
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="active" />
-        <Button aria-label="New task" onClick={() => { setEditingTask(null); setAddSubtaskParent(null); setShowForm(true); }} className="hidden h-9 gap-1.5 sm:inline-flex">
-          <Plus className="w-4 h-4" />
-          New task
-        </Button>
       </PageHeader>
 
       {/* Active tasks */}
@@ -242,6 +245,8 @@ export default function Active() {
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
       )}
+
+      <TrailPicture tasks={activeTasks} done={doneThisWeek} isLate={(task) => isOverdue(task, todayStart)} onOpen={handleEdit} />
 
       <TaskForm
         open={showForm}

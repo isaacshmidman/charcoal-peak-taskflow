@@ -84,6 +84,9 @@ export function paletteAt(minutes, sun, dark) {
   return { ...palette, body };
 }
 
+/** "#0c2532" as "12 37 50". @param {string} hex */
+const triplet = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
+
 /**
  * The palette as CSS variables (defaults for before the script runs are in
  * src/styles/zephyrly.css).
@@ -106,8 +109,10 @@ export function skyVars(minutes, sun, dark) {
     "--cloud": p.cloud,
     "--stars": dark ? (up ? "0" : part === "night" ? "1" : "0.45") : "0",
   };
-  p.hill.forEach((colour, i) => { vars[`--hill-${i}`] = colour; });
-  p.edge.forEach((colour, i) => { vars[`--edge-${i}`] = colour; });
+  // Each also as three numbers (`-c`): the surfaces of anything standing on
+  // that hill are made from them (`.land` in src/index.css).
+  p.hill.forEach((colour, i) => { vars[`--hill-${i}`] = colour; vars[`--hill-${i}-c`] = triplet(colour); });
+  p.edge.forEach((colour, i) => { vars[`--edge-${i}`] = colour; vars[`--edge-${i}-c`] = triplet(colour); });
   return vars;
 }
 

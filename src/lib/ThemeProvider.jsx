@@ -5,8 +5,10 @@
  *   - "light"  → force light mode
  *   - "dark"   → force dark mode
  *   - "system" → follow `prefers-color-scheme` (live-updates on OS change)
+ *   - "sun"    → with the day: light while the sun is up where the person
+ *                is, dark once it has set (hooks/useSky.js)
  *
- * Default is "light" (per product decision — users can opt in).
+ * Default is "system".
  *
  * The provider applies/removes the `dark` class on `<html>`. Tailwind's
  * `darkMode: "class"` config + the `.dark { --background, ... }` block in
@@ -17,10 +19,11 @@
  * BEFORE React mounts. This provider re-applies the same logic on every
  * change (Settings dropdown, system theme flip, etc.).
  */
+import { paintSky, skyNow, subscribeToSky } from "@/hooks/useSky";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const STORAGE_KEY = "appearance";
-/** @typedef {"system" | "light" | "dark"} Appearance */
+/** @typedef {"system" | "light" | "dark" | "sun"} Appearance */
 /**
  * @typedef {{
  *   appearance: Appearance,
@@ -31,7 +34,7 @@ const STORAGE_KEY = "appearance";
 
 /** @type {Appearance} */
 const DEFAULT_APPEARANCE = "system";
-const VALID = /** @type {Set<Appearance>} */ (new Set(["system", "light", "dark"]));
+const VALID = /** @type {Set<Appearance>} */ (new Set(["system", "light", "dark", "sun"]));
 
 /** @returns {Appearance} */
 function readStored() {
@@ -49,6 +52,7 @@ function readStored() {
 function resolveDark(appearance) {
   if (appearance === "dark") return true;
   if (appearance === "light") return false;
+  if (appearance === "sun") return !skyNow().up;
   // system
   if (typeof window === "undefined" || !window.matchMedia) return false;
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -59,8 +63,8 @@ function applyDarkClass(isDark) {
   const root = document.documentElement;
   if (isDark) root.classList.add("dark");
   else root.classList.remove("dark");
-  const theme = document.querySelector('meta[name="theme-color"]');
-  if (theme) theme.setAttribute("content", isDark ? "#131311" : "#fafaf7");
+  // The sky has a palette for each theme.
+  paintSky();
 }
 
 const ThemeContext = createContext(/** @type {ThemeContextValue} */ ({
@@ -98,6 +102,16 @@ export function ThemeProvider({ children }) {
       if (mql.removeEventListener) mql.removeEventListener("change", onChange);
       else mql.removeListener(onChange);
     };
+  }, [appearance]);
+
+  // "With the day": the theme turns at sunrise and at sunset, on its own.
+  useEffect(() => {
+    if (appearance !== "sun") return undefined;
+    return subscribeToSky(() => {
+      const dark = !skyNow().up;
+      setIsDark(dark);
+      applyDarkClass(dark);
+    });
   }, [appearance]);
 
   const setAppearance = useCallback(/** @param {Appearance} next */ (next) => {

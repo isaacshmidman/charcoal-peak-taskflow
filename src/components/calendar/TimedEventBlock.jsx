@@ -55,15 +55,18 @@ export default function TimedEventBlock({
         width: `${widthPct}%`,
       }}
     >
-      <MiniMiniTaskCard
-        task={task}
-        priorities={priorities}
-        onClick={onTaskClick}
-        onToggleDone={began ? undefined : onToggleDone}
-        fillHeight
-        goesOn={goesOn && !resizing}
-        began={began}
-      />
+      {/* On a solid ground: the hours behind it are a picture of the sky. */}
+      <div className={cn("h-full rounded-md bg-surface-card shadow-sm", goesOn && !resizing && "rounded-b-none", began && "rounded-t-none")}>
+        <MiniMiniTaskCard
+          task={task}
+          priorities={priorities}
+          onClick={onTaskClick}
+          onToggleDone={began ? undefined : onToggleDone}
+          fillHeight
+          goesOn={goesOn && !resizing}
+          began={began}
+        />
+      </div>
 
       {canResize && (
         <div

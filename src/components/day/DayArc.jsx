@@ -1,0 +1,96 @@
+// @ts-nocheck
+/**
+ * @file The day as the arc the sun takes across the sky, left to right:
+ * the sun where it is now (the moon once it has set), and a point for
+ * each thing with a time, today's tasks and calendar events. On Home, and
+ * small under Today's title on a phone.
+ */
+import { useMemo } from "react";
+import { SkyBody } from "@/components/sky/Scene";
+import { useSize } from "@/hooks/useSize";
+import { useSky } from "@/hooks/useSky";
+import { clock, daySpan, fullClock, labelSides } from "@/lib/day-picture";
+import { cn } from "@/lib/utils";
+
+/**
+ * @param {{ rows: any[], onOpen: (task: any) => void, height: number, names?: boolean, body?: number, className?: string }} props
+ *   `names`: the title with each time; otherwise the time alone.
+ */
+export default function DayArc({ rows, onOpen, height, names = false, body = 40, className }) {
+  const [ref, { width }] = useSize();
+  const { minutes, sun, up } = useSky();
+  const timed = useMemo(() => rows.filter((row) => row.start != null), [rows]);
+  const span = daySpan(timed, minutes, sun, { before: 20, after: 40 });
+
+  const side = Math.min(60, 20 + width * 0.03);
+  const base = height - (names ? 26 : 14);
+  const rise = base - (body * 0.9 + (names ? 34 : 14));
+  const place = (at) => {
+    const t = Math.max(0, Math.min(1, (at - span.from) / (span.to - span.from)));
+    return [side + t * (width - side * 2), base - Math.sin(Math.PI * (0.06 + t * 0.88)) * rise];
+  };
+  const line = (from, to) => {
+    const steps = 48;
+    return `M${Array.from({ length: steps + 1 }, (_, i) => place(from + ((to - from) * i) / steps).map((v) => v.toFixed(1)).join(" ")).join("L")}`;
+  };
+
+  const points = timed.map((row) => ({ row, at: place(row.start), over: (row.end ?? row.start) < minutes }));
+  const labelWidth = names ? 148 : 50;
+  // The sun has its own room: a label that would sit on it is left out.
+  const sides = labelSides(points.map(({ at }) => at[0]), labelWidth);
+  const [sunX, sunY] = place(minutes);
+
+  return (
+    <div ref={ref} className={cn("relative", className)} style={{ height }} data-testid="day-arc">
+      {width > 0 && (
+        <>
+          <svg width={width} height={height} aria-hidden="true" className="pointer-events-none absolute inset-0 text-ink-900 dark:text-ink-50">
+            <path d={line(span.from, minutes)} fill="none" stroke="currentColor" strokeWidth="2" opacity=".35" />
+            <path d={line(minutes, span.to)} fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="0.1 7" strokeLinecap="round" opacity=".7" />
+          </svg>
+          <SkyBody up={up} size={body} style={{ left: sunX, top: sunY }} />
+          {points.map(({ row, at: [x, y], over }, i) => {
+            const underSun = Math.abs(x - sunX) < body * 0.7 + (names ? 60 : 16) && Math.abs(x - sunX) < body;
+            const label = underSun && sides[i] === "over" ? null : sides[i];
+            const toRight = x > width - labelWidth * 0.6;
+            const toLeft = x < labelWidth * 0.5;
+            return (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => onOpen(row.task)}
+                title={`${fullClock(row.start)} ${row.title}`}
+                aria-label={`${fullClock(row.start)}, ${row.title}`}
+                data-testid={`arc-${row.id}`}
+                className="group absolute z-10 h-9 w-9 -translate-x-1/2 -translate-y-1/2 outline-none"
+                style={{ left: x, top: y }}
+              >
+                <span
+                  className={cn(
+                    "absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-900 transition-transform group-hover:scale-125 group-focus-visible:ring-2 group-focus-visible:ring-sun-400 motion-reduce:transition-none dark:border-ink-50",
+                    row.isEvent || over ? "bg-ink-900 dark:bg-ink-50" : "bg-white dark:bg-ink-900",
+                    over && "opacity-60",
+                  )}
+                />
+                {label && (
+                  <span
+                    className={cn(
+                      "absolute flex flex-col leading-tight text-ink-900 dark:text-ink-50",
+                      label === "under" ? (underSun ? "top-[calc(50%+var(--clear))]" : "top-7") : "bottom-7",
+                      toRight ? "right-1 items-end text-right" : toLeft ? "left-1 items-start text-left" : names ? "left-3 items-start text-left" : "left-1/2 -translate-x-1/2 items-center",
+                      over && "opacity-65",
+                    )}
+                    style={{ "--clear": `${body * 0.62}px`, width: names ? labelWidth - 14 : undefined }}
+                  >
+                    <span className={cn("font-semibold tabular-nums", names ? "text-[17px]" : "text-xs")}>{clock(row.start)}</span>
+                    {names && <span className="line-clamp-2 text-[14px] leading-snug group-hover:underline">{row.title}</span>}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}

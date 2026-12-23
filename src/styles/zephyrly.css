@@ -1,103 +1,275 @@
 /* ─────────────────────────────────────────────────────────────────
-   Zephyrly design system — "Daylight" (2026-11).
+   Zephyrly design system: "The Horizon" (2026-12).
 
-   Two colours carry the brand: ink and sun. Everything else is a
-   quiet step of one or the other.
+   The app is a landscape at the hour it is. Behind everything is the
+   sky, with the sun where the sun is (a moon once it has set), and
+   hills that get darker the nearer they are. Things to read or type on
+   lie on paper laid over it.
 
-     ink   warm near-black and its greys. The neutral for text, lines
-           and surfaces. Deliberately NOT a blue-grey: it shares the
-           yellow's warmth, so the two sit together.
-     sun   the brand lemon, as a full scale. The pale end tints
-           "today"; 400 is the accent (ticks, the dark-mode primary
-           button, "today"); the deep end is text on a yellow tint.
+     ink     deep water green and its tints: words, lines, quiet fills.
+     sun     the yellow of done and now, and of the moonlit main button.
+     go      the red-orange flag: the main thing to press, in the light.
+     night   dark-mode surfaces.
+     sky, hill, edge, cloud   the picture. src/lib/sky.js works these
+             out from the real sunrise and sunset and src/hooks/useSky.js
+             writes them here every minute; the values below are only
+             what shows before that has run.
 
-   The page is flat paper. No gradients behind it, no blobs, no glows.
+   Tailwind exposes ink, sun and night as `ink-*`, `sun-*`, `night-*`
+   (tailwind.config.js). Each is kept as three numbers (`--ink-900-c`) so
+   opacity works (`bg-ink-900/5`), with the plain colour beside it
+   (`--ink-900`). The shadcn names (--background, --primary, --border …)
+   live in index.css as HSL triplets.
 
-   Tailwind exposes these as `ink-*`, `sun-*`, `night-*` and the
-   surface/border names (tailwind.config.js). The shadcn names
-   (--background, --primary, --border …) live in index.css as HSL
-   triplets, because tailwind.config.js reads them as hsl(var(--x)).
+   Putting class="dark" on any part of a light page gives everything in
+   it the dark colours: that is how words and lists sit on a dark hill.
    ───────────────────────────────────────────────────────────────── */
 
-/* ── Typeface: Hanken Grotesk (variable, self-hosted, SIL OFL —
-   licence beside the files in public/fonts). One file covers every
-   weight from 100 to 900. */
+/* ── Typeface: Jost (variable, self-hosted, SIL OFL; the licence is
+   beside the files in public/fonts). Its letters are small for their
+   size, so it is drawn a little larger: every size in the app was chosen
+   for a bigger face. */
 @font-face {
-  font-family: "Hanken Grotesk";
+  font-family: "Jost";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+  size-adjust: 108%;
+  src: url("/fonts/jost-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "Hanken Grotesk";
+  font-family: "Jost";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/hanken-grotesk-latin.woff2") format("woff2");
+  size-adjust: 108%;
+  src: url("/fonts/jost-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+@font-face {
+  font-family: "Jost";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 108%;
+  src: url("/fonts/jost-latin-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
 
 :root {
-  /* ── Ink: the warm neutral ────────────────────────────────── */
-  --ink-50: #fafaf7;  /* paper — the page */
-  --ink-100: #f3f2ed; /* quiet fill, hover */
-  --ink-200: #e7e5de; /* hairline */
-  --ink-300: #d4d1c8; /* control border */
-  --ink-400: #98948a; /* captions, icons at rest */
-  --ink-500: #77736a; /* secondary text */
-  --ink-600: #5a564e;
-  --ink-700: #423f39;
-  --ink-800: #2a2824;
-  --ink-900: #1a1915; /* ink — text, primary button */
-  --ink-950: #100f0d;
+  /* ── Ink ──────────────────────────────────────────────────── */
+  --ink-50-c: 241 247 240;  /* #f1f7f0 */
+  --ink-100-c: 228 239 232;  /* #e4efe8 */
+  --ink-200-c: 207 224 217;  /* #cfe0d9 */
+  --ink-300-c: 170 196 191;  /* #aac4bf */
+  --ink-400-c: 95 127 128;  /* #5f7f80 */
+  --ink-500-c: 69 102 103;  /* #456667 */
+  --ink-600-c: 47 82 88;  /* #2f5258 */
+  --ink-700-c: 27 63 71;  /* #1b3f47 */
+  --ink-800-c: 14 50 60;  /* #0e323c */
+  --ink-900-c: 6 42 51;  /* #062a33 */
+  --ink-950-c: 3 27 33;  /* #031b21 */
 
-  /* ── Sun: the brand lemon ─────────────────────────────────── */
-  --sun-50: #fffdeb;
-  --sun-100: #fff9c7;
-  --sun-200: #fff29a;
-  --sun-300: #fbe96a;
-  --sun-400: #f3e23f; /* THE yellow */
-  --sun-500: #e3cb1b;
-  --sun-600: #bda010;
-  --sun-700: #8c750c; /* text on a sun tint */
-  --sun-800: #69580f;
-  --sun-900: #493e10;
-  --sun-950: #2a2409;
+  /* ── Sun ──────────────────────────────────────────────────── */
+  --sun-50-c: 255 249 230;  /* #fff9e6 */
+  --sun-100-c: 255 240 196;  /* #fff0c4 */
+  --sun-200-c: 255 227 154;  /* #ffe39a */
+  --sun-300-c: 255 215 103;  /* #ffd767 */
+  --sun-400-c: 255 200 74;  /* #ffc84a */
+  --sun-500-c: 235 169 33;  /* #eba921 */
+  --sun-600-c: 187 129 14;  /* #bb810e */
+  --sun-700-c: 135 88 6;  /* #875806 */
+  --sun-800-c: 105 69 8;  /* #694508 */
+  --sun-900-c: 74 50 10;  /* #4a320a */
+  --sun-950-c: 44 29 6;  /* #2c1d06 */
 
-  /* ── Night: dark-mode surfaces, warm like the ink ─────────── */
-  --night-base: #131311;        /* the page */
-  --night-sunken: #151513;      /* fields set into a card */
-  --night-card: #1b1a17;
-  --night-raised: #232220;      /* hover, quiet fill */
-  --night-high: #2b2a26;        /* pressed, code */
-  --night-line: #2f2d28;        /* hairline */
-  --night-line-strong: #3b3933; /* control border */
-  --night-line-bold: #504d45;
-  --night-danger: #2c1512;      /* red tint */
-  --night-info: #131e30;        /* blue tint */
-  --night-warn: #2a240c;        /* amber tint */
-  --night-warn-line: #4a3f12;
-  --night-good: #12241a;        /* green tint */
+  /* ── Night ────────────────────────────────────────────────── */
+  --night-base-c: 7 24 33;  /* #071821 under everything */
+  --night-sunken-c: 10 33 45;  /* #0a212d fields set into a card */
+  --night-card-c: 12 37 50;  /* #0c2532 night paper */
+  --night-raised-c: 20 52 67;  /* #143443 hover, quiet fill */
+  --night-high-c: 28 64 80;  /* #1c4050 pressed, code */
+  --night-line-c: 31 65 79;  /* #1f414f hairline */
+  --night-line-strong-c: 54 87 101;  /* #365765 control border */
+  --night-line-bold-c: 79 112 123;  /* #4f707b */
+  --night-danger-c: 59 31 31;  /* #3b1f1f red tint */
+  --night-info-c: 18 48 74;  /* #12304a blue tint */
+  --night-warn-c: 53 43 17;  /* #352b11 amber tint */
+  --night-warn-line-c: 92 73 23;  /* #5c4917 */
+  --night-good-c: 16 58 48;  /* #103a30 green tint */
 
-  /* Kept under their old names for the note↔task link styles. */
-  --brand-yellow: var(--sun-400);
+  /* ── The picture, at midday ───────────────────────────────── */
+  --sky-top: #a9d6e2;
+  --sky-mid: #def0e4;
+  --sky-low: #ffe9ad;
+  --sky-body: #ffc02e;
+  --sky-glow: #fff3c4;
+  --cloud: #ffffff;
+  --stars: 0;
+  --hill-0: #b9d7d6; --hill-0-c: 185 215 214;
+  --hill-1: #8dbcbe; --hill-1-c: 141 188 190;
+  --hill-2: #397880; --hill-2-c: 57 120 128;
+  --hill-3: #1f5d67; --hill-3-c: 31 93 103;
+  --hill-4: #0f434d; --hill-4-c: 15 67 77;
+  --hill-5: #072c35; --hill-5-c: 7 44 53;
+  --edge-0: #d6e9e2; --edge-0-c: 214 233 226;
+  --edge-1: #b3d6d2; --edge-1-c: 179 214 210;
+  --edge-2: #5a9aa0; --edge-2-c: 90 154 160;
+  --edge-3: #347884; --edge-3-c: 52 120 132;
+  --edge-4: #1d5b66; --edge-4-c: 29 91 102;
+  --edge-5: #114450; --edge-5-c: 17 68 80;
+
+  /* ── The flag: the main thing to press ────────────────────── */
+  --go: #c93d14;
+  --go-hover: #ad3210;
+
+  /* Adding, in the phone's tab bar, which is dark ground in both themes. */
+  --phone-add: #e2521f;
+  --phone-add-text: #ffffff;
+
+  --sun-gradient: linear-gradient(135deg, #ffe39a 0%, #ffc84a 100%);
+
+  /* ── Typography ───────────────────────────────────────────── */
+  --font-sans: "Jost", "Futura", "Century Gothic", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-logo: var(--font-sans);
+  --weight-logo: 700;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --text-2xs: 10px;  /* date chips, tiny meta */
+  --text-xs2: 11px;  /* counts, captions */
+  --tracking-tight: -0.02em;
+
+  /* ── Layout / control metrics ─────────────────────────────── */
+  --container-max: 72rem;
+  /* What sits above a page: the navigation from a tablet up, nothing on
+     a phone (its navigation is along the bottom). */
+  --header-height: 0px;
+  /* How much of the width is left to the picture beside a page of paper,
+     and where the navigation's links begin (Notes lets its divider move
+     the first; the second stays where it is). */
+  --picture: 0px;
+  --nav-start: 0px;
+  --control-height: 36px;
+  --control-height-lg: 44px;
+
+  /* ── Radii beyond the shadcn base (--radius stays in index.css) ── */
+  --radius-xl: 14px;  /* lists, panels */
+  --radius-2xl: 18px; /* dialogs */
+  --radius-3xl: 28px; /* a sheet of paper on the landscape */
+
+  /* ── Motion: quick and gentle, no bounce ──────────────────── */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 100ms;
+  --duration-base: 200ms;
+}
+@media (min-width: 640px) {
+  :root {
+    --header-height: 72px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --picture: 26vw;
+    --nav-start: 26vw;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --picture: clamp(24rem, 32vw, 38rem);
+    --nav-start: clamp(24rem, 32vw, 38rem);
+  }
+}
+
+/* The dark theme, and any dark part of a light page. */
+.dark {
+  --ink-50-c: 243 249 245;  /* #f3f9f5 */
+  --ink-100-c: 230 241 236;  /* #e6f1ec */
+  --ink-200-c: 202 219 215;  /* #cadbd7 */
+  --ink-300-c: 173 196 197;  /* #adc4c5 */
+  --ink-400-c: 155 180 184;  /* #9bb4b8 */
+  --ink-500-c: 129 158 164;  /* #819ea4 */
+  --ink-600-c: 79 112 123;  /* #4f707b */
+  --ink-700-c: 47 80 93;  /* #2f505d */
+  --ink-800-c: 27 59 73;  /* #1b3b49 */
+  --ink-900-c: 6 42 51;  /* #062a33 */
+  --ink-950-c: 3 27 33;  /* #031b21 */
+}
+html.dark {
+  --phone-add: #ffd767;
+  --phone-add-text: #0b2230;
+  --sky-top: #04111b;
+  --sky-mid: #0b2636;
+  --sky-low: #1d4a5e;
+  --sky-body: #f4efd6;
+  --sky-glow: #a9cbd0;
+  --cloud: #234c60;
+  --stars: 1;
+  --hill-0: #234c5e; --hill-0-c: 35 76 94;
+  --hill-1: #1b4051; --hill-1-c: 27 64 81;
+  --hill-2: #163746; --hill-2-c: 22 55 70;
+  --hill-3: #112d3b; --hill-3-c: 17 45 59;
+  --hill-4: #0c2330; --hill-4-c: 12 35 48;
+  --hill-5: #071821; --hill-5-c: 7 24 33;
+  --edge-0: #356274; --edge-0-c: 53 98 116;
+  --edge-1: #285366; --edge-1-c: 40 83 102;
+  --edge-2: #22495a; --edge-2-c: 34 73 90;
+  --edge-3: #1b3d4d; --edge-3-c: 27 61 77;
+  --edge-4: #15313f; --edge-4-c: 21 49 63;
+  --edge-5: #0e2531; --edge-5-c: 14 37 49;
+}
+
+/* The colours by name, worked out again wherever the scales change. */
+:root,
+.dark {
+  --ink-50: rgb(var(--ink-50-c));
+  --ink-100: rgb(var(--ink-100-c));
+  --ink-200: rgb(var(--ink-200-c));
+  --ink-300: rgb(var(--ink-300-c));
+  --ink-400: rgb(var(--ink-400-c));
+  --ink-500: rgb(var(--ink-500-c));
+  --ink-600: rgb(var(--ink-600-c));
+  --ink-700: rgb(var(--ink-700-c));
+  --ink-800: rgb(var(--ink-800-c));
+  --ink-900: rgb(var(--ink-900-c));
+  --ink-950: rgb(var(--ink-950-c));
+  --sun-50: rgb(var(--sun-50-c));
+  --sun-100: rgb(var(--sun-100-c));
+  --sun-200: rgb(var(--sun-200-c));
+  --sun-300: rgb(var(--sun-300-c));
+  --sun-400: rgb(var(--sun-400-c));
+  --sun-500: rgb(var(--sun-500-c));
+  --sun-600: rgb(var(--sun-600-c));
+  --sun-700: rgb(var(--sun-700-c));
+  --sun-800: rgb(var(--sun-800-c));
+  --sun-900: rgb(var(--sun-900-c));
+  --sun-950: rgb(var(--sun-950-c));
+  --night-base: rgb(var(--night-base-c));
+  --night-sunken: rgb(var(--night-sunken-c));
+  --night-card: rgb(var(--night-card-c));
+  --night-raised: rgb(var(--night-raised-c));
+  --night-high: rgb(var(--night-high-c));
+  --night-line: rgb(var(--night-line-c));
+  --night-line-strong: rgb(var(--night-line-strong-c));
+  --night-line-bold: rgb(var(--night-line-bold-c));
+  --night-danger: rgb(var(--night-danger-c));
+  --night-info: rgb(var(--night-info-c));
+  --night-warn: rgb(var(--night-warn-c));
+  --night-warn-line: rgb(var(--night-warn-line-c));
+  --night-good: rgb(var(--night-good-c));
+
+  /* Yellow in a note means "this is a task". */
+  --brand-yellow: var(--sun-300);
   --brand-ink: var(--ink-900);
+}
 
-  /* The page is flat paper. (Until November 2026 a wash of sun faded
-     down from the top of every page; it went when the sidebar arrived.)
-     index.html keeps a literal copy of the paper colours for the moment
-     before this file loads: change both together. */
-  /* For the logo mark and the rare badge: yellow, corner to corner. */
-  --sun-gradient: linear-gradient(135deg, var(--sun-100) 0%, var(--sun-400) 100%);
-
+:root {
   /* ── Surfaces & borders (light) ───────────────────────────── */
-  --surface-page: var(--ink-50);
+  --surface-page: var(--ink-50); /* paper */
   --surface-card: #ffffff;
-  --surface-card-glass: rgba(255, 247, 184, 0.82); /* the bar over the wash */
   --surface-muted: var(--ink-100);
   --border-hairline: var(--ink-200);
   --border-strong: var(--ink-300);
@@ -109,68 +281,43 @@
   --text-faint: var(--ink-300);
 
   /* ── Action & status ──────────────────────────────────────── */
-  --primary-hover: var(--ink-700);
-  --selected: rgba(26, 25, 21, 0.07); /* the page you're on, the row you picked */
-  --destructive-soft: #e5604c; /* overdue bar, swipe peel */
-  --destructive-bg: #fdf1ee;
+  --primary-hover: var(--go-hover);
+  --selected: rgb(var(--ink-900-c) / 0.08); /* the page you're on, the row you picked */
+  --chosen: var(--ink-900);                 /* one picked out of a few: a pill of ink */
+  --chosen-text: #ffffff;
+  --destructive-soft: #d8475a;
+  --destructive-bg: #fdf0f0;
   --accent-recurring: var(--ink-500);
   --accent-recurring-bg: var(--ink-100);
 
-  /* ── Typography ───────────────────────────────────────────── */
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system,
-    BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-logo: var(--font-sans);
-  --weight-logo: 700;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --text-2xs: 10px;  /* date chips, tiny meta */
-  --text-xs2: 11px;  /* counts, captions */
-  --tracking-tight: -0.02em;
-
-  /* ── Layout / control metrics ─────────────────────────────── */
-  --container-max: 72rem;
-  /* Nothing sits above a page any more (the navigation is a sidebar, or
-     a bar along the bottom of a phone), so a page starts at the top. */
-  --header-height: 0px;
-  --control-height: 36px;
-  --control-height-lg: 44px;
-
-  /* ── Radii beyond the shadcn base (--radius stays in index.css) ── */
-  --radius-xl: 12px;  /* lists, panels */
-  --radius-2xl: 14px; /* dialogs */
-  --radius-3xl: 20px; /* the sign-in card */
-
-  /* ── Shadows — only where something really floats ─────────── */
-  --shadow-xs: 0 1px 1px rgba(26, 25, 21, 0.04);
-  --shadow-sm: 0 1px 2px rgba(26, 25, 21, 0.06);
-  --shadow-md: 0 4px 14px rgba(26, 25, 21, 0.08);
-  --shadow-pop: 0 10px 30px rgba(26, 25, 21, 0.12), 0 1px 2px rgba(26, 25, 21, 0.06);
-  --shadow-hero: 0 24px 60px rgba(73, 62, 16, 0.1);
-
-  /* ── Motion — quick and gentle, no bounce ─────────────────── */
-  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --duration-fast: 100ms;
-  --duration-base: 200ms;
+  /* ── Shadows: only where something really floats ──────────── */
+  --shadow-xs: 0 1px 1px rgb(3 27 33 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(3 27 33 / 0.08);
+  --shadow-md: 0 4px 14px rgb(3 27 33 / 0.1);
+  --shadow-pop: 0 14px 36px rgb(3 27 33 / 0.18), 0 1px 3px rgb(3 27 33 / 0.08);
+  --shadow-hero: 0 28px 70px rgb(3 27 33 / 0.22);
 }
 
 .dark {
-  --surface-page: var(--night-base);
+  --surface-page: var(--night-card);
   --surface-card: var(--night-card);
-  --surface-card-glass: rgba(38, 35, 14, 0.82);
   --surface-muted: var(--night-raised);
   --border-hairline: var(--night-line);
   --border-strong: var(--night-line-strong);
 
-  --text-body: #f1efe8;
+  --text-body: #e9f3ee;
   --text-secondary: var(--ink-400);
   --text-muted: var(--ink-500);
   --text-faint: var(--ink-600);
 
-  --primary-hover: var(--sun-300); /* primary is sun in dark */
-  --selected: rgba(255, 253, 235, 0.09);
+  --primary-hover: var(--sun-200); /* the main button is moonlight in the dark */
+  --selected: rgb(233 243 238 / 0.1);
+  --chosen: #e9f3ee;
+  --chosen-text: var(--ink-900);
   --destructive-bg: var(--night-danger);
   --accent-recurring: var(--ink-400);
   --accent-recurring-bg: var(--night-raised);
 
-  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 253, 235, 0.04);
-  --shadow-hero: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(233 243 238 / 0.05);
+  --shadow-hero: 0 28px 70px rgb(0 0 0 / 0.5);
 }

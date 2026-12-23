@@ -1,0 +1,231 @@
+// @ts-check
+/**
+ * @file The parts of the landscape: the sky with the sun or moon in it,
+ * hills, trees, the village, clouds. Every page's picture is made of these.
+ *
+ * They are decoration: hidden from screen readers and never in the way of
+ * a click. All colours are the CSS variables useSky keeps current, so
+ * nothing here is drawn again as the day goes on; only the sun moves.
+ */
+import { memo, useMemo } from "react";
+import { cn } from "@/lib/utils";
+import { useSky } from "@/hooks/useSky";
+import { hillPath, ridge, ridgeAt, rng, treesOn } from "@/lib/sky";
+
+/** The width every hill is drawn at; a narrower page sees the middle of it. */
+const WIDTH = 1440;
+
+/**
+ * @typedef {{
+ *   on: 0 | 1 | 2 | 3 | 4 | 5, y: number, amp: number, seed: number, rough?: number,
+ *   trees?: number, treeHeight?: number,
+ * }} Hill  `on`: which hill colour, 0 the farthest. `y`: how far down its ridge runs.
+ */
+
+/** One hill: its trees, a lit rim towards the sun, and its body. @param {{ hill: Hill, width: number, height: number }} props */
+function HillShape({ hill, width, height }) {
+  const { body, rim, trees } = useMemo(() => {
+    const line = ridge({ width, y: hill.y, amp: hill.amp, seed: hill.seed, rough: hill.rough });
+    return {
+      rim: hillPath(line, height),
+      body: hillPath(line, height, 9, 9),
+      trees: hill.trees ? treesOn(line, { count: hill.trees, height: hill.treeHeight ?? 34, seed: hill.seed }) : "",
+    };
+  }, [hill, width, height]);
+  return (
+    <>
+      {trees && <path d={trees} fill={`var(--hill-${hill.on})`} />}
+      <path d={rim} fill={`var(--edge-${hill.on})`} />
+      <path d={body} fill={`var(--hill-${hill.on})`} />
+    </>
+  );
+}
+
+/**
+ * Hills across the whole of whatever holds them, standing on its bottom edge.
+ * @param {{ hills: Hill[], height: number, width?: number, className?: string, children?: import("react").ReactNode }} props
+ */
+function HillsDrawing({ hills, height, width = WIDTH, className, children }) {
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute inset-0 h-full w-full", className)}
+    >
+      {hills.map((hill) => <HillShape key={hill.seed} hill={hill} width={width} height={height} />)}
+      {children}
+    </svg>
+  );
+}
+export const Hills = memo(HillsDrawing);
+
+/**
+ * The top edge of a stretch of land in a page (`.land`): its ridge rises
+ * over whatever is above it. The land needs `relative`.
+ * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number }} props
+ *   `behind`: another ridge stands in front of this one. `width`: about how
+ *   wide the land is, when that is less than a page.
+ */
+function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH }) {
+  const shape = useMemo(() => {
+    // Wander, then fit: the lowest point just above the land, the highest inside the strip.
+    const raw = ridge({ width, y: height * 0.5, amp: height * 0.62, seed, rough: on < 2 ? 0.52 : 0.42 });
+    const ys = raw.map(([, y]) => y);
+    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+    const low = height - 12;
+    const k = Math.min(1, (low - height * 0.3) / (bottom - top || 1));
+    /** @type {Array<[number, number]>} */
+    const line = raw.map(([x, y]) => [x, low - (bottom - y) * k]);
+    return {
+      line,
+      // The nearest one runs a little into its land, so no seam shows. One
+      // standing behind another stops short of it.
+      rim: hillPath(line, height + (behind ? -2 : 2)),
+      body: hillPath(line, height + (behind ? -2 : 2), 8, 8),
+      trees: trees ? treesOn(line, { count: trees, height: treeHeight, seed }) : "",
+    };
+  }, [on, seed, height, trees, treeHeight, behind, width]);
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute inset-x-0 bottom-full w-full", width === WIDTH ? "overflow-visible" : "overflow-hidden", className)}
+      style={{ height }}
+    >
+      {shape.trees && <path d={shape.trees} fill={`var(--hill-${on})`} />}
+      {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} />}
+      <path d={shape.rim} fill={`var(--edge-${on})`} />
+      <path d={shape.body} fill={`var(--hill-${on})`} />
+    </svg>
+  );
+}
+export const Ridge = memo(RidgeDrawing);
+
+/** A little house. Its window is lit for each task finished. @param {{ x: number, y: number, size: number, lit: boolean, on: number }} props */
+function House({ x, y, size: s, lit, on }) {
+  return (
+    <>
+      <path d={`M${x - 10 * s} ${y + 4 * s}v${-13 * s}l${10 * s} ${-9 * s}l${10 * s} ${9 * s}v${13 * s}z`} fill={`var(--hill-${on})`} />
+      <g className="transition-opacity duration-700 motion-reduce:transition-none" opacity={lit ? 1 : 0}>
+        <circle cx={x} cy={y - 5 * s} r={19 * s} fill="#ffc84a" opacity=".12" />
+        <circle cx={x} cy={y - 5 * s} r={12 * s} fill="#ffc84a" opacity=".2" />
+        <rect x={x - 3.4 * s} y={y - 9 * s} width={6.8 * s} height={8 * s} rx={s} fill="#ffd767" />
+      </g>
+    </>
+  );
+}
+
+/**
+ * The village: a window lit for each task finished.
+ * @param {{ line: Array<[number, number]>, homes: number, lights: number, on: number, from?: number, to?: number, size?: number }} props
+ */
+export function Village({ line, homes, lights, on, from = 560, to = 880, size = 1.05 }) {
+  const places = useMemo(() => {
+    const r = rng(homes * 7 + 3);
+    return Array.from({ length: homes }, (_, i) => {
+      const x = from + ((i + 0.5) / homes) * (to - from) + (r() - 0.5) * 14;
+      return { x, y: ridgeAt(line, x) + 3, size: size * (0.85 + r() * 0.35) };
+    });
+  }, [line, homes, from, to, size]);
+  return <>{places.map((home, i) => <House key={i} {...home} on={on} lit={i < lights} />)}</>;
+}
+
+/** Stars, out only when it is dark. @param {{ className?: string }} props */
+function StarsDrawing({ className = "" }) {
+  const stars = useMemo(() => {
+    const r = rng(91);
+    return Array.from({ length: 130 }, () => ({ x: r() * WIDTH, y: r() ** 1.35 * 760, r: 0.5 + r() * 1.1, o: 0.25 + r() * 0.6 }));
+  }, []);
+  return (
+    <svg
+      viewBox={`0 0 ${WIDTH} 900`}
+      preserveAspectRatio="xMidYMin slice"
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-1000 motion-reduce:transition-none", className)}
+      style={{ opacity: "var(--stars)" }}
+    >
+      {stars.map((star, i) => <circle key={i} cx={star.x.toFixed(0)} cy={star.y.toFixed(0)} r={star.r.toFixed(1)} fill="#fff" opacity={star.o.toFixed(2)} />)}
+    </svg>
+  );
+}
+export const Stars = memo(StarsDrawing);
+
+/**
+ * The sun, or the moon once the sun has set, as a round of light.
+ * Placed by its centre: give it `left` and `top`.
+ * @param {{ up: boolean, size?: number, className?: string, style?: import("react").CSSProperties, glow?: number }} props
+ */
+export function SkyBody({ up, size = 72, className, style, glow = 1 }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid={up ? "sky-sun" : "sky-moon"}
+      className={cn("pointer-events-none absolute block rounded-full", className)}
+      style={{ width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2, ...style }}
+    >
+      {glow > 0 && (
+        <span
+          className="absolute rounded-full"
+          style={{ inset: -size * glow, background: "radial-gradient(closest-side, var(--sky-glow) 20%, transparent)", opacity: up ? 0.7 : 0.28 }}
+        />
+      )}
+      <span className="absolute inset-0 rounded-full" style={{ background: "var(--sky-body)" }} />
+      {!up && (
+        // The moon's few craters, and the shade down one side of it.
+        <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full">
+          <circle cx="15" cy="15" r="4.2" fill="#b9b48f" opacity=".5" />
+          <circle cx="26" cy="25" r="3" fill="#b9b48f" opacity=".45" />
+          <circle cx="13" cy="27" r="2" fill="#b9b48f" opacity=".4" />
+          <path d="M20 0a20 20 0 0 1 0 40a26 26 0 0 0 0-40z" fill="#1c3548" opacity=".14" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The sun or moon where it is in its journey: rising at the left, highest
+ * in the middle, setting at the right.
+ * @param {{ size?: number, top?: number, bottom?: number, unit?: string, className?: string, glow?: number }} props
+ *   `top` and `bottom`: how high it gets and where the horizon is, in `unit`.
+ */
+export function Journey({ size = 72, top = 17, bottom = 46, unit = "%", className, glow }) {
+  const { up, progress } = useSky();
+  return (
+    <SkyBody
+      up={up}
+      size={size}
+      glow={glow}
+      className={className}
+      style={{ left: `${14 + progress * 72}%`, top: `${bottom - Math.sin(Math.PI * progress) * (bottom - top)}${unit}` }}
+    />
+  );
+}
+
+/** A few birds, by day only. @param {{ className?: string, style?: import("react").CSSProperties }} props */
+export function Birds({ className, style }) {
+  return (
+    <svg viewBox="0 0 90 30" width="74" aria-hidden="true" className={cn("birds pointer-events-none absolute text-ink-900 opacity-50", className)} style={style}>
+      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M4 22q7-9 13 0q6-9 13 0" />
+        <path d="M38 10q6-8 11 0q5-8 11 0" />
+        <path d="M66 26q5-7 9 0q4-7 9 0" />
+      </g>
+    </svg>
+  );
+}
+
+/** A cloud with nothing on it, for the picture. @param {{ width?: number, className?: string, style?: import("react").CSSProperties }} props */
+export function DriftingCloud({ width = 130, className, style }) {
+  return (
+    <svg viewBox="0 0 130 56" width={width} aria-hidden="true" className={cn("pointer-events-none absolute", className)} style={style}>
+      <g fill="var(--cloud)">
+        <rect x="0" y="26" width="130" height="30" rx="15" />
+        <circle cx="46" cy="26" r="24" />
+        <circle cx="82" cy="28" r="17" />
+      </g>
+    </svg>
+  );
+}

@@ -36,6 +36,9 @@ let timer;
 
 const get = () => (current ??= read());
 
+/** The sky as of the last minute, for code that isn't a component. */
+export const skyNow = get;
+
 /** Put the sky's colours on the page. Called on each minute, and when the theme changes. */
 export function paintSky() {
   if (typeof document === "undefined") return;
@@ -45,6 +48,8 @@ export function paintSky() {
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
   root.dataset.sky = part;
   root.dataset.sun = up ? "up" : "down";
+  // The strip above the page on a phone is the top of the same sky.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", vars["--sky-top"]);
   try {
     // For the first paint next time, before any of this has loaded (index.html).
     localStorage.setItem("sunTimes", JSON.stringify({ zone: browserZone(), sunrise: sun.sunrise, sunset: sun.sunset, always: sun.always }));
@@ -68,8 +73,8 @@ function tick() {
 
 const onVisible = () => { if (document.visibilityState === "visible") tick(); };
 
-/** @param {() => void} listener */
-function subscribe(listener) {
+/** Be told when the minute, and so the sky, changes. @param {() => void} listener @returns {() => void} */
+export function subscribeToSky(listener) {
   if (!listeners.size) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -87,5 +92,5 @@ function subscribe(listener) {
 
 /** The sky now, kept current to the minute. @returns {Sky} */
 export function useSky() {
-  return useSyncExternalStore(subscribe, get, get);
+  return useSyncExternalStore(subscribeToSky, get, get);
 }

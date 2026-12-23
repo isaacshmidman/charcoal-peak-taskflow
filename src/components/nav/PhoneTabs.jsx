@@ -23,8 +23,8 @@ const TABS = 3;
 const TAGS_SHOWN = 6;
 
 const tab = "flex h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] touch-manipulation transition-colors";
-const tabOn = "font-semibold text-ink-900 dark:text-ink-50";
-const tabOff = "font-medium text-ink-400 dark:text-ink-500";
+const tabOn = "font-semibold text-sun-300";
+const tabOff = "font-medium text-ink-300";
 const moreRow = "flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm text-ink-700 dark:text-ink-200";
 
 export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel }) {
@@ -67,7 +67,8 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
     <nav
       aria-label="Main"
       data-testid="phone-tabs"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border-hairline bg-surface-page/95 px-2 pb-5 pt-2 backdrop-blur-xl sm:hidden"
+      // The ground: the darkest, nearest hill, whatever the theme.
+      className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden"
     >
       <div className="grid grid-cols-5 items-center">
         {left.map(renderTab)}
@@ -76,7 +77,7 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
           type="button"
           onClick={onAdd}
           aria-label={addLabel}
-          className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground touch-manipulation transition-transform active:scale-95"
+          className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform active:scale-95"
         >
           <Plus className="h-5 w-5" />
         </button>
@@ -93,7 +94,7 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
             side="top"
             align="end"
             sideOffset={12}
-            className="max-h-[70dvh] w-60 overflow-y-auto rounded-xl border-border-hairline bg-surface-card p-1.5"
+            className="max-h-[70dvh] w-60 overflow-y-auto rounded-xl p-1.5"
           >
             {others.map((item) => (
               <Link

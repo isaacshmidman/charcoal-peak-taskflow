@@ -20,12 +20,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { NotebookPen, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { NotebookPen } from "lucide-react";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
+import { useWide } from "@/hooks/useWide";
+import { cn } from "@/lib/utils";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
@@ -40,7 +41,16 @@ import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 // isn't rebuilt on every render.
 const NO_DETENTS = [];
 
+/** The list starts as wide as the picture beside every other page. */
+const startWidth = () => (typeof window === "undefined" ? 320 : Math.round(window.innerWidth * (window.innerWidth < 1280 ? 0.3 : 0.32)));
+
+/** The paper begins where the list ends, up through the navigation (`--picture`). */
+const movePaper = (px) => document.documentElement.style.setProperty("--picture", `${px}px`);
+
 export default function Notes() {
+  // Every other page keeps the picture its own width.
+  useEffect(() => () => { document.documentElement.style.removeProperty("--picture"); }, []);
+
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [openNoteId, setOpenNoteId] = useState(null);
@@ -245,43 +255,44 @@ export default function Notes() {
     restorePlace();
   };
 
+  const wide = useWide();
+  const header = (
+    <PageHeader title="Notes" sub={awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>}>
+      <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} label="Search notes" />
+    </PageHeader>
+  );
+
   return (
-    <div className="space-y-5">
-      {/* Same header shape as Today / All Tasks / Groupings / Completed:
-          title + count on the left, search and the primary action on the
-          right. Search and New note live here rather than inside the
-          sidebar so the page reads like the rest of the app. */}
-      <PageHeader title="Notes" sub={awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>}>
-        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} label="Search notes" />
-        <Button
-          onClick={newNote}
-          data-testid="new-note-button"
-          aria-label="New note"
-          // Hidden on a phone, like "New task": the tab bar's + is the way to add.
-          className="hidden h-9 gap-1.5 sm:inline-flex"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New note</span>
-        </Button>
-      </PageHeader>
+    <div className="-mx-[var(--gutter)] flex h-[calc(100dvh-73px)] min-h-[22rem] flex-col sm:h-[calc(100dvh-var(--header-height))]">
+      {/* Above both columns on a tablet, and on a phone above the list (an
+          open note has the screen to itself, with its own way back). On a
+          wide screen it heads the list's own column. */}
+      {!wide && <div className={cn("px-[var(--gutter)]", mobilePane === "editor" && "max-sm:hidden")}>{header}</div>}
 
       {/* List | note: the app's one two-column block (ui/two-pane.jsx),
-          the same as the calendar's day view. On a phone the two can't sit
-          side by side, so one shows at a time, the way Notes behaves on a
-          phone anywhere. The list never takes more than half the page and
-          drags freely; double-click parks it at a quarter. */}
+          the same as the calendar's day view. The list is on the picture
+          and the note is the paper beside it, so the divider moves the
+          paper's edge. On a phone the two can't sit side by side, so one
+          shows at a time, the way Notes behaves on a phone anywhere. The
+          list never takes more than half the page and drags freely;
+          double-click parks it at a third. */}
       <TwoPane
-        className="h-[calc(100dvh-12rem)] sm:h-[calc(100dvh-9rem)]"
-        storageKey="notes_sidebar_width"
+        className="flex-1"
+        storageKey="notes_list_width"
         sized="start"
         narrow={mobilePane === "editor" ? "end" : "start"}
-        minSize={200}
-        defaultSize={272}
+        minSize={256}
+        defaultSize={startWidth()}
         maxFraction={0.5}
         snapFractions={NO_DETENTS}
-        resetFraction={0.25}
-        dividerTitle="Drag to resize. Double-click for a 25/75 split."
+        resetFraction={0.32}
+        dividerTitle="Drag to resize. Double-click for a third and two thirds."
+        onSize={movePaper}
+        startClassName="on-sky"
+        endClassName="bg-surface-page sm:rounded-tl-[1.75rem] lg:rounded-none"
         start={
+          <>
+          {wide && <div className="shrink-0 px-[var(--gutter)]">{header}</div>}
           <NoteSidebar
             notes={sortedNotes}
             activeId={openNoteId}
@@ -290,6 +301,7 @@ export default function Notes() {
             search={search}
             isLoading={awaitingFirstAnswer(notesQuery)}
           />
+          </>
         }
         end={
           openNote ? (

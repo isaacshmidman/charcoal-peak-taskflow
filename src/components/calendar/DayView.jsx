@@ -12,6 +12,8 @@ import TwoPane from "@/components/ui/two-pane";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import SlotGhost from "./SlotGhost";
+import NowLine from "./NowLine";
+import { gridLine, useHourSky } from "./useHourSky";
 import TimedEventBlock from "./TimedEventBlock";
 
 const HOUR_HEIGHT = 48; // px per hour slot
@@ -85,7 +87,7 @@ function AllDayOverlayCell({ dateStr, allDayTasks, priorities, onTaskClick, onTo
       {...createHandlers}
       data-testid={`calendar-allday-${dateStr}`}
       className={cn(
-        "flex-1 min-w-0 border-l border-ink-100 dark:border-night-line p-1 space-y-0.5",
+        "flex-1 min-w-0 border-l border-ink-900/10 p-1 space-y-0.5 dark:border-white/[0.08]",
         collapsed && "overflow-hidden",
         isOver && "bg-sun-100/60 dark:bg-sun-400/10"
       )}
@@ -139,12 +141,12 @@ function MobileAllDayOverlay({
     8;
 
   return (
-    <div className="sticky top-0 z-30 bg-surface-card border-b border-ink-100 dark:border-night-line">
+    <div className="sticky top-0 z-30 border-b border-ink-900/15 bg-[var(--sky-top)] dark:border-white/10">
       <div className="flex" style={{ height }}>
         {/* No border-r: the cell beside it already draws a border-l, and
             the two together rendered this rule 2px thick — a pixel heavier
             than the week tab's. */}
-        <div className="w-12 shrink-0 bg-surface-card flex items-start justify-center pt-1">
+        <div className="w-12 shrink-0 flex items-start justify-center pt-1">
           {/* Only offer the toggle when collapsing actually hides
               something — an arrow that expands nothing is a dead control. */}
           {collapsible && (
@@ -190,10 +192,10 @@ function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleD
       data-testid={`calendar-allday-${dateStr}`}
       className={cn(
         "min-h-0 flex-1 overflow-y-auto p-3",
-        isOver && "bg-sun-100 dark:bg-sun-400/15"
+        isOver && "bg-sun-400/20"
       )}
     >
-      <h3 className="text-xs font-medium text-ink-500 dark:text-ink-400 mb-2">All day</h3>
+      <h3 className="mb-2 text-xl font-semibold tracking-[-0.02em] text-ink-50">All day</h3>
       {allDayTasks.length === 0 ? null : (
         <div className="space-y-1">
           {allDayTasks.map((task) => (
@@ -229,6 +231,7 @@ export default function DayView({
   onResizeEnd,
 }) {
   const timedScrollRef = useRef(null);
+  const sky = useHourSky(anchorDate);
   const dateStr = toDateStr(anchorDate);
   const createTimed = onCreateAt ? (minutes) => onCreateAt(dateStr, minutes) : undefined;
   const createAllDay = onCreateAt ? () => onCreateAt(dateStr, null) : undefined;
@@ -310,46 +313,39 @@ export default function DayView({
             onCreate={createAllDay}
           />
         )}
+        {/* The hours, on the sky they really have. */}
+        <div style={{ background: sky.background }}>
         {/* A little room above midnight, so the "12 AM" label — centred on
             its line like every other hour — isn't cut in half by the top
             of the grid. It carries the gutter's rule so that still runs
             unbroken to the top. */}
         <div aria-hidden="true" className="relative h-2.5">
-          <div className="absolute inset-y-0 left-12 w-px bg-ink-100 dark:bg-night-line" />
+          <div className="absolute inset-y-0 left-12 w-px bg-white/35 dark:bg-white/[0.08]" />
         </div>
         <TimedDropZone dateStr={dateStr}>
           {/* The vertical rule sits at the gutter's edge, lining up with
               the one MobileAllDayOverlay already draws beside its expand
               arrow, so the grid reads as one column either way. */}
-          <div className="absolute left-12 top-0 bottom-0 w-px bg-ink-100 dark:bg-night-line pointer-events-none" />
+          <div className="pointer-events-none absolute bottom-0 left-12 top-0 w-px bg-white/35 dark:bg-white/[0.08]" />
 
           {HOURS.map((h) => (
             <div key={h}>
               {/* Label centred on the line, right-aligned so the gap to
                   the grid is the same for "1 AM" and "12 PM". */}
               <div
-                className="absolute left-0 w-12 -translate-y-1/2 pr-2 text-right text-[10px] text-ink-400 dark:text-ink-500 select-none"
+                className={cn("absolute left-0 w-12 -translate-y-1/2 select-none whitespace-nowrap pr-2 text-right text-[11px]", sky.label(h))}
                 style={{ top: h * HOUR_HEIGHT }}
               >
                 {formatHour(h)}
               </div>
               <div
-                className="absolute left-12 right-0 border-t border-ink-100 dark:border-night-line"
+                className={cn("absolute left-12 right-0 border-t", gridLine)}
                 style={{ top: h * HOUR_HEIGHT }}
               />
             </div>
           ))}
 
-          {/* Now line */}
-          {nowMinutes != null && (
-            <div
-              className="absolute left-12 right-1 border-t-2 border-red-500 pointer-events-none z-10"
-              style={{ top: (nowMinutes / 60) * HOUR_HEIGHT }}
-            >
-              {/* -left-1.5 puts the 12px bulb's centre on the rule at left-12. */}
-              <span className="absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-red-500" />
-            </div>
-          )}
+          {isToday && <NowLine hourHeight={HOUR_HEIGHT} className="left-12 right-1" />}
 
           {/* Timed tasks. Empty space in this layer is the click-to-create
               target; the ghost shows where a click would land. */}
@@ -376,12 +372,14 @@ export default function DayView({
             ))}
           </div>
         </TimedDropZone>
+        </div>
       </div>
   );
 
   return (
     <TwoPane
-      className={CALENDAR_PANEL_HEIGHT}
+      className={cn(CALENDAR_PANEL_HEIGHT, "-mx-[var(--gutter)]")}
+      endClassName="dark land land-4"
       storageKey={ALLDAY_WIDTH_KEY}
       sized="end"
       narrow="start"

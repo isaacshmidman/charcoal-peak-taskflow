@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zephyrly-v31';
+const CACHE_NAME = 'zephyrly-v32';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,8 +7,9 @@ const STATIC_ASSETS = [
   '/apple-touch-icon.png',
   '/icon.svg',
   // Brand typeface — precached so offline loads keep the DS font.
-  '/fonts/hanken-grotesk-latin.woff2',
-  '/fonts/hanken-grotesk-latin-ext.woff2',
+  '/fonts/jost-latin.woff2',
+  '/fonts/jost-latin-italic.woff2',
+  '/fonts/jost-latin-ext.woff2',
 ];
 
 const isLocalhost = ["localhost", "127.0.0.1"].includes(self.location.hostname);

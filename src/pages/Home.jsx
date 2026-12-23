@@ -22,12 +22,18 @@ import { apiClient } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import DayArc from "@/components/day/DayArc";
+import { Ridge } from "@/components/sky/Scene";
+import { useSky } from "@/hooks/useSky";
+import { dayLead, greeting } from "@/lib/day-picture";
 import HomeBlock, { HomeBlockOutline } from "@/components/home/HomeBlock";
-import { awaitingFirstAnswer } from "@/lib/loading";
+import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import { DoneBlock, MonthBlock, NotesBlock, ScheduleBlock, TagsBlock, TaskRows, WeekBlock } from "@/components/home/blocks";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { useTodayStart } from "@/hooks/useTodayStart";
@@ -325,10 +331,14 @@ export default function Home() {
   };
 
   const tray = hiddenBlocks(layout);
+  const isPhone = useIsMobile();
+
+  const { minutes } = useSky();
+  const lead = isLoading ? NO_COUNT_YET : dayLead({ rows: data.schedule, minutes, today: data.today.length, late: data.overdue.length });
 
   return (
-    <div className="space-y-4" data-testid="home" data-editing={editing || undefined}>
-      <PageHeader title="Home" sub={format(todayStart, "EEEE, MMMM d")}>
+    <div className="flex flex-1 flex-col" data-testid="home" data-editing={editing || undefined}>
+      <PageHeader title={greeting(minutes)} sub={format(todayStart, "EEEE, MMMM d")}>
         {editing ? (
           <>
             {isCustom && (
@@ -346,13 +356,24 @@ export default function Home() {
               <SlidersHorizontal className="h-4 w-4" />
               Customize
             </Button>
-            <Button aria-label="New task" onClick={() => ui.openNew()} className="hidden h-9 gap-1.5 sm:inline-flex">
-              <Plus className="h-4 w-4" />
-              New task
-            </Button>
           </>
         )}
       </PageHeader>
+
+      {/* The day ahead, in words and across the sky. Put away while the
+          page is being arranged, so the blocks have the screen. */}
+      {!editing && (
+        <div className="on-sky relative">
+          <p className="max-w-[34rem] text-pretty text-[17px] leading-snug text-ink-800 dark:text-ink-200 sm:text-xl" data-testid="home-lead">{lead}</p>
+          <DayArc rows={data.schedule} onOpen={ui.edit} height={isPhone ? 200 : 250} body={isPhone ? 46 : 78} names={!isPhone} className="-mx-[var(--gutter)] sm:mx-0" />
+        </div>
+      )}
+
+      {/* The ground: everything below stands on the nearest hill. */}
+      <div className={cn("dark land land-4 relative -mx-[var(--gutter)] flex-1 space-y-4 px-[var(--gutter)] pb-28 pt-5 sm:pb-12", editing ? "mt-14" : "mt-16 sm:mt-24")}>
+        <Ridge behind on={0} seed={11} height={isPhone ? 92 : 190} />
+        <Ridge behind on={1} seed={17} height={isPhone ? 66 : 128} />
+        <Ridge on={4} seed={6} height={isPhone ? 44 : 68} trees={26} treeHeight={isPhone ? 22 : 32} homes={12} lights={data.progress.done ?? 0} />
 
       {editing && (
         <section
@@ -438,6 +459,7 @@ export default function Home() {
           </div>
         </DndContext>
       )}
+      </div>
 
       {ui.dialogs}
     </div>

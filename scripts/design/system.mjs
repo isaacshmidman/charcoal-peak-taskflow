@@ -122,9 +122,9 @@ export function tokensFrom(css) {
     color: { themes: [{ id: "light", name: "Light" }, { id: "dark", name: "Dark" }], tokens: colours },
     type: {
       fonts: [
-        { family: "Hanken Grotesk", file: "fonts/hanken-grotesk-latin.woff2", weight: "100 900" },
+        { family: "Jost", file: "fonts/jost-latin.woff2", weight: "100 900" },
       ],
-      families: { sans: '"Hanken Grotesk", ui-sans-serif, system-ui, sans-serif' },
+      families: { sans: '"Jost", ui-sans-serif, system-ui, sans-serif' },
       // Named after the classes the app itself uses, so a style picked on
       // the canvas is a class that exists in the code.
       groups: [{

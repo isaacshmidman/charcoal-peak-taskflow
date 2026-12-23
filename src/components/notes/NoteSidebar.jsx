@@ -36,12 +36,12 @@ function NoteRow({ note, active, onSelect, onDelete }) {
   });
 
   return (
-    <li className="relative">
+    <li className="relative odd:mr-[9%] even:ml-[9%]">
       {/* Red reveal behind the row, same treatment as a task card. */}
       {swiping && Math.abs(swipeX) > 20 && (
         <div
           className={cn(
-            "absolute inset-0 rounded-lg flex items-center px-4 pointer-events-none z-0 transition-colors duration-100",
+            "absolute inset-0 rounded-[1.6rem] flex items-center px-5 pointer-events-none z-0 transition-colors duration-100",
             willDelete ? "bg-red-500" : "bg-red-100 dark:bg-night-danger",
             swipeX > 0 ? "justify-start" : "justify-end"
           )}
@@ -58,16 +58,14 @@ function NoteRow({ note, active, onSelect, onDelete }) {
         data-testid={`note-row-${note.id}`}
         data-active={active ? "true" : undefined}
         className={cn(
-          // Plain rows, told apart by their three lines of type and the
-          // space between them. The open note is a quiet tint with a bar
-          // of sun at its edge — not a black block. Only beside the note
-          // itself: on a phone the list shows alone, no note is open, and
-          // a marked row would say one was.
-          "relative z-10 w-full select-none rounded-lg px-3 py-2 text-left transition-colors",
+          // A note has no date, so it is a cloud. The open one is ringed,
+          // but only beside the note itself: on a phone the list shows
+          // alone, no note is open, and a marked row would say one was.
+          "cloud relative z-10 w-full select-none rounded-[1.6rem] px-5 pb-3 pt-3 text-left transition-shadow",
           swiping ? "cursor-grabbing" : "cursor-pointer",
           active
-            ? "bg-surface-card max-sm:hover:bg-ink-50 sm:bg-ink-100 sm:dark:bg-night-high sm:before:absolute sm:before:inset-y-2 sm:before:left-0 sm:before:w-[3px] sm:before:rounded-full sm:before:bg-sun-400 sm:before:content-['']"
-            : "bg-surface-card hover:bg-ink-50 dark:hover:bg-night-raised"
+            ? "sm:shadow-[0_0_0_2.5px_var(--chosen)]"
+            : "shadow-[0_5px_14px_rgb(3_27_33/0.07)] hover:shadow-[0_0_0_1.5px_var(--chosen)]"
         )}
         style={
           swiping
@@ -77,7 +75,7 @@ function NoteRow({ note, active, onSelect, onDelete }) {
       >
         <p
           className={cn(
-            "truncate text-[13px]",
+            "truncate text-[17px] tracking-[-0.01em] sm:text-[16px]",
             active ? "font-medium sm:font-semibold" : "font-medium",
             note.title?.trim() ? "text-ink-900 dark:text-ink-100" : "text-ink-400 dark:text-ink-500"
           )}
@@ -86,7 +84,7 @@ function NoteRow({ note, active, onSelect, onDelete }) {
         </p>
         <p
           className={cn(
-            "flex items-center gap-1 truncate text-xs text-ink-500 dark:text-ink-400"
+            "flex items-center gap-1 truncate text-[13px] text-ink-500 dark:text-ink-400"
           )}
         >
           {activeSchedule(note) && <CalendarClock aria-label="Schedule" className="h-3 w-3 shrink-0" />}
@@ -114,7 +112,7 @@ export default function NoteSidebar({
 }) {
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[var(--gutter)] pb-24 pt-3">
         {isLoading ? (
           <NoteRowsPlaceholder />
         ) : notes.length === 0 ? (
@@ -122,7 +120,7 @@ export default function NoteSidebar({
             {search ? "Nothing matches." : "A quiet page. Write anything."}
           </p>
         ) : (
-          <ul className="space-y-0.5">
+          <ul className="space-y-5 pt-3 sm:space-y-[1.15rem]">
             {notes.map((note) => (
               <NoteRow
                 key={note.id}

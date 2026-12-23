@@ -28,11 +28,11 @@ function MiniMonth({ month, onDayClick }) {
   }, [month]);
 
   return (
-    <div className="p-2 rounded-lg border border-ink-100 dark:border-night-line bg-white dark:bg-night-sunken">
-      <div className="text-xs font-semibold text-ink-900 dark:text-ink-100 mb-1">
+    <div className="rounded-2xl p-3 [background:color-mix(in_srgb,var(--surface-page)_88%,transparent)]">
+      <div className="mb-1 text-[17px] font-semibold tracking-[-0.02em] text-ink-900 dark:text-ink-100">
         {format(month, "MMMM")}
       </div>
-      <div className="grid grid-cols-7 gap-0.5 text-[9px] text-ink-400 dark:text-ink-500 text-center mb-0.5">
+      <div className="grid grid-cols-7 gap-0.5 text-[10px] text-ink-400 dark:text-ink-500 text-center mb-0.5">
         {WEEKDAY_LETTERS.map((l, i) => (
           <div key={i}>{l}</div>
         ))}
@@ -49,7 +49,7 @@ function MiniMonth({ month, onDayClick }) {
               key={toDateStr(d)}
               onClick={() => onDayClick?.(toDateStr(d))}
               className={cn(
-                "text-[10px] aspect-square flex items-center justify-center rounded-full",
+                "text-[11px] tabular-nums aspect-square flex items-center justify-center rounded-full",
                 !inMonth && "text-ink-300 dark:text-ink-600",
                 inMonth && !isToday && "text-ink-600 dark:text-ink-300 hover:bg-ink-100 dark:hover:bg-night-high",
                 isToday && "bg-sun-400 text-ink-900 font-semibold"
@@ -79,7 +79,7 @@ export default function YearView({ anchorDate, onDayClick }) {
   }, [year]);
 
   return (
-    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="grid gap-3 pt-2 sm:grid-cols-3 lg:grid-cols-4">
       {months.map((m) => (
         <MiniMonth key={format(m, "yyyy-MM")} month={m} onDayClick={onDayClick} />
       ))}

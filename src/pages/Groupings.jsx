@@ -12,6 +12,9 @@ import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Plus } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { Ridge } from "@/components/sky/Scene";
+import SunMoon from "@/components/sky/SunMoon";
+import { useSky } from "@/hooks/useSky";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { isBefore } from "date-fns/isBefore";
@@ -35,12 +38,13 @@ import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 /**
  * One column of a board: a heading, a count, and its tasks.
  *
- * Every column is the same plain surface. Only Today is marked, with a
- * wash of sun behind its heading — one accent, not a colour per column.
- * A column of overdue tasks shows its count in red, and nothing else
- * about it changes.
+ * Each is a hill, and how near it is says when: what is late and today
+ * are the dark ground close by, later is paler and farther, and what has
+ * no date is a cloud (`land`, 5 near to 0 far, or "cloud"). Today carries
+ * the sun beside its name. A column of overdue tasks shows its count in
+ * red, and nothing else about it changes.
  */
-function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onToggleDone, onEdit, onDelete, onUpdate, today, overdue, meta, sorts, calendarIndexByKey, columnRef, testid }) {
+function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onToggleDone, onEdit, onDelete, onUpdate, today, overdue, meta, sorts, calendarIndexByKey, columnRef, testid, land = 3, seed = 3 }) {
   // One comparator for every task list — see lib/task-sort.js.
   const compareFn = (a, b, sortValue) =>
     compareTasks(a, b, sortValue, { priorityOrderMap, calendarIndexByKey });
@@ -56,6 +60,7 @@ function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onT
   }, [tasks, sorts, priorityOrderMap, calendarIndexByKey]);
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(sorted);
+  const { up } = useSky();
 
   return (
     <section
@@ -66,24 +71,38 @@ function GroupColumn({ title, subtitle, tasks, priorities, priorityOrderMap, onT
       // it. From a tablet up, columns share the width when they all fit
       // and keep a readable minimum (so the board scrolls) when they don't.
       className={cn(
-        "flex max-h-full w-[80vw] max-w-[19rem] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border-hairline bg-surface-card",
-        "sm:w-auto sm:max-w-[22rem] sm:flex-1",
-        today ? "sm:min-w-[17rem]" : "sm:min-w-[15rem]"
+        "relative flex w-[80vw] max-w-[21rem] shrink-0 snap-start flex-col",
+        "sm:w-auto sm:max-w-none sm:flex-1",
+        land === "cloud"
+          ? "mx-3 mb-6 self-start rounded-[1.75rem] bg-[var(--cloud)] text-ink-900 [--border-hairline:rgb(var(--hill-0-c)/0.6)] [--surface-card:var(--cloud)] [max-height:calc(100%-1.5rem)] dark:text-ink-100"
+          : cn("land", `land-${land}`, land >= 2 && "dark"),
+        today ? "sm:min-w-[18rem]" : "sm:min-w-[15rem]"
       )}
     >
-      <header className={cn("shrink-0 border-b border-border-hairline px-3 py-2.5", today && "bg-sun-100 dark:bg-sun-400/[0.12]")}>
+      {land === "cloud" ? (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-5 h-10">
+          <span className="absolute left-7 top-0 h-14 w-14 rounded-full bg-[var(--cloud)]" />
+          <span className="absolute left-[4.6rem] top-2 h-10 w-10 rounded-full bg-[var(--cloud)]" />
+        </span>
+      ) : (
+        <Ridge on={land} seed={seed} height={60} width={300} trees={land >= 3 ? 7 : 0} treeHeight={26} />
+      )}
+      <header className="relative shrink-0 border-b border-border-hairline px-4 pb-2.5 pt-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="min-w-0 truncate text-sm font-semibold text-ink-900 dark:text-ink-100" title={title}>{title}</h3>
+          <h3 className={cn("flex min-w-0 items-center gap-2 font-semibold tracking-[-0.02em] text-ink-900 dark:text-ink-50", today ? "text-2xl" : "text-xl")} title={title}>
+            <span className="truncate">{title}</span>
+            {today && <SunMoon up={up} size={20} />}
+          </h3>
           <span
             className={cn(
-              "shrink-0 text-xs tabular-nums",
-              overdue && tasks.length > 0 ? "font-semibold text-red-600 dark:text-red-400" : "text-ink-500 dark:text-ink-400"
+              "shrink-0 text-sm tabular-nums",
+              overdue && tasks.length > 0 ? "font-semibold text-red-600 dark:text-[#ff9a70]" : "text-ink-500 dark:text-ink-400"
             )}
           >
             {tasks.length}
           </span>
         </div>
-        {subtitle ? <p className="mt-0.5 text-[11px] text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
+        {subtitle ? <p className="text-[13px] text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
       </header>
       {/* An empty column keeps the height of a two-task one, so a board
           with empty columns doesn't look ragged. A long one is as tall as
@@ -124,7 +143,7 @@ function Board({ scrollRef, children }) {
     <div
       ref={scrollRef}
       data-testid="groupings-board"
-      className="-mx-4 mt-3 flex min-h-0 flex-1 snap-x snap-proximity items-start gap-3 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 pb-4 sm:-mx-6 sm:snap-none sm:scroll-px-6 sm:px-6"
+      className="-mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-12 sm:snap-none sm:pt-20"
     >
       {children}
     </div>
@@ -327,7 +346,7 @@ export default function Groupings() {
       // centred, it would rest between two snap points.
       const narrow = colRect.width > container.clientWidth * 0.6;
       container.scrollLeft = narrow
-        ? colLeft - 16
+        ? colLeft
         : colLeft + colRect.width / 2 - container.clientWidth / 2;
     }
   };
@@ -352,13 +371,13 @@ export default function Groupings() {
   // an empty Past is the good state, and not worth a column. The four
   // that look ahead are always there.
   const columns = [
-    { key: "past", title: "Past", subtitle: `Before ${format(yesterday, "MMM d")}`, tasks: groups.past, overdue: true, optional: true },
-    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), tasks: groups.yest, overdue: true, optional: true, meta: "time" },
-    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), tasks: groups.tod, today: true, meta: "time" },
-    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), tasks: groups.tom, meta: "time" },
-    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.next7 },
-    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.future },
-    { key: "noDue", title: "No date", tasks: groups.noDue, optional: true },
+    { key: "past", title: "Past", subtitle: `Before ${format(yesterday, "MMM d")}`, tasks: groups.past, overdue: true, optional: true, land: 5, seed: 12 },
+    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), tasks: groups.yest, overdue: true, optional: true, meta: "time", land: 5, seed: 25 },
+    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), tasks: groups.tod, today: true, meta: "time", land: 4, seed: 6 },
+    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), tasks: groups.tom, meta: "time", land: 3, seed: 29 },
+    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.next7, land: 1, seed: 17 },
+    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.future, land: 0, seed: 3 },
+    { key: "noDue", title: "No date", tasks: groups.noDue, optional: true, land: "cloud" },
   ].filter((col) => !col.optional || col.tasks.length > 0);
 
   const columnProps = {
@@ -374,14 +393,13 @@ export default function Groupings() {
   return (
     // The page is exactly as tall as the screen: the header, then the
     // board in what's left. Nothing scrolls up and down but the columns.
-    // (The heights are the screen less the top bar and, on a phone, the
-    // bottom bar; the margins cancel the padding the page shell adds for
-    // pages that do scroll. On a screen too short for that — a phone on
-    // its side — the page keeps a usable height and scrolls instead.)
+    // (The heights are the screen less the navigation: along the top, or
+    // on a phone along the bottom. On a screen too short for that — a phone
+    // on its side — the page keeps a usable height and scrolls instead.)
     <div
       ref={pageRef}
       data-testid="groupings-page"
-      className="-mb-[39px] flex h-[calc(100dvh-var(--header-height)-73px)] min-h-[24rem] flex-col sm:-mb-6 sm:h-[calc(100dvh-var(--header-height)-1rem)]"
+      className="flex h-[calc(100dvh-73px)] min-h-[24rem] flex-col sm:h-[calc(100dvh-var(--header-height))]"
     >
       <PageHeader
         title={onlyTag || "Tasks"}
@@ -413,10 +431,6 @@ export default function Groupings() {
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search title or tag" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="groupings" />
-        <Button aria-label="New task" onClick={() => { setEditingTask(null); setAddSubtaskParent(null); setShowForm(true); }} className="hidden h-9 gap-1.5 sm:inline-flex">
-          <Plus className="w-4 h-4" />
-          New task
-        </Button>
       </PageHeader>
 
       {view === "date" ? (
@@ -434,6 +448,8 @@ export default function Groupings() {
                 today={col.today}
                 overdue={col.overdue}
                 meta={col.meta}
+                land={col.land}
+                seed={col.seed}
                 calendarIndexByKey={calendarIndexByKey}
                 {...columnProps}
               />
@@ -441,12 +457,12 @@ export default function Groupings() {
           </Board>
         ) : tagGroups.length > 0 ? (
           <Board key="tag" scrollRef={scrollContainerRef}>
-            {tagGroups.map(({ tag, tasks: tagTasks }) => (
-              <GroupColumn key={tag} testid={`group-tag-${tag}`} title={tag} tasks={tagTasks} {...columnProps} />
+            {tagGroups.map(({ tag, tasks: tagTasks }, index) => (
+              <GroupColumn key={tag} testid={`group-tag-${tag}`} title={tag} tasks={tagTasks} land={[3, 4, 2, 5][index % 4]} seed={11 + index * 6} {...columnProps} />
             ))}
           </Board>
         ) : (
-          <div className="mt-3 rounded-xl border border-dashed border-border-strong px-6 py-12 text-center" data-testid="groupings-no-tags">
+          <div className="on-sky mx-auto mt-14 max-w-md px-6 py-12 text-center" data-testid="groupings-no-tags">
             <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
               {search ? "No tagged tasks match your search" : "No tagged tasks yet"}
             </p>

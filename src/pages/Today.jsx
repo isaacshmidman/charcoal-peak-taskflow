@@ -25,6 +25,11 @@ import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isDueByToday, openTasks } from "@/lib/task-views";
+import { scheduleToday } from "@/lib/home-blocks";
+import { toDateStr } from "@/lib/dates";
+import DayArc from "@/components/day/DayArc";
+import VillageRow from "@/components/day/VillageRow";
+import DayColumn from "@/components/day/DayColumn";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
@@ -86,6 +91,12 @@ export default function Today() {
   });
   const tasks = tasksQuery.data || NO_TASKS;
   const isLoading = awaitingFirstAnswer(tasksQuery);
+  // The same answer whole, calendar events included: the day beside the
+  // list shows them, the list doesn't.
+  const { data: everything = NO_TASKS } = useQuery({
+    queryKey: ["tasks"],
+    queryFn: () => apiClient.entities.Task.list("-created_date", 5000),
+  });
 
   const { data: priorities = [] } = useQuery({
     queryKey: ["priorities"],
@@ -180,9 +191,38 @@ export default function Today() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, sorts, priorityOrderMap, calendarIndexByKey, hiddenCalendars]);
 
+  // The day itself: what has a time today, tasks and events both, and how
+  // many tasks are already behind you.
+  const onTheClock = useMemo(() => scheduleToday(everything, todayStart, hiddenCalendars), [everything, todayStart, hiddenCalendars]);
+  const doneToday = useMemo(() => {
+    const today = toDateStr(todayStart);
+    return tasks.filter((t) => !t.parent_id && t.status === "done" && t.completed_at && toDateStr(new Date(t.completed_at)) === today).length;
+  }, [tasks, todayStart]);
+
+  /** Everything late, dated today, with a way back to where each one was. */
+  const bringToToday = () => {
+    const before = overdueTasks.map((task) => ({ id: task.id, due_date: task.due_date }));
+    const today = toDateStr(todayStart);
+    before.forEach(({ id }) => updateTask(id, { due_date: today }));
+    showDeleteToast({
+      label: `${before.length} task${before.length === 1 ? "" : "s"} moved to today`,
+      onUndo: () => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))),
+    });
+  };
+
   return (
     <div className="space-y-5">
-      <PageHeader title="Today" sub={isLoading ? NO_COUNT_YET : <>{todayAndPast.length} task{todayAndPast.length !== 1 ? "s" : ""}</>}>
+      <PageHeader
+        title="Today"
+        sub={isLoading ? NO_COUNT_YET : <>{todayAndPast.length} task{todayAndPast.length !== 1 ? "s" : ""}</>}
+        // Under the title on a phone or a tablet, the same day as an arc.
+        band={
+          <div className="on-sky relative !mt-0 -mx-[var(--gutter)] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
+            <DayArc rows={onTheClock} onOpen={handleEdit} height={132} body={34} />
+            <div className="relative h-9 sm:h-20"><VillageRow lights={doneToday} /></div>
+          </div>
+        }
+      >
         {overdueTasks.length > 0 && (
           <Button aria-label="Overdue tasks"
             variant="ghost"
@@ -197,11 +237,24 @@ export default function Today() {
         )}
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="today" />
-        <Button aria-label="New task" onClick={() => { setEditingTask(null); setAddSubtaskParent(null); setShowForm(true); }} className="hidden h-9 gap-1.5 sm:inline-flex">
-          <Plus className="w-4 h-4" />
-          New task
-        </Button>
       </PageHeader>
+
+      {/* What is still here from before today, and one press to deal with
+          it. Not while searching: this is about all of them. */}
+      {!isLoading && !search && overdueTasks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]" data-testid="still-here">
+          <p className="min-w-0 flex-1 text-ink-600 dark:text-ink-300">
+            {overdueTasks.length === 1 ? "One is" : `${overdueTasks.length} are`} still with you from before.
+          </p>
+          <button
+            type="button"
+            onClick={bringToToday}
+            className="shrink-0 rounded font-medium text-ink-900 underline decoration-[1.5px] underline-offset-4 outline-none hover:decoration-sun-500 focus-visible:ring-2 focus-visible:ring-ring/40 dark:text-ink-100"
+          >
+            Bring to today
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <TaskRowsPlaceholder />
@@ -236,6 +289,8 @@ export default function Today() {
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
       )}
+
+      <DayColumn rows={onTheClock} done={doneToday} onOpen={handleEdit} />
 
       <SubtaskForm
         open={showSubtaskForm}
