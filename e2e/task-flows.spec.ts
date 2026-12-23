@@ -984,7 +984,7 @@ test("the date pop-up fills only the day you pick, and closes when you pick it",
   // Today is the picked day: one filled cell, and it is the selected one.
   expect(await filled()).toEqual(["true"]);
 
-  await page.getByRole("button", { name: "Tomorrow" }).click();
+  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
   await expect(trigger).toContainText("Tomorrow");
   // Picking closed the pop-up.
   await expect(page.locator('[role="gridcell"]')).toHaveCount(0);

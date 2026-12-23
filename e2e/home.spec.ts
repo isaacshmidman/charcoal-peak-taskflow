@@ -71,15 +71,15 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   const mock = await installMockBackend(page, { tasks, priorities, notes });
   await page.goto("/");
   await expect(page).toHaveURL(/\/Home$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
-  await expect(page.getByTestId("sidebar").getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)$|^Still up$/);
+  await expect(page.getByTestId("top-nav").getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await expect.poll(() => order(page)).toEqual(START);
 
   // Today and Overdue between them are the Today page's list: the
-  // sidebar's number is their sum.
+  // navigation's number is their sum.
   await expect(page.getByTestId("home-count-today")).toHaveText("2");
   await expect(page.getByTestId("home-count-overdue")).toHaveText("1");
-  await expect(page.getByTestId("sidebar").getByTestId("nav-count-Today")).toHaveText("3");
+  await expect(page.getByTestId("top-nav").getByTestId("nav-count-Today")).toHaveText("3");
   await expect(block(page, "today").getByText("Back up the laptop")).toBeVisible();
   await expect(block(page, "today").getByText("10:30 AM")).toBeVisible();
   await expect(block(page, "overdue").getByText("Send the invoice")).toBeVisible();

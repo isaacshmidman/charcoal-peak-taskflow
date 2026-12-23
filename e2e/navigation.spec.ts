@@ -3,7 +3,7 @@ import { installMockBackend } from "./utils/mockBackend";
 import { closeDialogWithEscape } from "./utils/dialogs";
 
 /**
- * Getting around: the sidebar on a wide screen, the tab bar on a phone,
+ * Getting around: the top of the page on a wide screen, the tab bar on a phone,
  * and the one place, Tasks, that is a list, a board and the finished
  * ones.
  */
@@ -40,33 +40,43 @@ const tasks = [
   task("e", "Sort the garage", { tags: ["home"], due_date: "" }),
 ];
 
+/** The tags are a menu at the top of the page. */
+const openTags = async (page: Page) => {
+  await page.getByTestId("top-nav").getByRole("button", { name: "Tags" }).click();
+  return page.getByRole("navigation", { name: "Tags" });
+};
+
 const card = (page: Page, title: string) => page.locator(`[data-testid^="task-card-"][data-task-title="${title}"]`);
 
-test("sidebar: a count is the rows behind it, and a tag narrows every view of Tasks", async ({ page }) => {
+test("navigation: a count is the rows behind it, and a tag narrows every view of Tasks", async ({ page }) => {
   await installMockBackend(page, { tasks, priorities: [priority], savedTags: [{ id: "s1", name: "someday" }] });
   await page.goto("/Today");
 
-  const sidebar = page.getByTestId("sidebar");
+  const nav = page.getByTestId("top-nav");
   await expect(card(page, "Send the invoice")).toBeVisible();
 
   // Two tasks are due today; four are open altogether.
-  await expect(sidebar.getByTestId("nav-count-Today")).toHaveText("2");
-  await expect(sidebar.getByTestId("nav-count-Active")).toHaveText("4");
+  await expect(nav.getByTestId("nav-count-Today")).toHaveText("2");
+  await expect(nav.getByTestId("nav-count-Active")).toHaveText("4");
   await expect(page.locator('[data-testid^="task-card-"]')).toHaveCount(2);
-  await expect(sidebar.getByRole("link", { name: "Today", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Today", exact: true })).toHaveAttribute("aria-current", "page");
 
   // A saved tag with nothing on it is still listed; tags come from tasks too.
-  await expect(sidebar.getByRole("link", { name: "Tag someday" })).toBeVisible();
+  let tags = await openTags(page);
+  await expect(tags.getByRole("link", { name: "Tag someday" })).toBeVisible();
 
   // A tag opens Tasks narrowed to it.
-  await sidebar.getByRole("link", { name: "Tag work" }).click();
+  await tags.getByRole("link", { name: "Tag work" }).click();
+  await expect(tags).toHaveCount(0); // going somewhere closes the menu
   await expect(page).toHaveURL(/\/Active\?tag=work$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("work");
   await expect(page.locator('[data-testid^="task-card-"]')).toHaveCount(2);
   await expect(card(page, "Review the contract")).toBeVisible();
   await expect(card(page, "Water the plants")).toHaveCount(0);
-  await expect(sidebar.getByRole("link", { name: "Tag work" })).toHaveAttribute("aria-current", "page");
-  await expect(sidebar.getByRole("link", { name: "Tasks", exact: true })).not.toHaveAttribute("aria-current", "page");
+  tags = await openTags(page);
+  await expect(tags.getByRole("link", { name: "Tag work" })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await expect(nav.getByRole("link", { name: "Tasks", exact: true })).not.toHaveAttribute("aria-current", "page");
 
   // The tag stays chosen across List, Board and Completed.
   const views = page.getByRole("navigation", { name: "Task views" });
@@ -86,36 +96,40 @@ test("sidebar: a count is the rows behind it, and a tag narrows every view of Ta
   await page.getByRole("button", { name: "All completed tasks" }).click();
   await expect(page).toHaveURL(/\/Completed$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tasks");
-  await expect(sidebar.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
   await views.getByRole("link", { name: "Board" }).click();
   await expect(page.getByRole("group", { name: "Columns" })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
-test("sidebar: folding it to icons is remembered, and the page takes the room", async ({ page }) => {
+test("navigation: it holds its place from page to page, and your own menu has Settings and Recently deleted", async ({ page }) => {
   await installMockBackend(page, { tasks, priorities: [priority] });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/Today");
-
-  const sidebar = page.getByTestId("sidebar");
-  const width = async () => Math.round((await sidebar.boundingBox())!.width);
-  const pageLeft = async () => Math.round((await page.getByRole("heading", { level: 1 }).boundingBox())!.x);
+  const nav = page.getByTestId("top-nav");
   await expect(card(page, "Send the invoice")).toBeVisible();
-  expect(await width()).toBe(240);
-  const leftBefore = await pageLeft();
 
-  await page.getByRole("button", { name: "Fold the sidebar", exact: true }).click();
-  await expect.poll(width).toBe(64);
-  expect(await pageLeft()).toBeLessThan(leftBefore);
-  // Icons only, but every link keeps its name.
-  await expect(sidebar.getByRole("link", { name: "Calendar", exact: true })).toBeVisible();
+  // A page beside the picture and a page that is all picture have the links
+  // in the same place, so nothing jumps on the way between them.
+  const lefts = () => nav.getByRole("navigation", { name: "Main" }).getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().left)));
+  const onToday = await lefts();
+  expect(onToday).toHaveLength(5);
+  for (const place of ["Home", "Calendar", "Tasks", "Notes"]) {
+    await nav.getByRole("link", { name: place, exact: true }).click();
+    await expect(nav.getByRole("link", { name: place, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect.poll(lefts).toEqual(onToday);
+  }
 
-  await page.reload();
-  await expect(card(page, "Send the invoice")).toBeVisible();
-  expect(await width()).toBe(64);
+  // It stays while the page scrolls, and never makes the page wider than the window.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
 
-  await page.getByRole("button", { name: "Unfold the sidebar" }).click();
-  await expect.poll(width).toBe(240);
+  await nav.getByRole("button", { name: "You" }).click();
+  await page.getByRole("link", { name: "Recently deleted" }).click();
+  await expect(page).toHaveURL(/\/RecentlyDeleted$/);
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0); // the menu has closed
+  await nav.getByRole("button", { name: "You" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/Settings$/);
 });
 
 test("phone: tabs have words, + adds from anywhere, and More holds the rest", async ({ page }) => {
@@ -124,7 +138,7 @@ test("phone: tabs have words, + adds from anywhere, and More holds the rest", as
   await page.goto("/Today");
 
   const tabs = page.getByTestId("phone-tabs");
-  await expect(page.getByTestId("sidebar")).toBeHidden();
+  await expect(page.getByTestId("top-nav")).toBeHidden();
   for (const name of ["Home", "Today", "Calendar"]) {
     await expect(tabs.getByRole("link", { name, exact: true })).toHaveText(name);
   }
@@ -164,8 +178,8 @@ test("appearance: Tasks opens in the view chosen for it, everywhere that leads t
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).click();
 
-  const sidebar = page.getByTestId("sidebar");
-  const tasksLink = sidebar.getByRole("link", { name: "Tasks", exact: true });
+  const nav = page.getByTestId("top-nav");
+  const tasksLink = nav.getByRole("link", { name: "Tasks", exact: true });
   await expect(tasksLink).toHaveAttribute("href", "/Active");
 
   const choose = async (setting: string, option: string) => {
@@ -181,14 +195,14 @@ test("appearance: Tasks opens in the view chosen for it, everywhere that leads t
   await expect(page).toHaveURL(/\/Groupings$/);
   await expect(tasksLink).toHaveAttribute("aria-current", "page");
 
-  // So do the keyboard's "go to Tasks" and a tag in the sidebar.
-  await sidebar.getByRole("link", { name: "Today", exact: true }).click();
+  // So do the keyboard's "go to Tasks" and a tag picked from the navigation.
+  await nav.getByRole("link", { name: "Today", exact: true }).click();
   await expect(card(page, "Send the invoice")).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("a");
   await expect(page).toHaveURL(/\/Groupings$/);
-  await sidebar.getByRole("link", { name: "Today", exact: true }).click();
-  await sidebar.getByRole("link", { name: "Tag work" }).click();
+  await nav.getByRole("link", { name: "Today", exact: true }).click();
+  await (await openTags(page)).getByRole("link", { name: "Tag work" }).click();
   await expect(page).toHaveURL(/\/Groupings\?tag=work$/);
 
   // It is remembered, and with Tasks as the start page the app opens there.
@@ -201,7 +215,7 @@ test("appearance: Tasks opens in the view chosen for it, everywhere that leads t
   await page.goto("/");
   await expect(page).toHaveURL(/\/Groupings$/);
 
-  // The theme is three pictures; choosing one changes the app there and then.
+  // The theme is four pictures; choosing one changes the app there and then.
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).click();
   await page.getByRole("button", { name: "Dark theme" }).click();
@@ -209,6 +223,7 @@ test("appearance: Tasks opens in the view chosen for it, everywhere that leads t
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "Light theme" }).click();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await expect(page.getByRole("group", { name: "Theme" }).getByRole("button")).toHaveCount(4);
 
   // The first three places are marked as the phone's tabs, and moving one keeps the mark on the first three.
   const order = page.getByTestId("nav-order");
@@ -222,13 +237,13 @@ test("appearance: a page turned off leaves the navigation, search and the keyboa
   await installMockBackend(page, { tasks, priorities: [priority] });
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).click();
-  const sidebar = page.getByTestId("sidebar");
+  const nav = page.getByTestId("top-nav");
   const places = page.getByTestId("nav-order");
 
-  // Home off: gone from the sidebar, and the app opens on the next place instead.
+  // Home off: gone from the navigation, and the app opens on the next place instead.
   await places.getByRole("switch", { name: "Show Home" }).click();
   await expect(places.getByRole("switch", { name: "Show Home" })).toHaveAttribute("aria-checked", "false");
-  await expect(sidebar.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Start page" })).toHaveText("Today");
   // The rows that are left move up into the phone's three tabs.
   await expect(places.getByText("Phone tab")).toHaveCount(3);
@@ -243,7 +258,7 @@ test("appearance: a page turned off leaves the navigation, search and the keyboa
   // Remembered across a reload, and "/" opens on Today.
   await page.goto("/");
   await expect(page).toHaveURL(/\/Today$/);
-  await sidebar.getByRole("link", { name: "Tasks", exact: true }).click();
+  await nav.getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/Active$/);
   const views = page.getByRole("navigation", { name: "Task views" });
   await expect(views.getByRole("link")).toHaveText(["List", "Completed"]);
@@ -253,7 +268,7 @@ test("appearance: a page turned off leaves the navigation, search and the keyboa
   await page.keyboard.press("h");
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/\/Active$/);
-  await sidebar.getByRole("button", { name: "Search everything" }).click();
+  await nav.getByRole("button", { name: "Search everything" }).click();
   await page.keyboard.type("go to");
   const palette = page.getByRole("dialog");
   await expect(palette.getByText("Go to Today")).toBeVisible();
@@ -270,8 +285,8 @@ test("appearance: a page turned off leaves the navigation, search and the keyboa
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).click();
   await places.getByRole("switch", { name: "Show Tasks: list" }).click();
-  await expect(sidebar.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/Completed");
-  await expect(sidebar.getByRole("navigation", { name: "Tags" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/Completed");
+  await expect(nav.getByRole("button", { name: "Tags" })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Tasks opens as" })).toHaveCount(0);
 
   // The last page that's on can't be turned off.
@@ -283,7 +298,7 @@ test("appearance: a page turned off leaves the navigation, search and the keyboa
       await toggle.click();
     }
   }
-  await expect(sidebar.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Notes"]);
+  await expect(nav.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Notes"]);
   await expect(page.getByRole("combobox", { name: "Start page" })).toHaveText("Notes");
 
   // Turning Tasks back on brings all three of its views.
@@ -315,10 +330,10 @@ test("appearance: an old start page of the board still opens the board", async (
   await installMockBackend(page, { tasks, priorities: [priority] });
   await page.goto("/");
   await expect(page).toHaveURL(/\/Groupings$/);
-  await expect(page.getByTestId("sidebar").getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/Groupings");
+  await expect(page.getByTestId("top-nav").getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/Groupings");
 });
 
-test("a page whose code can't be fetched says so, keeps the sidebar, and loads on Try again", async ({ page }) => {
+test("a page whose code can't be fetched says so, keeps the navigation, and loads on Try again", async ({ page }) => {
   await installMockBackend(page, { tasks, priorities: [priority] });
   // Which app this is: set here, so the test doesn't lean on a settings
   // file this machine happens to have (CI has none, and an app that
@@ -335,19 +350,19 @@ test("a page whose code can't be fetched says so, keeps the sidebar, and loads o
 
   await page.goto("/Today");
   await expect(card(page, "Send the invoice")).toBeVisible();
-  const sidebar = page.getByTestId("sidebar");
-  await sidebar.getByRole("link", { name: "Calendar", exact: true }).click();
+  const nav = page.getByTestId("top-nav");
+  await nav.getByRole("link", { name: "Calendar", exact: true }).click();
 
   // It tries a reload once (a new build may be out), then says what is wrong.
   const broke = page.getByTestId("page-broke");
   await expect(broke).toContainText("This page couldn't be loaded");
-  await expect(sidebar).toBeVisible();
+  await expect(nav).toBeVisible();
   await expect.poll(() => reports.some((report) => report.kind === "chunk" && report.page === "/Calendar")).toBe(true);
 
   // Another page is one click away, and coming back with the code in reach works.
-  await sidebar.getByRole("link", { name: "Today", exact: true }).click();
+  await nav.getByRole("link", { name: "Today", exact: true }).click();
   await expect(card(page, "Send the invoice")).toBeVisible();
   blocked = false;
-  await sidebar.getByRole("link", { name: "Calendar", exact: true }).click();
+  await nav.getByRole("link", { name: "Calendar", exact: true }).click();
   await expect(page.getByRole("button", { name: "month", exact: true })).toBeVisible();
 });

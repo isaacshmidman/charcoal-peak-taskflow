@@ -105,7 +105,9 @@ const isColour = (value) => /^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(value);
 /** src/styles/zephyrly.css as the design system's tokens. Exported for its test. */
 export function tokensFrom(css) {
   const light = variables(css, ":root");
-  const dark = new Map([...variables(css, "html.dark"), ...variables(css, ".dark")].map((entry) => [entry.name, entry.value]));
+  const dark = new Map([...variables(css, "html.dark"), ...variables(css, ".dark")]
+    .filter(({ value }) => isColour(value) || /^var\(--[\w-]+\)$/.test(value))
+    .map(({ name, value }) => [name, value]));
   const alias = (value) => value.replace(/^var\(--([\w-]+)\)$/, "{$1}");
   const known = new Set();
   const colours = [];

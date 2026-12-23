@@ -45,7 +45,7 @@ describe("the tokens Claude Design gets", () => {
 
   it("are the code's colours, in both themes", () => {
     expect(colour("sun-400").value).toEqual({ light: "#ffc84a" });
-    expect(colour("surface-page").value).toEqual({ light: "{ink-50}", dark: "{night-base}" });
+    expect(colour("surface-page").value).toEqual({ light: "{ink-50}", dark: "{night-card}" });
   });
 
   it("only point at colours that exist, and never use a name twice", () => {

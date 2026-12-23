@@ -87,7 +87,7 @@ test("Basic meets Plus features calmly: calendars, AI apps, a second schedule", 
   await page.goto("/Settings");
   await page.getByText("Calendars", { exact: true }).click();
   await expect(page.getByTestId("plus-prompt")).toContainText("Google and Apple Calendar sync is part of Zephyrly Plus.");
-  await expect(page.getByRole("button", { name: "Connect" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
 
   await page.goto("/Settings");
   await page.getByText("Connected apps", { exact: true }).click();

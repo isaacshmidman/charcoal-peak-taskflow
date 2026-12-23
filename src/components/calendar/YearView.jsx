@@ -28,7 +28,7 @@ function MiniMonth({ month, onDayClick }) {
   }, [month]);
 
   return (
-    <div className="rounded-2xl p-3 [background:color-mix(in_srgb,var(--surface-page)_88%,transparent)]">
+    <div className="rounded-2xl p-3 [background:color-mix(in_srgb,var(--surface-page)_95%,transparent)]">
       <div className="mb-1 text-[17px] font-semibold tracking-[-0.02em] text-ink-900 dark:text-ink-100">
         {format(month, "MMMM")}
       </div>

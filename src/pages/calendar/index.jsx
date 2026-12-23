@@ -461,7 +461,8 @@ export default function Calendar() {
       {/* Under the calendar, out of the way: the time zone, and — until a
           calendar is connected — where to connect one. That used to sit in
           the header, where it pushed the buttons around as it came and went. */}
-      <p className="mt-auto pt-3 text-center text-xs text-ink-700 dark:text-ink-300 max-sm:pb-24 sm:pb-3">
+      <div className="mt-auto flex justify-center pt-3 max-sm:pb-[5.25rem] sm:pb-3">
+      <p className="max-w-full truncate rounded-full px-3 py-0.5 text-xs text-ink-700 [background:color-mix(in_srgb,var(--surface-page)_82%,transparent)] dark:text-ink-300">
         {timezone && <>Time zone: {timezone}</>}
         {timezone && !integrationsConnected && " · "}
         {!integrationsConnected && (
@@ -470,10 +471,11 @@ export default function Calendar() {
             state={{ scrollTo: "bottom" }}
             className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300"
           >
-            Connect Google or Apple Calendar
+            Connect <span className="max-sm:hidden">Google or Apple Calendar</span><span className="sm:hidden">a calendar</span>
           </Link>
         )}
       </p>
+      </div>
 
       <TaskForm
         open={showForm}

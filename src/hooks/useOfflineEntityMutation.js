@@ -40,11 +40,20 @@ export function useOfflineEntityMutation(entityName) {
     const optimisticId = createOptimisticId();
     const now = new Date().toISOString();
     const optimistic = { ...data, id: optimisticId, created_date: now, updated_date: now };
+    // The list may be on its way at this moment ("New note" pressed as the
+    // page opens): that answer was written before this record was, and
+    // would take it off the page again when it lands.
+    const listOnItsWay = queryClient.isFetching({ queryKey: [cacheKey] }) > 0;
     applyToCache((current) => [optimistic, ...current]);
     if (isOnline()) {
       try {
         const result = await apiClient.entities[entityName].create(data, { createKey: optimisticId });
-        applyToCache((current) => current.map((r) => (r.id === optimisticId ? { ...r, ...result } : r)));
+        applyToCache((current) =>
+          current.some((r) => r.id === optimisticId || r.id === result?.id)
+            ? current.map((r) => (r.id === optimisticId ? { ...r, ...result } : r))
+            : [{ ...optimistic, ...result }, ...current]
+        );
+        if (listOnItsWay) invalidate();
         return result;
       } catch (error) {
         if (isRecoverableConnectionError(error)) {
