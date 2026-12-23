@@ -34,3 +34,6 @@ backend/data/
 playwright-report
 test-results
 .claude/
+
+# What npm run design:export makes (docs/claude-design.md)
+.design

@@ -11,6 +11,9 @@ The values live in `src/styles/zephyrly.css` (CSS variables) and
 variables and a few shared classes. Change a colour there, not in a
 component.
 
+To try changes on a canvas before they are code, see
+[claude-design.md](claude-design.md).
+
 ## Colour
 
 | Scale | What it is | Used for |
