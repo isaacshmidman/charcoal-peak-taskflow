@@ -17,10 +17,10 @@
  * Data: ["notes"] query + useOfflineEntityMutation("Note") — offline
  * cache/queue/replay ride the entity registry, no bespoke code here.
  */
+import EmptyScene from "@/components/sky/EmptyScene";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { NotebookPen } from "lucide-react";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
@@ -361,13 +361,10 @@ export default function Notes() {
               takeDraftRef={takeDraftRef}
             />
           ) : (
-            <section className="flex flex-1 items-center justify-center">
-              <div className="text-center">
-                <NotebookPen className="mx-auto mb-2 h-5 w-5 text-ink-300 dark:text-ink-600" />
-                <p className="text-sm text-ink-400 dark:text-ink-500">
-                  {search ? "Nothing matches." : "A quiet page. Write anything."}
-                </p>
-              </div>
+            <section className="flex flex-1 flex-col p-4 sm:p-6">
+              <EmptyScene kind="clouds" className="h-auto min-h-[20rem] flex-1" title={search ? "Nothing matches" : "A quiet page"}>
+                {search ? "Try another word, or clear the search." : "Write anything. A note is a cloud until you give it a day."}
+              </EmptyScene>
             </section>
           )
         }

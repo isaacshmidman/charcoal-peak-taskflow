@@ -18,6 +18,7 @@ import Flag from "@/components/tasks/Flag";
 import { dayTimeLabel, fromDateStr, lateLabel, toDateStr } from "@/lib/dates";
 import TagsRow from "./TagsRow.jsx";
 import SubtaskList from "./SubtaskList.jsx";
+import TrailLine, { swayAt } from "./TrailLine.jsx";
 
 const parseDateLocal = (str) => new Date(str + "T00:00:00");
 
@@ -59,6 +60,8 @@ const TaskCard = forwardRef(function TaskCard({
   onUpdate, onEditSubtask, onReorderSubtasks,
   // On a page of finished tasks, being finished is not worth striking out.
   settled = false,
+  // Its place on the path, in a list that is one (TrailLine.jsx).
+  trail,
 }, ref) {
   const [dateOpen, setDateOpen] = useState(false);
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -143,6 +146,7 @@ const TaskCard = forwardRef(function TaskCard({
         )}
         style={swiping ? { transform: `translateX(${swipeX}px)`, transition: "none" } : { transform: "translateX(0)", transition: "transform 0.2s ease" }}
       >
+        {trail !== undefined && <TrailLine index={trail} />}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3 px-1 py-2 [.land_&]:px-0 sm:py-1.5">
             {/* Completion button — the origin of the DS ink-fill Checkbox,
@@ -156,6 +160,11 @@ const TaskCard = forwardRef(function TaskCard({
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
               onCheckedChange={handleToggle}
               data-testid={`task-toggle-${task.id}`}
+              {...(trail !== undefined && {
+                // The titles keep to one line down the page; only the boxes wander.
+                className: cn("max-lg:ml-[var(--sway)] max-lg:mr-[calc(16px-var(--sway))]", !(isDone && !optimisticUndone) && "max-lg:bg-surface-card"),
+                style: { "--sway": `${swayAt(trail)}px` },
+              })}
             />
 
             {/* Title — clickable to edit */}

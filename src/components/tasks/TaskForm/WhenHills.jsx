@@ -3,7 +3,8 @@
  * @file The task form's picture, beside it on a wide screen: when, as
  * land. Today is the ground you stand on and each hill behind it is
  * further off; the flag is where the task is. The Date row in the form
- * says and sets the same thing.
+ * says and sets the same thing. On a phone and a tablet a shorter view of
+ * the same hills is at the top of the form (WhenBand).
  */
 import { forwardRef } from "react";
 import { addDays } from "date-fns/addDays";
@@ -14,10 +15,10 @@ import { fromDateStr, toDateStr } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { DatePopover } from "./parts.jsx";
 
-/** The flag planted at the chosen day. */
-function Flag() {
+/** The flag planted at the chosen day. @param {{ small?: boolean }} props */
+function Flag({ small = false }) {
   return (
-    <svg viewBox="0 0 22 30" width="20" aria-hidden="true" className="absolute bottom-[calc(50%-2px)] left-[7px] overflow-visible">
+    <svg viewBox="0 0 22 30" width={small ? 14 : 20} aria-hidden="true" className={cn("absolute left-[7px] overflow-visible", small ? "bottom-[calc(50%+1px)] left-[9px]" : "bottom-[calc(50%-2px)]")}>
       <path d="M2 30V3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
       <path d="M2 3l17 5.5L2 14z" fill="#e2521f" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
@@ -59,14 +60,78 @@ function howFar(days) {
   return days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
-/** @param {{ value: string, onChange: (day: string) => void }} props  `value`: "yyyy-MM-dd", or "" for no date */
-export default function WhenHills({ value, onChange }) {
+/** @typedef {{ value: string, onChange: (day: string) => void }} WhenProps  `value`: "yyyy-MM-dd", or "" for no date */
+
+/** The days these hills have, and whether the task is on one. @param {WhenProps} props */
+function daysAhead({ value, onChange }) {
   const today = new Date();
   const day = (/** @type {number} */ n) => addDays(today, n);
-  /** @param {number} n */
-  const place = (n) => ({ chosen: value === toDateStr(day(n)), onClick: () => onChange(toDateStr(day(n))) });
+  return {
+    today,
+    day,
+    away: value ? daysFromToday(value, today) : null,
+    /** @param {number} n */
+    place: (n) => ({ chosen: value === toDateStr(day(n)), onClick: () => onChange(toDateStr(day(n))) }),
+  };
+}
+
+/**
+ * A place small enough for a phone: a day of the week over its date.
+ * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void } & import("react").RefAttributes<HTMLButtonElement>>}
+ */
+const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick, ...rest }, ref) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      aria-pressed={chosen}
+      className="relative flex h-11 min-w-0 items-center gap-2.5 rounded-xl px-1 text-left outline-none focus-visible:bg-ink-900/10 dark:focus-visible:bg-white/15"
+      {...rest}
+    >
+      <span className={cn("h-3.5 w-3.5 shrink-0 rounded-full border-2", chosen ? "border-sun-400 bg-sun-400" : "border-current opacity-80")} />
+      {chosen && <Flag small />}
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-medium leading-tight">{label}</span>
+        <span className="block truncate text-xs leading-tight opacity-80">{says}</span>
+      </span>
+    </button>
+  );
+});
+
+/** The same hills in the height of a phone's form. @param {WhenProps} props */
+export function WhenBand({ value, onChange }) {
+  const { today, day, away, place } = daysAhead({ value, onChange });
+  const elsewhere = away !== null && !(away >= 0 && away <= 4);
+  return (
+    <div role="group" aria-label="When" data-testid="when-band" className="on-sky relative isolate overflow-hidden text-ink-900 dark:text-ink-100">
+      <div className="absolute inset-0 -z-10"><OpenSky hills={null} size={28} top={12} bottom={20} from={62} to={90} birds={false} /></div>
+      <p aria-hidden="true" className="px-5 pb-6 pt-3 text-[1.6rem] font-semibold leading-none tracking-[-0.03em]">When?</p>
+      <div className="land land-1 relative px-4 pb-4">
+        <Ridge on={1} seed={8} width={420} height={26} />
+        <div className="grid grid-cols-4 gap-x-1">
+          {[2, 3, 4].map((n) => <SmallPlace key={n} label={format(day(n), "EEE")} says={format(day(n), "MMM d")} {...place(n)} />)}
+          <DatePopover value={value} onChange={(next) => next && onChange(next)} align="end">
+            <SmallPlace label={elsewhere ? format(fromDateStr(value), "EEE") : "Later"} says={elsewhere ? format(fromDateStr(value), "MMM d") : "Pick"} chosen={elsewhere} />
+          </DatePopover>
+        </div>
+      </div>
+      <div className="dark land land-3 relative px-4 pb-4 text-ink-100">
+        <Ridge on={3} seed={22} width={420} height={24} trees={7} treeHeight={18} />
+        <SmallPlace label="Tomorrow" says={format(day(1), "EEEE, MMM d")} {...place(1)} />
+      </div>
+      <div className="dark land land-5 relative px-4 pb-1.5 text-ink-100">
+        <Ridge on={5} seed={13} width={420} height={24} trees={7} treeHeight={20} />
+        <SmallPlace label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+      </div>
+    </div>
+  );
+}
+
+/** @param {WhenProps} props */
+export default function WhenHills({ value, onChange }) {
+  const { today, day, away, place } = daysAhead({ value, onChange });
   // A day with no place of its own on these hills, such as a late task's.
-  const away = value ? daysFromToday(value, today) : null;
   const elsewhere = away !== null && !(away >= 0 && away <= 5) && away !== 7;
 
   return (

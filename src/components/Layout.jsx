@@ -96,7 +96,7 @@ export default function Layout() {
         online={online}
         paper={frame === "paper" || frame === "panes"}
       />
-      <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} />
+      <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />
       {!online && (
         <OfflineStatus
           side="top"

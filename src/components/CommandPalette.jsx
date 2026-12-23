@@ -4,7 +4,10 @@
  * system, built on the same event bus. One input: actions (emitted as
  * SHORTCUT_EVENTS the current page already subscribes to), navigation
  * (the same map the g-sequences use), and task search (fuzzy over the
- * live ["tasks"] cache — no network).
+ * live ["tasks"] cache — no network), and notes by title and words.
+ *
+ * It looks like what it does: a lighthouse at night, its beam on whatever
+ * is being looked for.
  *
  * Opening a task: pages own their TaskForm state, so the palette hands
  * off — on /Active it emits SHORTCUT_EVENTS.editTask; anywhere else it
@@ -16,15 +19,19 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarDays, CheckCircle2, House, LayoutGrid, ListTodo, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Trash2 } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarDays, CheckCircle2, Circle, House, LayoutGrid, ListTodo, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Trash2 } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
 import { fuzzyFilter } from "@/lib/fuzzy";
-import { isGoToShown, placePath, readHiddenViews } from "@/lib/navigation";
+import { isGoToShown, isViewShown, placePath, readHiddenViews } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
-import { Ridge } from "@/components/sky/Scene";
+import { apiClient } from "@/api/apiClient";
+import Flag from "@/components/tasks/Flag";
+import { Ridge, Stars } from "@/components/sky/Scene";
+import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
+import { skyVars } from "@/lib/sky";
 import { cn } from "@/lib/utils";
 
 const RECENTS_KEY = "commandPaletteRecents";
@@ -89,6 +96,60 @@ function pushRecent(key) {
   } catch {}
 }
 
+/** It is always the middle of the night in here. */
+const NIGHT = skyVars(0, { sunrise: 420, sunset: 1020, dawn: 390, dusk: 1050, always: null }, true);
+
+/** The first place the words typed appear in `text`, under a sun-yellow line. */
+function Found({ text, query }) {
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="bg-transparent text-inherit underline decoration-sun-400 decoration-[3px] underline-offset-4">{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
+    </>
+  );
+}
+
+/** The words of a note around what was typed, when its title doesn't have it. */
+function around(note, query) {
+  const text = (note.content_text || "").replace(/\s+/g, " ");
+  const at = text.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0 || (note.title || "").toLowerCase().includes(query.toLowerCase())) return "";
+  const from = Math.max(0, at - 24);
+  return `${from ? "…" : ""}${text.slice(from, at + query.length + 40)}`;
+}
+
+/** The light, and the hill it stands on. */
+function Lighthouse() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <Stars />
+      <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
+        <linearGradient id="beam" x1="1" y1="1" x2="0.1" y2="0">
+          <stop offset="0" stopColor="#ffe08a" stopOpacity=".34" />
+          <stop offset="1" stopColor="#ffe08a" stopOpacity=".03" />
+        </linearGradient>
+        <path d="M1004 712L-260 -120L420 -260z" fill="url(#beam)" />
+      </svg>
+      <div className="land land-4 absolute inset-x-0 bottom-0 h-[9vh]">
+        <Ridge on={4} seed={13} height={90} trees={26} treeHeight={44} />
+      </div>
+      <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
+        <path d="M992 850L997 722H1011L1016 850z" fill="var(--edge-3)" />
+        <path d="M994 722h20v-20h-20zM991 702h26l-13-13z" fill="var(--hill-5)" />
+        <circle cx="1004" cy="712" r="34" fill="#ffc84a" opacity=".16" />
+        <circle cx="1004" cy="712" r="18" fill="#ffc84a" opacity=".3" />
+        <rect x="997.5" y="705.5" width="13" height="13" rx="2" fill="#ffd767" />
+      </svg>
+      <div className="land land-5 absolute inset-x-0 bottom-0 h-[3vh]">
+        <Ridge on={5} seed={6} height={64} trees={20} treeHeight={36} />
+      </div>
+    </div>
+  );
+}
+
 export default function CommandPalette({ open, onOpenChange }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,6 +168,12 @@ export default function CommandPalette({ open, onOpenChange }) {
   }, [open]);
 
   const path = location.pathname;
+  const notesShown = isViewShown("/Notes");
+  const { data: notes } = useQuery({
+    queryKey: ["notes"],
+    queryFn: () => apiClient.entities.Note.list("-updated_date", 500),
+    enabled: open && notesShown,
+  });
 
   const sections = useMemo(() => {
     const actionsHere = ACTION_COMMANDS.filter((a) => a.routes.includes(path));
@@ -134,14 +201,22 @@ export default function CommandPalette({ open, onOpenChange }) {
     const taskMatches = fuzzyFilter(q, tasks, (t) => t.title || "", 8).map((t) => ({
       key: `task:${t.id}`,
       label: t.title,
-      icon: ArrowRight,
+      icon: Circle,
       task: t,
     }));
+    const noteMatches = fuzzyFilter(q, notesShown ? notes || [] : [], (n) => `${n.title || ""} ${n.content_text || ""}`, 5).map((n) => ({
+      key: `note:${n.id}`,
+      label: n.title || "Untitled",
+      icon: NotebookPen,
+      note: n,
+      says: around(n, q),
+    }));
     return [
-      commandMatches.length && { title: "Commands", items: commandMatches },
       taskMatches.length && { title: "Tasks", items: taskMatches },
+      noteMatches.length && { title: "Notes", items: noteMatches },
+      commandMatches.length && { title: "Do or go", items: commandMatches },
     ].filter(Boolean);
-  }, [query, path, queryClient, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, path, queryClient, open, notes, notesShown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const clampedIndex = Math.min(activeIndex, Math.max(flat.length - 1, 0));
@@ -164,6 +239,10 @@ export default function CommandPalette({ open, onOpenChange }) {
       }
       return;
     }
+    if (command.note) {
+      navigate(`/Notes?note=${encodeURIComponent(command.note.id)}`);
+      return;
+    }
     pushRecent(command.key);
     if (command.path) {
       // "Go to Tasks" opens Tasks the way the person set it to open.
@@ -175,89 +254,102 @@ export default function CommandPalette({ open, onOpenChange }) {
     setTimeout(() => command.run?.(), 50);
   };
 
+  const today = toDateStr(new Date());
+  const priorityOf = (task) => (queryClient.getQueryData(["priorities"]) || []).find((p) => p.id === task.priority_id);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="dark isolate sm:max-w-lg p-0 gap-0 top-[16%] translate-y-0 overflow-hidden"
+        // The whole window is the night sky, so there is no outside to press:
+        // the empty sky closes it, as do Escape and Close.
+        className="dark inset-0 block h-[100dvh] max-w-none translate-x-0 translate-y-0 overflow-hidden border-0 p-0 text-ink-100 shadow-none data-[state=closed]:!zoom-out-100 data-[state=open]:!zoom-in-100 data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!slide-in-from-left-0 data-[state=open]:!slide-in-from-top-0 sm:rounded-none"
+        style={{ ...NIGHT, background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}
+        aria-describedby={undefined}
         data-testid="command-palette"
       >
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <div className="relative">
-        <input
-          ref={inputRef}
-          value={query}
-          data-testid="command-palette-input"
-          placeholder="Type a command or search tasks…"
-          className="w-full h-14 pl-5 pr-10 bg-transparent text-base sm:text-lg text-ink-900 dark:text-ink-100 placeholder:text-ink-400 dark:placeholder:text-ink-500 outline-none border-b border-ink-100 dark:border-night-line"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setActiveIndex((i) => (flat.length ? (i + 1) % flat.length : 0));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setActiveIndex((i) => (flat.length ? (i - 1 + flat.length) % flat.length : 0));
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              execute(flat[clampedIndex]);
-            }
-          }}
-        />
-        {query ? (
-          <ClearButton
-            label="Clear"
-            className="absolute right-3 top-1/2 -translate-y-1/2"
-            onClick={() => { setQuery(""); setActiveIndex(0); inputRef.current?.focus(); }}
-          />
-        ) : null}
-        </div>
-        <div ref={listRef} className="max-h-[min(26rem,52dvh)] overflow-y-auto p-2">
-          {flat.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-ink-400 dark:text-ink-500">
-              Nothing matches.
-            </p>
-          ) : (
-            sections.map((section) => (
-              <div key={section.title}>
-                <p className="px-3 pt-2 pb-1 text-xs font-medium text-ink-400 dark:text-ink-500">
-                  {section.title}
-                </p>
-                {section.items.map((command) => {
-                  const index = flat.indexOf(command);
-                  const Icon = command.icon;
-                  return (
-                    <button
-                      key={command.key}
-                      type="button"
-                      data-active={index === clampedIndex}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => execute(command)}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      className={cn(
-                        "w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[15px] text-ink-700 dark:text-ink-200",
-                        index === clampedIndex && "bg-chosen text-chosen-foreground dark:text-chosen-foreground [&_*]:!text-inherit"
-                      )}
-                    >
-                      <Icon className="w-3.5 h-3.5 shrink-0 text-ink-400 dark:text-ink-500" />
-                      <span className="truncate">{command.label}</span>
-                      {command.task?.due_date && (
-                        <span className="ml-auto shrink-0 text-xs text-ink-400 dark:text-ink-400">
-                          {command.task.due_date}
+        <DialogTitle className="sr-only">Search everything</DialogTitle>
+        <Lighthouse />
+        <div
+          className="relative mx-auto flex h-full w-full max-w-3xl flex-col px-4 pb-[13vh] pt-4 sm:px-6 sm:pt-[9vh]"
+          onClick={(e) => { if (e.target === e.currentTarget) onOpenChange(false); }}
+        >
+          <div className="flex items-center gap-3 border-b-2 border-ink-300/60 focus-within:border-ink-100">
+            <Search aria-hidden="true" className="h-6 w-6 shrink-0 text-ink-200 max-sm:h-5 max-sm:w-5" />
+            <input
+              ref={inputRef}
+              value={query}
+              data-testid="command-palette-input"
+              aria-label="Search everything"
+              placeholder="Search everything"
+              className="h-14 min-w-0 flex-1 bg-transparent text-[1.6rem] font-medium tracking-[-0.025em] text-ink-50 outline-none placeholder:font-normal placeholder:text-ink-400 sm:h-16 sm:text-[2.1rem]"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIndex(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setActiveIndex((i) => (flat.length ? (i + 1) % flat.length : 0));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActiveIndex((i) => (flat.length ? (i - 1 + flat.length) % flat.length : 0));
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  execute(flat[clampedIndex]);
+                }
+              }}
+            />
+            {query ? (
+              <ClearButton
+                label="Clear"
+                className="dark:text-ink-300"
+                onClick={() => { setQuery(""); setActiveIndex(0); inputRef.current?.focus(); }}
+              />
+            ) : null}
+            <DialogClose className="shrink-0 rounded-full px-3 py-1.5 text-[15px] font-medium text-ink-200 outline-none transition-colors hover:bg-white/10 hover:text-ink-50 focus-visible:ring-2 focus-visible:ring-sun-400">
+              Close
+            </DialogClose>
+          </div>
+          <div ref={listRef} className="-mx-3 min-h-0 overflow-y-auto pt-3 [scrollbar-width:thin] sm:-mx-4">
+            {flat.length === 0 ? (
+              <p className="px-4 py-6 text-[17px] text-ink-200">Nothing out there matches.</p>
+            ) : (
+              sections.map((section) => (
+                <div key={section.title} className="pb-2">
+                  <p className="px-3 pb-1 pt-2 text-[15px] font-medium text-ink-300 sm:px-4">{section.title}</p>
+                  {section.items.map((command) => {
+                    const index = flat.indexOf(command);
+                    const on = index === clampedIndex;
+                    const Icon = command.icon;
+                    const due = command.task?.due_date;
+                    const late = due && due < today;
+                    return (
+                      <button
+                        key={command.key}
+                        type="button"
+                        data-active={on}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execute(command)}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        className={cn(
+                          "flex w-full items-center gap-3 rounded-full px-3 py-2 text-left text-[17px] sm:px-4",
+                          on ? "bg-chosen text-chosen-foreground" : "text-ink-100",
+                        )}
+                      >
+                        <Icon className="h-4 w-4 shrink-0 opacity-70" />
+                        <span className="min-w-0 truncate">
+                          <Found text={command.label} query={query.trim()} />
+                          {command.says && <span className="opacity-75">, “<Found text={command.says} query={query.trim()} />”</span>}
+                          {command.task && <Flag priority={priorityOf(command.task)} className="ml-1.5" />}
                         </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </div>
-        {/* The dark, with one light on in it. */}
-        <div aria-hidden="true" className="land land-5 relative -z-10 mt-8 h-2 max-sm:hidden">
-          <Ridge on={5} seed={6} height={44} width={520} trees={11} treeHeight={26} homes={0} />
+                        {due && <span className={cn("ml-auto shrink-0 text-sm", !on && (late ? "text-sun-300" : "text-ink-300"))}>{late ? lateLabel(due) : dayLabel(due)}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

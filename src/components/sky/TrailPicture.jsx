@@ -9,6 +9,8 @@
  */
 import { useMemo } from "react";
 import Picture from "./Picture";
+import { Peak } from "./Scene";
+import { SkyBand } from "./Scenery";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
 
 const W = 560;
@@ -76,5 +78,18 @@ export default function TrailPicture({ tasks, done = 0, isLate, onOpen }) {
         ))}
       </svg>
     </Picture>
+  );
+}
+
+/** The same mountain at the top of the list on a phone or a tablet, where the path is the list's own (TrailLine). */
+export function TrailBand() {
+  return (
+    <SkyBand>
+      <svg viewBox="0 0 700 100" preserveAspectRatio="xMidYMax slice" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
+        <Peak x={350} base={104} width={128} height={86} snow />
+        <path d="M350 20V4" stroke="var(--ink-900)" strokeWidth="2" strokeLinecap="round" />
+        <path d="M350 4l13 4.5-13 4.5z" fill="#e2521f" stroke="var(--ink-900)" strokeWidth="1.2" strokeLinejoin="round" />
+      </svg>
+    </SkyBand>
   );
 }

@@ -52,7 +52,7 @@ const HillSection = forwardRef(function HillSection(
       <div className="lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-x-8">
         <header className="flex items-start justify-between gap-3 pb-1.5 lg:block">
           <div className="min-w-0">
-            <h2 className="truncate text-[1.55rem] font-semibold leading-tight tracking-[-0.025em] text-ink-900 dark:text-ink-50 lg:text-[1.75rem]" title={title}>
+            <h2 className="line-clamp-2 text-[1.55rem] [overflow-wrap:anywhere] font-semibold leading-tight tracking-[-0.025em] text-ink-900 dark:text-ink-50 lg:text-[1.75rem]" title={title}>
               {title}
               {count != null && <span className={cn("ml-2 text-base font-normal tracking-normal tabular-nums", late ? "font-medium text-red-700 dark:text-sun-300" : "text-ink-600 dark:text-ink-300")}>{count}</span>}
             </h2>

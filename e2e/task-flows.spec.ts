@@ -822,7 +822,8 @@ test("a very long link in the task form wraps instead of making the form scroll 
 
   const overflow = await page.getByTestId("form-body").evaluate((body) => {
     const edge = body.getBoundingClientRect().right;
-    const past = [...body.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().right > edge + 1);
+    // Not the picture at the top of the form: its hills run on past its frame, which clips them.
+    const past = [...body.querySelectorAll("*")].filter((el) => !el.closest("svg") && el.getBoundingClientRect().right > edge + 1);
     return { sideways: body.scrollWidth - body.clientWidth, past: past.length };
   });
   expect(overflow).toEqual({ sideways: 0, past: 0 });

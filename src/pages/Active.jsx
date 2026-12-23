@@ -20,7 +20,8 @@ import { useTagFilter } from "@/hooks/useTagFilter";
 import { hasTag, isOverdue } from "@/lib/task-views";
 import { finishedThisWeek } from "@/lib/home-blocks";
 import { useTodayStart } from "@/hooks/useTodayStart";
-import TrailPicture from "@/components/sky/TrailPicture";
+import TrailPicture, { TrailBand } from "@/components/sky/TrailPicture";
+import EmptyScene from "@/components/sky/EmptyScene";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { compareTasks } from "@/lib/task-sort";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
@@ -203,6 +204,7 @@ export default function Active() {
         sub={isLoading ? NO_COUNT_YET : <>{activeTasks.length} task{activeTasks.length !== 1 ? "s" : ""}{tag ? " with this tag" : ""}</>}
         back={tag ? () => navigate("/Active") : undefined}
         backLabel="All tasks"
+        band={isLoading || activeTasks.length ? <TrailBand /> : undefined}
         below={<div className="mt-3 flex"><TasksViewSwitch className="flex-1 sm:flex-none" /></div>}
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
@@ -213,19 +215,19 @@ export default function Active() {
       {isLoading ? (
         <TaskRowsPlaceholder />
       ) : activeTasks.length === 0 ? (
-        <div className="py-14 text-center">
-          {tag ? (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Nothing open with this tag.</p>
-          ) : topLevelTasks.length === 0 ? (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Clear skies. Add something when you're ready.</p>
-          ) : (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Everything's in flow. Enjoy the stillness.</p>
-          )}
-        </div>
+        search ? (
+          <EmptyScene kind="clouds" title="Nothing by that name">Try another word, or clear the search.</EmptyScene>
+        ) : tag ? (
+          <EmptyScene title="Nothing open with this tag">You're at the top of this one.</EmptyScene>
+        ) : topLevelTasks.length === 0 ? (
+          <EmptyScene title="Clear skies">Add something when you're ready.</EmptyScene>
+        ) : (
+          <EmptyScene title="You're at the top">Everything's in flow. Enjoy the stillness.</EmptyScene>
+        )
       ) : (
-        <div className="ds-list">
+        <div className="ds-list max-lg:!mt-0 max-lg:!border-t-0">
           <AnimatePresence mode="popLayout">
-            {list.shown.map(task => (
+            {list.shown.map((task, i) => (
               <TaskCard
                 key={task.id}
                 task={task}
@@ -239,6 +241,7 @@ export default function Active() {
                 onEditSubtask={handleEditSubtask}
                 onReorderSubtasks={handleReorderSubtasks}
                 hideMenu
+                trail={i}
               />
             ))}
           </AnimatePresence>

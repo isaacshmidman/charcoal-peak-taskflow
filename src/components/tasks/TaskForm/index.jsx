@@ -31,7 +31,7 @@ import RepeatFields from "./RepeatFields.jsx";
 import { Field, FormDialog } from "./parts.jsx";
 import TimeFields from "./TimeFields.jsx";
 import TagsField from "./TagsField.jsx";
-import WhenHills from "./WhenHills.jsx";
+import WhenHills, { WhenBand } from "./WhenHills.jsx";
 import SubtasksField from "./SubtasksField.jsx";
 import AttachmentsField, { attachToNewTask } from "../AttachmentsField.jsx";
 import { showDeleteToast } from "../DeleteToast.jsx";
@@ -263,6 +263,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       testid="task-form-dialog"
       focusTitle={!task}
       side={!isReadOnly && wide ? <WhenHills value={form.due_date} onChange={(due_date) => setForm((f) => ({ ...f, due_date }))} /> : null}
+      top={!isReadOnly && !wide ? <WhenBand value={form.due_date} onChange={(due_date) => setForm((f) => ({ ...f, due_date }))} /> : null}
       // Mod+Enter closes (the task is already autosaved) from anywhere
       // in the form — including inside the rich-text description.
       onKeyDown={(e) => {

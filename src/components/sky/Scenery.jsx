@@ -58,13 +58,15 @@ const BAND = [
 
 /**
  * The foot of the sky, under a page's title on a phone or a tablet: hills,
- * with the sun or moon over them, and then the paper begins.
+ * with the sun or moon over them, and then the paper begins. What it
+ * holds stands behind the hills.
  */
-export const SkyBand = memo(function SkyBand() {
+export const SkyBand = memo(function SkyBand(/** @type {{ children?: import("react").ReactNode }} */ { children }) {
   return (
     <div aria-hidden="true" className="sky-band relative !mt-0 -mx-[var(--gutter)] h-[92px] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 50%, var(--sky-low))" }}>
       <Stars />
       <Journey size={34} top={16} bottom={52} />
+      {children}
       <Hills hills={BAND} height={100} width={700} />
     </div>
   );

@@ -151,7 +151,7 @@ export default function NoteSidebar({
         {isLoading ? (
           <NoteRowsPlaceholder />
         ) : notes.length === 0 ? (
-          <p className="px-2 pt-6 text-center text-xs text-ink-400 dark:text-ink-500">
+          <p className="cloud relative mt-7 w-fit rounded-[1.6rem] px-5 py-3 text-[15px] font-medium">
             {search ? "Nothing matches." : "A quiet page. Write anything."}
           </p>
         ) : (

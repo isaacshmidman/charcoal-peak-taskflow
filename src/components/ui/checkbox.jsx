@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils"
 /**
  * The Zephyrly tick box: a circle that fills with sun and takes an ink
  * tick when checked, like every sun and every lit window in the app.
- * Unchecked it is a quiet ring; a task row passes `tone` to draw that ring
- * in the task's priority colour (colorCheck in src/lib/colors.js).
+ * Unchecked it is a quiet ring; `tone` draws that ring another way.
  *
  * Controlled only: pass `checked` + `onCheckedChange`.
  *

@@ -31,10 +31,11 @@ import { cn } from "@/lib/utils";
  *   footerStart?: import("react").ReactNode,   // the delete button
  *   footerEnd: import("react").ReactNode,      // cancel + the main action
  *   side?: import("react").ReactNode,          // a picture at its left, on a wide screen
+ *   top?: import("react").ReactNode,           // or across the top of what scrolls, on a narrower one
  *   children: import("react").ReactNode,
  * }} props
  */
-export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, children }) {
+export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, top, children }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -75,6 +76,7 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
             {title}
           </DialogTitle>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 pt-1" data-testid="form-body">
+            {top && <div className="-mx-5 mb-3 mt-1">{top}</div>}
             {children}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-border-hairline px-5 py-3">
