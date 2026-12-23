@@ -22,7 +22,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Peak, Village } from "@/components/sky/Scene";
-import { hillPath, ridge } from "@/lib/sky";
+import { hillPath, ridge, smoothRidge } from "@/lib/sky";
 import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
 import { taskPagePath } from "@/hooks/useTagFilter";
@@ -237,16 +237,6 @@ export function DayPeek({ day, agendaFor, ui, priorities, children }) {
   );
 }
 
-/** A smooth ridge through points, filled down to `floor`. @param {Array<[number, number]>} points @param {number} floor */
-function ridgeThrough(points, floor) {
-  const line = points.slice(1).map(([x, y], i) => {
-    const [px, py] = points[i];
-    const mid = (px + x) / 2;
-    return `C${mid} ${py} ${mid} ${y} ${x} ${y}`;
-  });
-  return `M${points[0][0]} ${points[0][1]}${line.join("")}V${floor}H${points[0][0]}Z`;
-}
-
 /** How high the ridge stands on a day, in percent of the drawing: a day with nothing is a valley. */
 const heightOf = (count, most) => (count ? 26 + (count / most) * 54 : 9);
 
@@ -267,8 +257,8 @@ export function WeekBlock({ days, agendaFor, ui, priorities }) {
     <div className="relative flex min-h-[11rem] flex-1 flex-col">
       <div className="pointer-events-none absolute inset-x-0 bottom-7 top-0" aria-hidden="true">
         <svg viewBox="0 0 700 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-          <path d={ridgeThrough(points, 100)} fill={LIT} />
-          <path d={ridgeThrough(points.map(([x, y], i) => [i ? x + 8 : 0, Math.min(99, y + 7)]), 100)} fill={SHADE} />
+          <path d={smoothRidge(points, 100)} fill={LIT} />
+          <path d={smoothRidge(points.map(([x, y], i) => [i ? x + 8 : 0, Math.min(99, y + 7)]), 100)} fill={SHADE} />
         </svg>
       </div>
       <div className="relative flex flex-1 items-stretch" role="list" aria-label="Tasks due on each of the next seven days">

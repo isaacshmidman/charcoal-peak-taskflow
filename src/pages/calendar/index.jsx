@@ -419,6 +419,7 @@ export default function Calendar() {
         {view === "year" && (
           <YearView
             anchorDate={anchorDate}
+            tasks={filteredTasks}
             onDayClick={handleYearDayClick}
           />
         )}

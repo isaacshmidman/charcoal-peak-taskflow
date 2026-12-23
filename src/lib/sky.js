@@ -169,6 +169,21 @@ export function hillPath(line, floor, dx = 0, dy = 0) {
   return `M${line.map(([x, y]) => `${n(x + dx)} ${n(y + dy)}`).join("L")}L${n(width + 60)} ${floor}L-60 ${floor}L-60 ${n(line[0][1] + dy)}Z`;
 }
 
+/**
+ * A smooth ridge through points, filled down to `floor`: for land whose
+ * height says something, where wandering would say it wrong.
+ * @param {number[][]} points
+ * @param {number} floor
+ */
+export function smoothRidge(points, floor) {
+  const line = points.slice(1).map(([x, y], i) => {
+    const [px, py] = points[i];
+    const mid = n((px + x) / 2);
+    return `C${mid} ${n(py)} ${mid} ${n(y)} ${n(x)} ${n(y)}`;
+  });
+  return `M${n(points[0][0])} ${n(points[0][1])}${line.join("")}V${floor}H${n(points[0][0])}Z`;
+}
+
 /** A fir tree standing on (x, y). @param {number} x @param {number} y @param {number} h */
 export function treePath(x, y, h) {
   const q = (/** @type {number} */ a, /** @type {number} */ b) => `${n(x + a * h)} ${n(y + b * h)}`;

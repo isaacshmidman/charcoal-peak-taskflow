@@ -5,10 +5,9 @@ import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { isSameDay } from "date-fns/isSameDay";
 import { startOfWeek } from "date-fns/startOfWeek";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
-import MiniMiniTaskCard from "./MiniMiniTaskCard";
+import Ground from "./Ground";
 import { parseTaskTime, compareTaskTime } from "@/lib/sort-helpers";
 import { layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
@@ -24,7 +23,6 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const DAY_HEADER_HEIGHT = 48;
 const NONE = [];
 const COLLAPSE_KEY = "calendar_week_allday_collapsed";
-import { COLLAPSED_ALLDAY_VISIBLE, canCollapseAllDay } from "@/lib/allday-collapse";
 
 const formatHour = (h) => {
   if (h === 0) return "12 AM";
@@ -32,55 +30,6 @@ const formatHour = (h) => {
   if (h < 12) return `${h} AM`;
   return `${h - 12} PM`;
 };
-
-function AllDayCell({ dateStr, tasks, priorities, onTaskClick, onToggleDone, collapsed, onExpand, onCreate }) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: `allday-${dateStr}`,
-    data: { kind: "allday", dateStr },
-  });
-  const { handlers: createHandlers } = useEmptySlotClick({ onCreate });
-  // Collapsing one row costs almost as much as it saves, so a cell that
-  // small just shows everything — see lib/allday-collapse.
-  const visibleLimit = collapsed && canCollapseAllDay(tasks.length) ? COLLAPSED_ALLDAY_VISIBLE : tasks.length;
-  const visible = tasks.slice(0, visibleLimit);
-  const hiddenCount = Math.max(0, tasks.length - visible.length);
-  return (
-    <div
-      ref={setNodeRef}
-      {...createHandlers}
-      data-testid={`calendar-allday-${dateStr}`}
-      className={cn(
-        "flex-1 min-w-0 border-l border-ink-900/10 p-1 space-y-0.5 dark:border-white/[0.08]",
-        collapsed && "overflow-hidden",
-        isOver && "bg-sun-100/60 dark:bg-sun-400/10"
-      )}
-    >
-      {visible.map((task) => (
-        <MiniMiniTaskCard
-          key={task.id}
-          task={task}
-          priorities={priorities}
-          onClick={onTaskClick}
-          onToggleDone={onToggleDone}
-        />
-      ))}
-      {collapsed && hiddenCount > 0 && (
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onExpand?.();
-          }}
-          className="h-5 w-full rounded border border-ink-200 dark:border-night-line-strong bg-ink-50 dark:bg-night-raised truncate px-1.5 text-left text-[10px] font-semibold leading-5 text-ink-700 dark:text-ink-200 hover:bg-ink-100 dark:hover:bg-night-high transition-colors"
-          title={`Show ${hiddenCount} more all-day task${hiddenCount === 1 ? "" : "s"}`}
-        >
-          {hiddenCount} more
-        </button>
-      )}
-    </div>
-  );
-}
 
 function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, dropPreview, onResizeEnd }) {
   const dateStr = toDateStr(date);
@@ -161,8 +110,9 @@ function DayHeader({ date, onClick }) {
 }
 
 /**
- * Week view — 7 day columns. All-day bar is a sticky overlay at the top with
- * a collapse toggle; the timed hour grid scrolls beneath it.
+ * Week view — 7 day columns of hours, on the sky they really have, over the
+ * ground (Ground.jsx), which stays at the foot of the view and rises under
+ * a day with more on it at no particular time.
  */
 export default function WeekView({
   anchorDate,
@@ -190,7 +140,7 @@ export default function WeekView({
     [weekStart]
   );
 
-  // Default: all-day section starts COLLAPSED on first open (no stored
+  // Default: the ground's all-day tasks start COLLAPSED on first open (no stored
   // preference yet). Once the user explicitly expands or collapses it the
   // preference persists across visits. This keeps the timed grid prominent
   // for users with long lists of all-day items they'd otherwise have to
@@ -265,50 +215,6 @@ export default function WeekView({
           </div>
         </div>
 
-        {/* Sticky all-day bar (directly below day headers) */}
-        <div
-          className="sticky z-30 border-b border-ink-900/15 bg-[var(--sky-top)] dark:border-white/10"
-          style={{ top: DAY_HEADER_HEIGHT }}
-        >
-          <div className="flex min-h-7">
-            <div className="w-12 shrink-0 flex items-start justify-center pt-1">
-              {/* Only offer the toggle when some day actually has enough
-                  all-day tasks for collapsing to hide anything. */}
-              {days.some((d) => canCollapseAllDay((byDay.get(toDateStr(d))?.allDay || []).length)) && (
-                <button
-                  type="button"
-                  onClick={() => setAllDayCollapsed((v) => !v)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-700 dark:text-ink-500 dark:hover:bg-night-high dark:hover:text-ink-200"
-                  aria-label={allDayCollapsed ? "Expand all-day" : "Collapse all-day"}
-                >
-                  {allDayCollapsed ? (
-                    <ChevronRight className="w-4 h-4" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4" />
-                  )}
-                </button>
-              )}
-            </div>
-            {days.map((d) => {
-              const ds = toDateStr(d);
-              const bucket = byDay.get(ds);
-              return (
-                <AllDayCell
-                  key={ds}
-                  dateStr={ds}
-                  tasks={bucket?.allDay || []}
-                  priorities={priorities}
-                  onTaskClick={onTaskClick}
-                  onToggleDone={onToggleDone}
-                  collapsed={allDayCollapsed}
-                  onExpand={() => setAllDayCollapsed(false)}
-                  onCreate={onCreateAt ? () => onCreateAt(ds, null) : undefined}
-                />
-              );
-            })}
-          </div>
-        </div>
-
         {/* The hours, on the sky they really have: `pt-2.5` is a little
             room above midnight, so the "12 AM" label, centred on its line
             like every other hour, isn't cut in half by the headers. */}
@@ -348,6 +254,16 @@ export default function WeekView({
           })}
         </div>
         </div>
+
+        <Ground
+          days={days.map((d) => ({ dateStr: toDateStr(d), tasks: byDay.get(toDateStr(d))?.allDay || NONE }))}
+          collapsed={allDayCollapsed}
+          onCollapsed={setAllDayCollapsed}
+          onCreate={onCreateAt ? (ds) => onCreateAt(ds, null) : undefined}
+          priorities={priorities}
+          onTaskClick={onTaskClick}
+          onToggleDone={onToggleDone}
+        />
       </div>
     </div>
   );
