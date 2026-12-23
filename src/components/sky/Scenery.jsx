@@ -47,7 +47,7 @@ function Scenery({ whole, bare = false, narrowToo = false, doing }) {
         <>
           {/* On a page that is all picture the sun keeps to the strip of
               sky between the page's header and its hills. */}
-          {whole ? <Journey size={58} glow={0.55} unit="px" top={246} bottom={272} /> : <Journey size={76} top={20} bottom={56} />}
+          {whole ? <Journey size={58} glow={0.55} unit="px" top={246} bottom={272} /> : <Journey size={76} top={narrowToo ? 24 : 20} bottom={56} />}
           {!whole && <Birds style={{ left: "58%", top: "30%" }} />}
           <Hills hills={whole ? WHOLE : BESIDE} height={900} width={whole ? 1440 : 560} />
           {doing && <Company doing={doing} on={4} {...NEAREST} spot={narrow ? 0.12 : 0.55} size={0.92} pressable={false} />}

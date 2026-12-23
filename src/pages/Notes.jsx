@@ -296,7 +296,8 @@ export default function Notes() {
 
   const wide = useWide();
   const header = (
-    <PageHeader title="Notes" sub={awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>}>
+    // Nothing scrolls under it here, so the sky and the sun show through.
+    <PageHeader className="!bg-transparent" title="Notes" sub={awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>}>
       <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} label="Search notes" />
     </PageHeader>
   );

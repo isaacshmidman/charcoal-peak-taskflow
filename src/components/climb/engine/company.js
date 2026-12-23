@@ -156,7 +156,8 @@ export class CompanyScene {
     const home = this.home();
     if (Number.isNaN(this.x) || Math.abs(this.w - this.was) > 1) {
       // Arriving: a little way back along the way they came. (Or the page changed size: put where they belong.)
-      const first = Number.isNaN(this.x);
+      // Not at the lookout, where the way there leads past things to read.
+      const first = Number.isNaN(this.x) && this.doing !== "lookout";
       this.x = first ? home - (this.way || (this.doing === "arrive" ? 1 : 0)) * Math.min(w * 0.3, 190) : home;
       this.goal = home;
       this.dogX = clamp(this.x - (this.way || 1) * 46 * k, -40, w + 40);
