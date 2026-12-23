@@ -67,6 +67,8 @@ export default function Notes() {
 
   const editorRef = useRef(null);
   const scrollRef = useRef(null);
+  // Hands over the open note as it reads right now, and stops saving it.
+  const takeDraftRef = useRef(null);
   // The span a pending new task should mark, captured before the dialog
   // opens. It is NOT cleared when the dialog closes: the task form closes
   // first and submits after (see TaskForm commitAndClose), so clearing on
@@ -86,7 +88,13 @@ export default function Notes() {
     queryKey: ["notes"],
     queryFn: () => apiClient.entities.Note.list("-updated_date", 500),
   });
-  const { data: notes = [], isLoading } = notesQuery;
+  const { data: everyNote = [], isLoading } = notesQuery;
+  // Notes on their way out. Kept off the page by name, so a list that was
+  // already on its way from the server can't bring one back for a moment.
+  const [going, setGoing] = useState(() => new Set());
+  // The same, to be read in the moment: two clicks can come before a redraw.
+  const goingRef = useRef(new Set());
+  const notes = useMemo(() => (going.size ? everyNote.filter((n) => !going.has(n.id)) : everyNote), [everyNote, going]);
 
   // Every task, including subtasks and calendar-sourced ones: a note can
   // link to anything with an id, and this only ever reads status.
@@ -155,29 +163,60 @@ export default function Notes() {
 
   const selectNote = (id) => { setOpenNoteId(id); setMobilePane("editor"); };
 
-  const deleteNote = async (note) => {
-    const snapshot = { ...note };
-    delete snapshot.id;
-    const record = await deletedNoteMutation.create({
-      note_id: note.id,
-      title: note.title || "",
-      content_json: note.content_json || "",
-      content_text: note.content_text || "",
-      schedule_json: note.schedule_json || "",
-      pinned: !!note.pinned,
-      tags: note.tags || [],
-      priority_id: note.priority_id || "",
-    });
-    noteMutation.remove(note.id);
-    setOpenNoteId(null);
-    setMobilePane("list");
+  /**
+   * The note leaves the list at once and the rest happens behind it: a copy
+   * into Recently deleted, then the note itself. If the copy can't be made
+   * the note comes back, so nothing is ever lost without one.
+   */
+  const deleteNote = async (listed) => {
+    if (goingRef.current.has(listed.id)) return;
+    goingRef.current.add(listed.id);
+    // The open note may hold words that aren't saved yet: they go with it.
+    const note = listed.id === openNoteId ? { ...listed, ...takeDraftRef.current?.() } : listed;
+    const place = sortedNotes.findIndex((n) => n.id === listed.id);
+    const next = sortedNotes[place + 1] || sortedNotes[place - 1] || null;
+    setGoing((ids) => new Set(ids).add(listed.id));
+    // The note being read stays open when it is another one that goes.
+    if (listed.id === openNoteId) {
+      setOpenNoteId(next?.id || null);
+      setMobilePane("list");
+    }
+
+    const { id: _id, ...snapshot } = note;
+    const gone = (async () => {
+      const record = await deletedNoteMutation.create({
+        note_id: listed.id,
+        title: note.title || "",
+        content_json: note.content_json || "",
+        content_text: note.content_text || "",
+        schedule_json: note.schedule_json || "",
+        pinned: !!note.pinned,
+        tags: note.tags || [],
+        priority_id: note.priority_id || "",
+      });
+      await noteMutation.remove(listed.id);
+      return record;
+    })();
+
     showDeleteToast({
       label: "Note deleted",
-      onUndo: () => {
-        noteMutation.create(snapshot);
-        if (record?.id) deletedNoteMutation.remove(record.id);
+      duration: 6000,
+      onUndo: async () => {
+        const record = await gone.catch(() => null);
+        if (!record) return; // It never went: the note is already back.
+        const restored = await noteMutation.create(snapshot);
+        if (restored?.id) setOpenNoteId(restored.id);
+        if (record.id) await deletedNoteMutation.remove(record.id);
       },
     });
+
+    try {
+      await gone;
+    } catch {
+      goingRef.current.delete(listed.id);
+      setGoing((ids) => { const left = new Set(ids); left.delete(listed.id); return left; });
+      showDeleteToast({ label: "That note couldn't be deleted. It's back in your list.", hideUndo: true, duration: 6000 });
+    }
   };
 
   useShortcutEvent(SHORTCUT_EVENTS.newTask, newNote);
@@ -319,6 +358,7 @@ export default function Notes() {
               onOpenTask={handleOpenTask}
               onEditorReady={(editor) => { editorRef.current = editor; }}
               scrollRef={scrollRef}
+              takeDraftRef={takeDraftRef}
             />
           ) : (
             <section className="flex flex-1 items-center justify-center">

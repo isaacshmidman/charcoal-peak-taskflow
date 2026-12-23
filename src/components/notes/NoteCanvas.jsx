@@ -64,6 +64,7 @@ export default function NoteCanvas({
   className,
   onBack,
   onDelete,
+  takeDraftRef,
 }) {
   // The formatting bar is this pane's, along its bottom edge — so the
   // editor hands its focus state up instead of docking a bar of its own.
@@ -133,6 +134,15 @@ export default function NoteCanvas({
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id]);
+
+  // Deleting takes the note as it reads now, half-typed words and all, and
+  // ends its autosave: what is deleted must not be saved a moment later.
+  useEffect(() => {
+    if (!takeDraftRef) return undefined;
+    const take = () => { reset(payload); return payload; };
+    takeDraftRef.current = take;
+    return () => { if (takeDraftRef.current === take) takeDraftRef.current = null; };
+  }, [takeDraftRef, payload, reset]);
 
   // Commit anything still debounced when the note unmounts (switching
   // notes, leaving the page) so no keystroke is lost.

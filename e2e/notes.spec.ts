@@ -163,6 +163,69 @@ test("swiping a note away deletes it, and Undo brings it back", async ({ page })
   await expect.poll(async () => (await api.getState()).deletedNotes).toHaveLength(0);
 });
 
+/** Three notes, newest first: One, Two, Three. */
+const threeNotes = () =>
+  ["one", "two", "three"].map((id, i) =>
+    note({ id, title: id[0].toUpperCase() + id.slice(1), updated_date: new Date(Date.now() - (i + 1) * 60_000).toISOString() }));
+
+test("a deleted note leaves the list at once, however slow the server, and only one copy is kept", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  await page.evaluate(() => { (window as any).__TASKFLOW_E2E_SAVE_DELAY__ = 2000; });
+
+  // Two presses on the same button, as an impatient hand does.
+  await page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => { button.click(); button.click(); });
+  await expect(page.getByTestId("note-row-two")).toHaveCount(0, { timeout: 1000 });
+  expect((await api.getState()).deletedNotes).toHaveLength(0); // the server hasn't answered yet
+
+  await expect.poll(async () => (await api.getState()).notes.map((n) => n.id)).toEqual(["one", "three"]);
+  expect((await api.getState()).deletedNotes).toHaveLength(1);
+});
+
+test("deleting another note leaves the one you're reading open", async ({ page }) => {
+  await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await page.getByTestId("note-row-two").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+
+  await page.getByTestId("note-row-one").focus();
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("note-row-one")).toHaveCount(0);
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+});
+
+test("deleting the open note keeps the last words typed, opens the next one, and Undo reopens it", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await page.getByTestId("note-row-two").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+
+  const toast = await holdToast(page);
+  await editorBody(page).click();
+  await page.keyboard.type("the last words");
+  // Straight away, before the typing has been saved.
+  await page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => button.click());
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Three");
+  await expect.poll(async () => (await api.getState()).deletedNotes.map((n) => n.content_text)).toEqual(["the last words"]);
+
+  await page.getByTestId("delete-toast-undo").click();
+  await toast.release();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+  await expect(editorBody(page)).toContainText("the last words");
+});
+
+test("a note that couldn't be deleted comes back, and says so", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  await page.evaluate(() => { (window as any).__TASKFLOW_E2E_SAVE_FAILS__ = "deletedNotes"; });
+  await toastSays(page, "couldn't be deleted", () =>
+    page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => button.click()));
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  expect((await api.getState()).notes).toHaveLength(3);
+});
+
 test("search finds a note by what's in it, not just its title", async ({ page }) => {
   await installMockBackend(page, {
     tasks: [],

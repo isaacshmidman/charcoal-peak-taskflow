@@ -98,6 +98,8 @@ export function useOfflineEntityMutation(entityName) {
 
   /** @param {string} id */
   const remove = async (id) => {
+    // As in create: a list already on its way still has this record in it.
+    const listOnItsWay = queryClient.isFetching({ queryKey: [cacheKey] }) > 0;
     applyToCache((current) => current.filter((r) => r.id !== id));
     if (String(id).startsWith("offline_")) {
       handle.dequeueCreate(id);
@@ -106,6 +108,7 @@ export function useOfflineEntityMutation(entityName) {
     if (isOnline()) {
       try {
         await apiClient.entities[entityName].delete(id);
+        if (listOnItsWay) invalidate();
       } catch (error) {
         if (isRecoverableConnectionError(error)) {
           handle.queueMutation({ type: "delete", id });

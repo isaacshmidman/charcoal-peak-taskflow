@@ -8,6 +8,7 @@
  * ordering. Search and New note live in the page header with every other
  * nav's, so this pane is only the list.
  */
+import { useCallback, useRef } from "react";
 import { CalendarClock, Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
 import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
@@ -26,17 +27,32 @@ function previewOf(note) {
 }
 
 /**
+ * How far along a note's cloud floats, 0 to 9 percent. The note's own, not
+ * its place in the list: when one is deleted the others only move up.
+ * @param {string} id
+ */
+function driftOf(id) {
+  let sum = 0;
+  for (const letter of String(id)) sum = (sum * 31 + letter.charCodeAt(0)) % 997;
+  return (sum % 4) * 3;
+}
+
+/**
  * One row. Its own component because the swipe gesture is a hook and
  * hooks can't live in a loop — and because the swipe is the SAME hook
  * the task cards use, so the feel and the red reveal match exactly.
  */
 function NoteRow({ note, active, onSelect, onDelete }) {
-  const { ref, swipeX, swiping, willDelete, didSwipeRef } = useSwipeToDelete({
-    onDelete: () => onDelete(note),
-  });
+  // One function for the row's life, so a drag isn't dropped when the list
+  // is drawn again under it.
+  const latest = useRef(() => {});
+  latest.current = () => onDelete(note);
+  const remove = useCallback(() => latest.current(), []);
+  const { ref, swipeX, swiping, willDelete, didSwipeRef } = useSwipeToDelete({ onDelete: remove });
+  const drift = driftOf(note.id);
 
   return (
-    <li className="relative odd:mr-[9%] even:ml-[9%]">
+    <li className="group relative" style={{ marginLeft: `${drift}%`, marginRight: `${9 - drift}%` }}>
       {/* Red reveal behind the row, same treatment as a task card. */}
       {swiping && Math.abs(swipeX) > 20 && (
         <div
@@ -57,6 +73,11 @@ function NoteRow({ note, active, onSelect, onDelete }) {
         onClick={() => { if (!didSwipeRef.current) onSelect(note.id); }}
         data-testid={`note-row-${note.id}`}
         data-active={active ? "true" : undefined}
+        onKeyDown={(e) => {
+          if (e.key !== "Delete" && e.key !== "Backspace") return;
+          e.preventDefault();
+          remove();
+        }}
         className={cn(
           // A note has no date, so it is a cloud. The open one is ringed,
           // but only beside the note itself: on a phone the list shows
@@ -98,6 +119,20 @@ function NoteRow({ note, active, onSelect, onDelete }) {
           {note.updated_date ? formatDistanceToNow(new Date(note.updated_date), { addSuffix: true }) : ""}
         </p>
       </button>
+      {/* For a mouse, which finds this sooner than the swipe. */}
+      {!swiping && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Delete ${note.title?.trim() || "this note"}`}
+          title="Delete"
+          data-testid={`delete-note-${note.id}`}
+          onClick={remove}
+          className="absolute right-2.5 top-2.5 z-20 hidden h-8 w-8 items-center justify-center rounded-full bg-surface-card text-ink-500 opacity-0 transition-opacity hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-red-400 [@media(hover:hover)]:flex"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
     </li>
   );
 }
