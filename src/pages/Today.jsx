@@ -12,7 +12,7 @@ import OverdueDialog from "@/components/OverdueDialog";
 import { computeOverdue } from "@/lib/reviewStats";
 import { Plus, Sunrise } from "lucide-react";
 import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
@@ -239,7 +239,7 @@ export default function Today() {
   /** Tasks standing on a hill. */
   const rows = (shown) => (
     <div className="ds-list max-w-5xl">
-      <AnimatePresence mode="popLayout">
+      <RowPresence mode="popLayout">
         {shown.map((task) => (
           <TaskCard
             key={task.id}
@@ -256,7 +256,7 @@ export default function Today() {
             hideMenu
           />
         ))}
-      </AnimatePresence>
+      </RowPresence>
     </div>
   );
   const marker = list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />;

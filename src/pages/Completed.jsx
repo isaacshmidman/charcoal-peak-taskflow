@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { useQuery } from "@tanstack/react-query";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { Trash2 } from "lucide-react";
@@ -292,7 +292,7 @@ export default function Completed() {
               data-testid={`finished-${key}`}
             >
               <div className="ds-list max-w-5xl">
-                <AnimatePresence mode="popLayout">
+                <RowPresence mode="popLayout">
                   {weeks[key].filter((item) => drawn.has(item.id)).map((item) => (
                     <TaskCard
                       key={item.id}
@@ -309,7 +309,7 @@ export default function Completed() {
                       hideMenu
                     />
                   ))}
-                </AnimatePresence>
+                </RowPresence>
               </div>
               {list.more && i === shownWeeks.length - 1 && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
             </HillSection>

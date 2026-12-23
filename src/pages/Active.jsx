@@ -10,7 +10,7 @@ import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { Button } from "@/components/ui/button";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Plus } from "lucide-react";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
@@ -226,7 +226,7 @@ export default function Active() {
         )
       ) : (
         <div className="ds-list max-lg:!mt-0 max-lg:!border-t-0">
-          <AnimatePresence mode="popLayout">
+          <RowPresence mode="popLayout">
             {list.shown.map((task, i) => (
               <TaskCard
                 key={task.id}
@@ -244,7 +244,7 @@ export default function Active() {
                 trail={i}
               />
             ))}
-          </AnimatePresence>
+          </RowPresence>
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
       )}

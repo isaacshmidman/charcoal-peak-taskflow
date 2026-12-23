@@ -11,7 +11,7 @@
  */
 import { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import HillSection from "@/components/sky/HillSection";
 import { Ridge } from "@/components/sky/Scene";
@@ -58,11 +58,11 @@ function Standing({ group, className, sorting, cloud = false, ...card }) {
   return (
     <>
       <div className={className}>
-        <AnimatePresence mode="popLayout">
+        <RowPresence mode="popLayout">
           {list.shown.map((task) => (
             <Movable key={task.id} task={task} cloud={cloud} meta={group.meta} late={group.late} {...card} />
           ))}
-        </AnimatePresence>
+        </RowPresence>
       </div>
       {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
       {short && (

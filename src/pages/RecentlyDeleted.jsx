@@ -13,7 +13,8 @@ import { Trash2, RotateCcw, Check, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { format } from "date-fns/format";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -332,7 +333,7 @@ export default function RecentlyDeleted() {
               last={i === hills.length - 1}
               data-testid={`mist-${hill.key}`}
             >
-              <AnimatePresence mode="popLayout">
+              <RowPresence mode="popLayout">
                 {hill.tasks.map(record => (
                   <DeletedTaskCard
                     key={record.id}
@@ -350,7 +351,7 @@ export default function RecentlyDeleted() {
                     onDelete={() => handlePermanentDeleteNote(record)}
                   />
                 ))}
-              </AnimatePresence>
+              </RowPresence>
             </HillSection>
           ))
         )}

@@ -6,7 +6,7 @@
  * scrolls inside its own column.
  */
 import { forwardRef } from "react";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { Peak } from "@/components/sky/Scene";
 import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { useGrowingList } from "@/hooks/useGrowingList";
@@ -51,11 +51,11 @@ function TagMountain({ tag, tasks, share, index, priorities, sorting, isLate, ..
       {/* Only up-and-down is held here: a sideways swipe over a list has to
           reach the board. */}
       <div className="min-h-[4.75rem] flex-1 overflow-y-auto overscroll-y-contain px-5 pb-4 [scrollbar-color:var(--border-strong)_transparent]">
-        <AnimatePresence mode="popLayout">
+        <RowPresence mode="popLayout">
           {list.shown.map((task) => (
             <CompactTaskCard key={task.id} task={task} priorities={priorities} late={isLate(task)} standing {...card} />
           ))}
-        </AnimatePresence>
+        </RowPresence>
         {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
       </div>
     </section>
