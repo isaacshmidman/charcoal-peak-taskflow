@@ -27,9 +27,12 @@ import { isReadOnlyTask } from "@/lib/task-filters";
  *   onClick: (task: TaskRecord) => void,
  *   onToggleDone?: (task: TaskRecord) => void,
  *   fillHeight?: boolean,
- * }} props
+ *   goesOn?: boolean,
+ *   began?: boolean,
+ * }} props   goesOn: it carries on into the next day; began: this is the
+ *   rest of one that began the night before, which is dragged from there.
  */
-export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDone, fillHeight = false }) {
+export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDone, fillHeight = false, goesOn = false, began = false }) {
   const { isDark } = useTheme();
   const priority = priorities.find((p) => p.id === task.priority_id);
   const colorKey = priority?.color || "slate";
@@ -50,9 +53,9 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
   // a drop would move Zephyrly's copy while the real event stays put.
   const readOnly = isReadOnlyTask(task);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `task-${task.id}`,
+    id: `task-${task.id}${began ? "-rest" : ""}`,
     data: { taskId: task.id, task },
-    disabled: readOnly,
+    disabled: readOnly || began,
   });
 
   const dark = sourceHex ? false : isDarkColor(colorKey);
@@ -74,6 +77,9 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
       className={cn(
         "group relative rounded border border-l-2 px-1.5 py-0.5 flex gap-1 cursor-pointer",
         fillHeight ? "items-start h-full" : "items-center",
+        // Open where the day's edge cuts it: it doesn't end or begin there.
+        goesOn && "rounded-b-none border-b-0",
+        began && "rounded-t-none border-t-0",
         "text-[10px] leading-tight select-none touch-none",
         // Hex-source tasks override Tailwind palette via inline style below.
         !sourceHex && (colorBg[colorKey] || colorBg.slate),
@@ -89,7 +95,7 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
           ? { backgroundColor: hexBg, borderColor: hexBorder, borderLeftColor: sourceHex }
           : undefined
       }
-      title={task.title}
+      title={goesOn ? `${task.title} (goes on into the next day)` : began ? `${task.title} (since the night before)` : task.title}
     >
       {isExternalEvent && !showCheckbox && (
         <CalendarDays

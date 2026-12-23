@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 import { parseTaskTime, compareTaskTime } from "@/lib/sort-helpers";
-import { layoutTimedTasks } from "@/lib/calendar-layout";
+import { layoutTimedTasks, timedOnDay } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
 import TwoPane from "@/components/ui/two-pane";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
@@ -267,7 +267,8 @@ export default function DayView({
     return { timedTasks: timed, allDayTasks: allDay };
   }, [tasks, dateStr]);
 
-  const laidOutTimed = useMemo(() => layoutTimedTasks(timedTasks), [timedTasks]);
+  const fromNightBefore = useMemo(() => timedOnDay(tasks, dateStr).fromNightBefore, [tasks, dateStr]);
+  const laidOutTimed = useMemo(() => layoutTimedTasks(timedTasks, fromNightBefore), [timedTasks, fromNightBefore]);
 
   const isToday = isSameDay(anchorDate, new Date());
   const nowMinutes = isToday
@@ -363,7 +364,7 @@ export default function DayView({
             )}
             {laidOutTimed.map((layout) => (
               <TimedEventBlock
-                key={layout.task.id}
+                key={layout.began ? `${layout.task.id}-rest` : layout.task.id}
                 layout={layout}
                 hourHeight={HOUR_HEIGHT}
                 minHeight={24}

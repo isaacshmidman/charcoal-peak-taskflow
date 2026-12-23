@@ -925,6 +925,47 @@ describe("schedules", () => {
     expect(onDay()).toEqual([]);
   });
 
+  it("runs past midnight and over several days, and each slot lands on its own day", async () => {
+    const { data, text } = await run("create_note", {
+      title: "Long weekend",
+      schedule: {
+        day_start: "6pm",
+        day_end: "day 3 12:00PM",
+        first_date: "2026-10-02",
+        fill: [
+          { start: "9pm", end: "1am", text: "Party" },
+          { start: "day 2 10:00AM", end: "11:00AM", text: "Brunch" },
+          { start: "day 2 11pm", end: "day 3 8am", text: "Sleep" },
+        ],
+      },
+    });
+    expect(slotTexts(data.id)).toEqual(["1260-1500 Party", "2040-2100 Brunch", "2820-3360 Sleep"]);
+    expect(text).toContain("6:00PM–day 3 12:00PM, from 2026-10-02.");
+    expect(text).toContain("- 9:00PM–day 2 1:00AM: Party");
+    expect(data.schedule).toMatchObject({ day_end: "day 3 12:00PM", first_date: "2026-10-02" });
+
+    // A time without a day is on the slot's own day.
+    await run("edit_schedule", { note_id: data.id, when_time_changes: "next_only", change_time: { slot: "day 2 10:00AM", end: "11:30AM" } });
+    expect(slotTexts(data.id)[1]).toBe("2040-2130 Brunch");
+    await expect(run("edit_schedule", { note_id: data.id, clear: ["day 20 9am"] })).rejects.toThrow("with a day from 1 to 14 before it");
+    await expect(run("edit_schedule", { note_id: data.id, first_date: "2026-02-30" })).rejects.toThrow("That isn't a date.");
+
+    const added = await run("add_schedule_to_calendar", { note_id: data.id, date: "2026-10-02" });
+    expect(tasks().map((t) => `${t.title} ${t.due_date} ${t.task_time}-${t.task_end_time}`).sort()).toEqual([
+      "Brunch 2026-10-03 10:00AM-11:30AM",
+      "Party 2026-10-02 9:00PM-1:00AM",
+      "Sleep 2026-10-03 11:00PM-8:00AM",
+    ]);
+    expect(added.text).toContain("From “Long weekend” on Fri 2 Oct to Sat 3 Oct:\n- added Fri 2 Oct 9:00PM–1:00AM “Party”");
+  });
+
+  it("a task can end after midnight, and keeps its length when it moves", async () => {
+    const { data } = await run("create_task", { title: "Night train", due_date: "2026-10-01", time: "11pm", end_time: "7am" });
+    expect(get(data.id)).toMatchObject({ task_time: "11:00PM", task_end_time: "7:00AM" });
+    await run("update_task", { task_id: data.id, time: "10pm" });
+    expect(get(data.id)).toMatchObject({ task_time: "10:00PM", task_end_time: "6:00AM" });
+  });
+
   it("asks before merging into a task that looks the same, then merges, keeps both, or remembers; Undo puts a merge back", async () => {
     const { getSimilarTasksChoice } = await import("../schedule-defaults.js");
     const { data } = await run("create_note", {

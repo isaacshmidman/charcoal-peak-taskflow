@@ -7,7 +7,8 @@
  * the way any task does.
  *
  * The day is the person's choice: today, tomorrow, or any day from the
- * calendar. Every slot can be left out, and one already on that day (same
+ * calendar. A schedule over several days starts there and carries
+ * on; one with a date of its own offers that. Every slot can be left out, and one already on that day (same
  * title and times) is left out by itself, so adding a schedule twice
  * doesn't double it.
  *
@@ -40,10 +41,24 @@ import { fromDateStr, toDateStr } from "@/lib/dates";
 import { alreadyOnCalendar, formatClock, parseClock, slotsAsTasks } from "@/lib/schedule";
 import { findSimilarTasks } from "@/lib/similar-tasks";
 import { cn } from "@/lib/utils";
+import { endsNextDay } from "../../../../backend/lib/task-times.js";
 
 const dayLabel = (date) => format(fromDateStr(date), "EEE, MMM d");
 const timeLabel = (time) => formatClock(parseClock(time) ?? 0);
-const taskTimes = (task) => (task.task_time ? `${timeLabel(task.task_time)}${task.task_end_time ? ` – ${timeLabel(task.task_end_time)}` : ""}` : "no time");
+/** "11:00 PM – 7:00 AM (next day)", or "no time". */
+const taskTimes = (task) => {
+  if (!task.task_time) return "no time";
+  const start = parseClock(task.task_time) ?? 0;
+  const end = task.task_end_time ? parseClock(task.task_end_time) : null;
+  if (end == null) return timeLabel(task.task_time);
+  return `${timeLabel(task.task_time)} – ${timeLabel(task.task_end_time)}${endsNextDay(start, end) ? " (next day)" : ""}`;
+};
+/** "Wed, Dec 23", or "Dec 23 to 26" for a schedule that covers several days. */
+const daysLabel = (from, to) => {
+  if (from === to) return dayLabel(from);
+  const [a, b] = [fromDateStr(from), fromDateStr(to)];
+  return `${format(a, "MMM d")} to ${format(b, a.getMonth() === b.getMonth() ? "d" : "MMM d")}`;
+};
 const SIMILAR_KEY = ["scheduleSimilarTasks"];
 
 /** The choice a match starts on: merge when it can, else leave the slot out. */
@@ -57,7 +72,7 @@ export default function AddToCalendar({ schedule }) {
   const [open, setOpen] = useState(false);
   const today = toDateStr(new Date());
   const tomorrow = toDateStr(addDays(new Date(), 1));
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(schedule.date || today);
   const [picking, setPicking] = useState(false);
   // Slots the person left out, by id.
   const [leftOut, setLeftOut] = useState(() => new Set());
@@ -105,6 +120,10 @@ export default function AddToCalendar({ schedule }) {
     [schedule, date, tasks, leftOut]
   );
   const toAdd = rows.filter((row) => row.on);
+  // The days it covers: from the one chosen to the last with something on it.
+  const lastDate = rows.reduce((last, row) => (row.due_date > last ? row.due_date : last), date);
+  const several = lastDate !== date;
+  const where = daysLabel(date, lastDate);
   const matches = useMemo(() => (similarChoice === "keep" ? [] : findSimilarTasks(toAdd, tasks)), [toAdd, tasks, similarChoice]);
   const matchBySlot = new Map(matches.map((match) => [match.slotId, match]));
 
@@ -163,7 +182,7 @@ export default function AddToCalendar({ schedule }) {
     ].filter(Boolean);
     const said = parts.length ? parts.join(" and ") : "left every slot out";
     showDeleteToast({
-      label: `${said[0].toUpperCase()}${said.slice(1)} on ${dayLabel(date)}.`,
+      label: `${said[0].toUpperCase()}${said.slice(1)} ${several ? "over" : "on"} ${where}.`,
       onUndo: parts.length
         ? async () => {
             if (created.length) await deleteTasks(created, { skipDeletedRecord: true });
@@ -206,6 +225,7 @@ export default function AddToCalendar({ schedule }) {
       onOpenChange={(next) => {
         setOpen(next);
         if (next) {
+          if (schedule.date) setDate(schedule.date);
           setLeftOut(new Set());
           setPicking(false);
           setAsking(false);
@@ -233,7 +253,8 @@ export default function AddToCalendar({ schedule }) {
       >
         {asking ? (
           <SimilarPrompt
-            date={date}
+            where={where}
+            several={several}
             plan={askedPlan}
             onChoose={(slotId, choice) => setChoices((current) => new Map(current).set(slotId, choice))}
             dontAsk={dontAsk}
@@ -249,12 +270,12 @@ export default function AddToCalendar({ schedule }) {
             <div className="space-y-1">
               <p className="text-sm font-semibold text-ink-900 dark:text-ink-100">Add to calendar</p>
               <p className="text-[11px] leading-snug text-ink-400 dark:text-ink-500">
-                Each slot with something in it becomes a task at its times, on the day you choose.
+                Each slot with something in it becomes a task at its times, {several ? "starting on the day you choose." : "on the day you choose."}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-ink-700 dark:text-ink-300">Day</p>
+              <p className="text-xs font-medium text-ink-700 dark:text-ink-300">{several ? "First day" : "Day"}</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Chip selected={date === today && !picking} onClick={() => pickDay(today)}>
                   Today
@@ -288,7 +309,8 @@ export default function AddToCalendar({ schedule }) {
                 <p className="text-xs text-ink-500 dark:text-ink-400">Nothing to add yet. Write what’s happening in a slot first.</p>
               ) : (
                 <ul className="space-y-0.5" data-testid="add-to-calendar-slots">
-                  {rows.map((row) => {
+                  {rows.map((row, index) => {
+                    const opensDay = several && row.due_date !== rows[index - 1]?.due_date;
                     const toggle = (checked) =>
                       setLeftOut((current) => {
                         const next = new Set(current);
@@ -298,6 +320,7 @@ export default function AddToCalendar({ schedule }) {
                       });
                     return (
                       <li key={row.slotId}>
+                        {opensDay && <p className="px-1.5 pb-0.5 pt-2 text-[11px] font-semibold text-ink-600 dark:text-ink-300">{dayLabel(row.due_date)}</p>}
                         {/* Not a <label>: the checkbox is a button, and a label
                             clicks its button a second time, undoing the tick. */}
                         <div
@@ -318,7 +341,7 @@ export default function AddToCalendar({ schedule }) {
                             onCheckedChange={toggle}
                           />
                           <span className="w-[7.5rem] shrink-0 tabular-nums text-ink-500 dark:text-ink-400">
-                            {timeLabel(row.task_time)} – {timeLabel(row.task_end_time)}
+                            {row.task_time ? taskTimes(row) : "All day"}
                           </span>
                           <span className="min-w-0 flex-1 break-words">
                             {row.title}
@@ -342,8 +365,8 @@ export default function AddToCalendar({ schedule }) {
               {!toAdd.length
                 ? "Nothing to add"
                 : matches.length && similarChoice === "merge"
-                  ? `${summary(count(planFor(automatic())))} on ${dayLabel(date)}`
-                  : `Add ${toAdd.length} ${toAdd.length === 1 ? "task" : "tasks"} to ${dayLabel(date)}`}
+                  ? `${summary(count(planFor(automatic())))} ${several ? "over" : "on"} ${where}`
+                  : `Add ${toAdd.length} ${toAdd.length === 1 ? "task" : "tasks"} ${several ? "over" : "to"} ${where}`}
             </Button>
 
             <div className="space-y-1.5 border-t border-border-hairline pt-3">
@@ -372,7 +395,7 @@ export default function AddToCalendar({ schedule }) {
 }
 
 /** The prompt: each slot that looks like a task already on the day. */
-function SimilarPrompt({ date, plan, onChoose, dontAsk, onDontAsk, wouldMerge, onBack, onConfirm, confirmLabel, busy }) {
+function SimilarPrompt({ where, several, plan, onChoose, dontAsk, onDontAsk, wouldMerge, onBack, onConfirm, confirmLabel, busy }) {
   const asked = plan.filter((p) => p.match);
   return (
     <div className="space-y-3" data-testid="similar-prompt">
@@ -386,9 +409,9 @@ function SimilarPrompt({ date, plan, onChoose, dontAsk, onDontAsk, wouldMerge, o
           <ArrowLeft className="h-3.5 w-3.5" />
         </button>
         <div className="space-y-0.5">
-          <p className="text-sm font-semibold text-ink-900 dark:text-ink-100">Already on {dayLabel(date)}?</p>
+          <p className="text-sm font-semibold text-ink-900 dark:text-ink-100">Already on {where}?</p>
           <p className="text-[11px] leading-snug text-ink-400 dark:text-ink-500">
-            {asked.length === 1 ? "This slot looks like a task you already have that day." : "These slots look like tasks you already have that day."}
+            {asked.length === 1 ? `This slot looks like a task you already have ${several ? "then" : "that day"}.` : `These slots look like tasks you already have ${several ? "then" : "that day"}.`}
           </p>
         </div>
       </div>
@@ -410,7 +433,7 @@ function SimilarPrompt({ date, plan, onChoose, dontAsk, onDontAsk, wouldMerge, o
               <div className="text-xs">
                 <p className="text-ink-900 dark:text-ink-100">
                   <span className="font-medium">{row.title}</span>
-                  <span className="text-ink-500 dark:text-ink-400"> · {timeLabel(row.task_time)} – {timeLabel(row.task_end_time)}</span>
+                  <span className="text-ink-500 dark:text-ink-400"> · {taskTimes(row)}</span>
                 </p>
                 <p className="text-ink-500 dark:text-ink-400">
                   looks like “{match.task.title}” · {taskTimes(match.task)}
@@ -429,7 +452,7 @@ function SimilarPrompt({ date, plan, onChoose, dontAsk, onDontAsk, wouldMerge, o
                     ? "It’s from a connected calendar, so it can’t be moved here."
                     : "It repeats, so merging would move every time it comes round."
                   : shown === "merge"
-                    ? `“${match.task.title}” moves to ${timeLabel(row.task_time)} – ${timeLabel(row.task_end_time)}; no new task.`
+                    ? `“${match.task.title}” moves to ${taskTimes(row)}; no new task.`
                     : `“${row.title}” is added as its own task.`}
               </p>
             </li>

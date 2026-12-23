@@ -19,6 +19,7 @@ import { calendarKeyForTask } from "@/lib/calendar-order";
 import { toDateStr } from "@/lib/dates";
 import { compareTaskTime, parseTaskTime } from "@/lib/sort-helpers";
 import { isExternalEvent } from "@/lib/task-filters";
+import { taskEnd } from "../../backend/lib/task-times.js";
 
 /** @typedef {{ id: string, size: string, options?: Record<string, any> }} HomeBlock  size is one of HOME_SIZES */
 /** @typedef {Record<string, any>} Task */
@@ -377,12 +378,15 @@ export function tagRanking(open) {
  * @param {Task} task
  */
 function clockRow(task) {
+  const start = parseTaskTime(task.task_time);
+  const end = parseTaskTime(task.task_end_time);
   return {
     id: String(task.id),
     isEvent: isExternalEvent(task),
     title: titleOf(task),
-    start: parseTaskTime(task.task_time),
-    end: parseTaskTime(task.task_end_time),
+    start,
+    // Past midnight for one that runs into the next day.
+    end: start != null && end != null ? taskEnd(start, end) : end,
     time: String(task.task_time || ""),
     endTime: String(task.task_end_time || ""),
     calendar: String(task.source_calendar_name || ""),

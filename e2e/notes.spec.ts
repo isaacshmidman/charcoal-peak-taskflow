@@ -312,6 +312,40 @@ test("the day's start and end in Advanced settings change how many slots there a
   expect((await slotRanges(page)).at(-1)).toBe("12:00 PM – 1:00 PM");
 });
 
+test("a schedule runs past midnight, over several days, and onto the calendar", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: [note({ id: "trip", title: "Trip" })] });
+  await page.goto("/Notes");
+  await page.getByRole("switch", { name: "Schedule builder" }).click();
+
+  // 11 PM to midnight becomes 11 PM to 1:30 AM the next day.
+  await page.getByRole("textbox", { name: "What’s happening 11:00 PM – 12:00 AM" }).fill("Night train");
+  await page.getByRole("textbox", { name: "End of 11:00 PM – 12:00 AM, hour" }).click();
+  await page.keyboard.type("0130");
+  await expect(page.getByTestId("slot-next-day")).toHaveText("+1");
+  await expect.poll(async () => (await savedSchedule(api, "trip"))?.slots.at(-1)).toMatchObject({ start: 23 * 60, end: 25 * 60 + 30 });
+
+  // Another day: it gets a heading, and what's on it is its own.
+  await page.getByTestId("schedule-add-day").click();
+  await expect(page.getByTestId("schedule-day")).toHaveCount(3);
+  await page.getByRole("textbox", { name: "What’s happening Day 2, 9:00 AM – 10:00 AM" }).fill("Museum");
+
+  // The first day gets a date, and the headings say which days they are.
+  await page.getByTestId("schedule-date").click();
+  await page.getByRole("gridcell", { name: "15", exact: true }).click();
+  await expect(page.getByTestId("schedule-day").nth(1)).toContainText(/, \w{3} 16/);
+  await expect.poll(async () => (await savedSchedule(api, "trip"))?.date).toMatch(/-15$/);
+
+  // The last day comes off; one with something on it stays.
+  await page.getByRole("button", { name: /^Remove / }).click();
+  await expect(page.getByTestId("schedule-day")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  await page.getByTestId("add-to-calendar-confirm").click();
+  await expect
+    .poll(async () => (await api.getState()).tasks.map((t: any) => `${t.title} ${t.due_date.slice(-2)} ${t.task_time}-${t.task_end_time}`).sort())
+    .toEqual(["Museum 16 9:00AM-10:00AM", "Night train 15 11:00PM-1:30AM"]);
+});
+
 test("a pinned setting is where every new schedule starts", async ({ page }) => {
   // Not "note-1": the mock numbers the notes it creates the same way.
   const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: [note({ id: "routine", title: "Routine" })] });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { layoutTimedTasks } from "@/lib/calendar-layout";
+import { layoutTimedTasks, runsOvernight, timedOnDay } from "@/lib/calendar-layout";
 
 // Helper — short-form task constructor for terser tests.
 /**
@@ -127,5 +127,27 @@ describe("layoutTimedTasks", () => {
     ]);
     expect(out).toHaveLength(1);
     expect(out[0].endMin - out[0].startMin).toBe(60);
+  });
+});
+
+describe("a task that runs into the next day", () => {
+  const night = { ...t("n", "11:00PM", "7:00AM"), due_date: "2026-12-31" };
+
+  it("goes to the bottom of its own day, and carries on from the top of the next", () => {
+    expect(runsOvernight(night)).toBe(true);
+    expect(runsOvernight(t("m", "8:00PM", "12:00AM"))).toBe(false);
+    expect(runsOvernight(t("slip", "5:00PM", "4:00PM"))).toBe(false);
+    expect(timedOnDay([night], "2026-12-31")).toEqual({ timed: [night], fromNightBefore: [] });
+    expect(timedOnDay([night], "2027-01-01")).toEqual({ timed: [], fromNightBefore: [night] });
+
+    expect(find(layoutTimedTasks([night]), "n")).toMatchObject({ startMin: 23 * 60, endMin: 24 * 60, goesOn: true });
+    const early = t("e", "6:00AM", "8:00AM");
+    const next = layoutTimedTasks([early], [night]);
+    expect(find(next, "n")).toMatchObject({ startMin: 0, endMin: 7 * 60, began: true, cols: 2 });
+    expect(find(next, "e").cols).toBe(2);
+  });
+
+  it("never runs a task past the bottom of the day", () => {
+    expect(find(layoutTimedTasks([t("late", "11:30PM")]), "late").endMin).toBe(24 * 60);
   });
 });

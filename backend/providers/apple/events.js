@@ -10,6 +10,7 @@ import {
   formatYmdInTz,
   formatTaskTimeInTz,
 } from "./ics.js";
+import { endFitsTask } from "../../lib/task-times.js";
 import { parseRruleValueToTaskRecurrence } from "../../recurrence-rrule.js";
 import { classifyCalendarItem } from "../../sync/classify.js";
 
@@ -127,7 +128,7 @@ export function mapVEventToTaskInput(ev, calendarRow) {
     task_time = formatTaskTimeInTz(startDt, displayTz);
     if (ev.dtend) {
       const endDt = parseIcsDateTime(ev.dtend.value, ev.dtend.tzid, displayTz);
-      if (endDt && formatYmdInTz(endDt, displayTz) === due_date) {
+      if (endDt && endFitsTask(startDt, endDt, due_date, formatYmdInTz(endDt, displayTz))) {
         task_end_time = formatTaskTimeInTz(endDt, displayTz);
       }
     }

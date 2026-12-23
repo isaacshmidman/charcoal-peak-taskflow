@@ -9,11 +9,16 @@
  * `task_end_time` is never written (a subtask record has no such field).
  */
 import { Switch } from "@/components/ui/switch";
+import { parseTaskTime } from "@/lib/sort-helpers";
+import { endsNextDay } from "../../../../backend/lib/task-times.js";
 import TimeInput, { defaultEndTime } from "./TimeInput.jsx";
 import { DateField, Field } from "./parts.jsx";
 
 export default function TimeFields({ form, setForm, endTouchedRef, withEnd = true, dateRequired = true, testidPrefix = "task-form" }) {
   const timed = !!form.task_time;
+  const start = parseTaskTime(form.task_time);
+  const end = parseTaskTime(form.task_end_time);
+  const overnight = withEnd && start != null && end != null && endsNextDay(start, end);
 
   const setTimed = (on) => {
     if (endTouchedRef) endTouchedRef.current = false;
@@ -45,6 +50,7 @@ export default function TimeFields({ form, setForm, endTouchedRef, withEnd = tru
             <Switch checked={timed} onChange={setTimed} label="Set time" />
             {!timed && <span className="text-sm text-ink-400 dark:text-ink-500">All day</span>}
             {timed && (
+              <>
               <div className="flex items-center gap-2">
                 <TimeInput
                   label="Start time"
@@ -73,6 +79,8 @@ export default function TimeFields({ form, setForm, endTouchedRef, withEnd = tru
                   </>
                 )}
               </div>
+              {overnight && <span className="text-xs text-ink-500 dark:text-ink-400">the next day</span>}
+              </>
             )}
           </div>
         </Field>

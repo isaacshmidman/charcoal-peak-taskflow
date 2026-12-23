@@ -786,6 +786,27 @@ describe("calendar provider task mapping", () => {
     });
   });
 
+  it("keeps a night's end on the way in and on the way out, for both providers", () => {
+    const calendar = { external_calendar_id: "c", summary: "Primary", time_zone: "America/New_York", access_role: "owner" };
+    const night = { due_date: "2026-05-04", task_time: "11:00PM", task_end_time: "7:00AM" };
+    const google = (end) =>
+      mapGoogleEventToTaskInput({ id: "e", summary: "Night train", start: { dateTime: "2026-05-04T23:00:00-04:00" }, end: { dateTime: end } }, calendar);
+    expect(google("2026-05-05T07:00:00-04:00")).toMatchObject(night);
+    // Longer than a night: only its start is kept, as before.
+    expect(google("2026-05-06T07:00:00-04:00")).toMatchObject({ ...night, task_end_time: "" });
+    expect(google("2026-05-05T22:00:00-04:00")).toMatchObject({ ...night, task_end_time: "" });
+    const apple = parseVEvent(
+      ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:n", "SUMMARY:Night train", "DTSTART;TZID=America/New_York:20260504T230000", "DTEND;TZID=America/New_York:20260505T070000", "END:VEVENT", "END:VCALENDAR"].join("\r\n")
+    );
+    expect(mapVEventToTaskInput(apple, calendar)).toMatchObject(night);
+    expect(taskToEventBody({ title: "Night train", ...night }, "America/New_York")).toMatchObject({
+      start: { dateTime: "2026-05-04T23:00:00" },
+      end: { dateTime: "2026-05-05T07:00:00" },
+    });
+    // An end before the start that can only be a slip is still an hour.
+    expect(taskToEventBody({ title: "x", due_date: "2026-05-04", task_time: "5:00PM", task_end_time: "4:00PM" }, "UTC").end.dateTime).toBe("2026-05-04T18:00:00");
+  });
+
   it("imports Google events as tasks only from a calendar marked Tasks", () => {
     const event = {
       id: "evt_2",

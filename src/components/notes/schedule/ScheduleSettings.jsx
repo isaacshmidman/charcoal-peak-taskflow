@@ -7,7 +7,9 @@
  *   Gap between slots  — asked for: breathing room between one slot and the next.
  *   Slot length        — people plan in half hours or quarters; empty time is
  *                        cut again, slots with something in them stay put.
- *   Day starts / ends  — most days don't need the night hours as rows.
+ *   Day starts / ends  — most days don't need the night hours as rows. An end
+ *                        before the start is the next day's (7 AM to 2 AM).
+ *   Days               — a trip or a weekend runs over several.
  *   When you change a time — both readings of "adjust the rest" are right for
  *                        different schedules, so it's a choice, not a guess.
  *   Highlight now      — a routine is something to glance at during the day.
@@ -24,7 +26,7 @@
  * a change that can't be made says why right under that setting.
  */
 import { useState } from "react";
-import { Pin, SlidersHorizontal } from "lucide-react";
+import { Minus, Pin, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import SettingsToggle from "@/components/settings/SettingsToggle";
@@ -34,8 +36,14 @@ import {
   MAX_SLOT_LENGTH,
   MIN_SLOT_LENGTH,
   SLOT_LENGTH_CHOICES,
+  DAY,
+  MAX_DAYS,
+  daysOf,
   formatClock,
+  formatEnd,
+  partsToMinutes,
   setDayBounds,
+  setDays,
   setGap,
   setSlotLength,
   settingsOf,
@@ -48,7 +56,7 @@ const minutesLabel = (n) => (n === 0 ? "None" : n < 60 || n % 30 !== 0 ? `${n} m
 /** A pinned value, as the pin's note says it. */
 const PINNED_LABEL = {
   dayStart: (v) => formatClock(v),
-  dayEnd: (v) => formatClock(v),
+  dayEnd: (v) => formatEnd(v),
   gap: (v) => (v === 0 ? "no gap" : `${v} min`),
   slot: (v) => minutesLabel(v),
   cascade: (v) => (v === "shift" ? "move the slots after it" : "only the next slot"),
@@ -79,6 +87,16 @@ export default function ScheduleSettings({ schedule, editor, defaults = {}, save
   const current = settingsOf(schedule);
   const dayStart = current.dayStart;
   const dayEnd = current.dayEnd;
+
+  const days = daysOf(schedule);
+  // An end belongs to the last stretch of a day, counted from when the day
+  // starts: 7 AM to 2 AM ends in the night after, not before it starts.
+  const lastStart = dayStart + Math.floor((dayEnd - dayStart - 1) / DAY) * DAY;
+  const lastMidnight = lastStart - dayStart;
+  const endFor = (parts) => {
+    const at = partsToMinutes(parts, { end: true }) + lastMidnight;
+    return at <= lastStart ? at + DAY : at;
+  };
 
   /** Pinned, and this schedule has the pinned value. */
   const holds = (key) => Object.hasOwn(defaults, key) && defaults[key] === current[key];
@@ -199,11 +217,40 @@ export default function ScheduleSettings({ schedule, editor, defaults = {}, save
                 label="Day ends"
                 testId="day-end"
                 className="rounded-md border border-border-hairline px-1.5 py-0.5"
+                resolve={endFor}
+                near={(parts) => partsToMinutes(parts, { end: true }) + lastMidnight}
                 validate={(m) => (m <= dayStart ? `The day has to end after it starts (${formatClock(dayStart)}).` : null)}
-                onCommit={(m) => run(["dayEnd"], (s) => setDayBounds(s, s.slots[0].start, m), `The day ends at ${formatClock(m)}.`)}
+                onCommit={(m) => run(["dayEnd"], (s) => setDayBounds(s, s.slots[0].start, m), `The day ends at ${formatEnd(m)}.`)}
                 onProblem={(text) => setError({ at: "dayEnd", text })}
               />
+              {days > 1 && (
+                <span className="text-xs text-ink-500 dark:text-ink-400">{days === 2 ? "the next day" : `on day ${days}`}</span>
+              )}
               <span className="ml-auto">{pin("dayEnd")}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-10 text-xs text-ink-500 dark:text-ink-400">Days</span>
+              <div className="inline-flex items-center rounded-md border border-border-hairline" role="group" aria-label="How many days">
+                <button
+                  type="button"
+                  aria-label="One day less"
+                  disabled={days <= 1}
+                  onClick={() => run(["dayEnd"], (s) => setDays(s, days - 1), days === 2 ? "It’s one day long." : `It’s ${days - 1} days long.`)}
+                  className="flex h-7 w-7 items-center justify-center rounded-l-md hover:bg-selected disabled:opacity-40"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="w-7 text-center tabular-nums" data-testid="schedule-days">{days}</span>
+                <button
+                  type="button"
+                  aria-label="One day more"
+                  disabled={days >= MAX_DAYS}
+                  onClick={() => run(["dayEnd"], (s) => setDays(s, days + 1), `It’s ${days + 1} days long.`)}
+                  className="flex h-7 w-7 items-center justify-center rounded-r-md hover:bg-selected disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         </Setting>

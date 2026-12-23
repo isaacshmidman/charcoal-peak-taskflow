@@ -27,10 +27,11 @@ import { PRIORITY_COLORS } from "../priority-color.js";
 import { countWords, docToText, plainTextToDoc, storedDoc } from "../lib/plain-text-doc.js";
 import { isAllowedHref, markdownToDoc } from "../lib/markdown-doc.js";
 import { applyBlockChanges, applyMarks, findText, linkTextToTask, markChanges } from "./note-format.js";
-import { alreadyOnCalendar, describeChange, isFilled, parseClock, parseSchedule, scheduleFromDefaults, slotsAsTasks } from "../lib/schedule.js";
-import { PIN_ARGS, SCHEDULE_CHANGES, applyScheduleChanges, newScheduleWith, pinnedData, pinnedLine, pinsAfter, scheduleData, scheduleText } from "./schedules.js";
+import { alreadyOnCalendar, describeChange, isFilled, parseSchedule, scheduleFromDefaults, slotsAsTasks } from "../lib/schedule.js";
+import { PIN_ARGS, SCHEDULE_CHANGES, applyScheduleChanges, at, clock, newScheduleWith, pinnedData, pinnedLine, pinsAfter, scheduleData, scheduleText } from "./schedules.js";
 import { getScheduleDefaults, getSimilarTasksChoice, setScheduleDefaults, setSimilarTasksChoice } from "../schedule-defaults.js";
 import { findSimilarTasks } from "../lib/similar-tasks.js";
+import { endsNextDay, taskEnd } from "../lib/task-times.js";
 import { assertScheduleAllowed } from "../plans.js";
 import { HttpError } from "../http.js";
 import { ToolError, isRealDate } from "./args.js";
@@ -165,15 +166,18 @@ function resolveTimes(args, current, { subtask = false } = {}) {
     const oldStart = current.task_time ? timeMinutes(current.task_time) : null;
     const oldEnd = current.task_end_time ? timeMinutes(current.task_end_time) : null;
     const newStart = /** @type {number} */ (timeMinutes(start));
-    if (oldStart != null && oldEnd != null && oldEnd > oldStart) {
-      const newEnd = newStart + (oldEnd - oldStart);
-      end = newEnd >= 24 * 60 ? "11:59PM" : formatTime(newEnd);
+    if (oldStart != null && oldEnd != null && (oldEnd > oldStart || endsNextDay(oldStart, oldEnd))) {
+      const newEnd = newStart + (taskEnd(oldStart, oldEnd) - oldStart);
+      // Only a task that already ran into the next day still does.
+      end = newEnd < 24 * 60 ? formatTime(newEnd) : endsNextDay(oldStart, oldEnd) ? formatTime(newEnd % (24 * 60)) : "11:59PM";
     } else {
       end = defaultEndTime(start);
     }
   }
   if (end && !start) throw new ToolError(`"end_time" needs a start "time" too.`);
-  if (start && end && /** @type {number} */ (timeMinutes(end)) <= /** @type {number} */ (timeMinutes(start))) {
+  // An end before the start is the next day's, for a night (11:00PM–7:00AM).
+  const [startsAt, endsAt] = [timeMinutes(start), timeMinutes(end)];
+  if (startsAt != null && endsAt != null && endsAt <= startsAt && !endsNextDay(startsAt, endsAt)) {
     throw new ToolError(`"end_time" must be after "time".`);
   }
   return { task_time: start, task_end_time: end };
@@ -305,7 +309,7 @@ const createTask = {
       title: TITLE,
       due_date: { ...DATE, description: "The day it's due, YYYY-MM-DD. Required unless it's a subtask." },
       time: { ...TIME, description: "Start time. Leave out for an all-day task." },
-      end_time: { ...TIME, description: "End time. Defaults to an hour after time." },
+      end_time: { ...TIME, description: "End time. Defaults to an hour after time. Earlier than time means the next day (11:00PM to 7:00AM)." },
       priority: { type: "string", maxLength: 200, description: "A priority name (see list_priorities_and_tags) or id." },
       tags: { ...TAG_LIST, description: "Tags, without #." },
       description: { type: "string", maxLength: 20_000, description: `Plain text, at most ${TASK_DESCRIPTION_WORDS} words.` },
@@ -745,7 +749,7 @@ const createNote = {
   title: "Add a note",
   description:
     `Add a note, written in Markdown (headings, lists, checklists, bold, links, links to tasks) or plain text; at most ${NOTE_WORDS} words. ` +
-    "Or add it as a schedule — the day in slots of time, each with what's happening then — with schedule (text is optional then).",
+    "Or add it as a schedule — a day, a night or several days in slots of time, each with what's happening then — with schedule (text is optional then).",
   inputSchema: {
     type: "object",
     properties: {
@@ -1363,7 +1367,7 @@ const editSchedule = {
   name: "edit_schedule",
   title: "Build or change a note's schedule",
   description:
-    "A note can be a schedule: the day in slots of time, each with what's happening then (the Schedule switch at the top of a note). " +
+    "A note can be a schedule: a day (or a night past midnight, or up to 14 days) in slots of time, each with what's happening then (the Schedule switch at the top of a note). " +
     "Read the note with get_note first; slots are named by their start times, like 7:00AM. " +
     "This turns a note's schedule on or off, changes its settings, empties slots (clear, clear_all), puts in what's happening at given times (fill), " +
     "and changes a slot's start or end the way the person does in the app (change_time). " +
@@ -1449,7 +1453,7 @@ const addScheduleToCalendar = {
   name: "add_schedule_to_calendar",
   title: "Add a schedule to the calendar",
   description:
-    "Add a note's schedule to the calendar on a day: each slot with something in it becomes a task at its times, as the app's Add to calendar button does, " +
+    "Add a note's schedule to the calendar on a day (its first day, if it runs for several): each slot with something in it becomes a task at its times, as the app's Add to calendar button does, " +
     "so it shows on the person's calendar and reaches a connected Google or Apple calendar like any task. " +
     "A slot already on that day (same title and times) is left out, so adding twice doesn't double it. " +
     "A slot that only looks like a task already on that day (the same words, leaving out little ones like the, at, tmr) can be merged into it: " +
@@ -1460,12 +1464,12 @@ const addScheduleToCalendar = {
     type: "object",
     properties: {
       note_id: { type: "string", maxLength: 200, description: "The schedule note's id." },
-      date: { ...DATE, description: "The day, as YYYY-MM-DD." },
+      date: { ...DATE, description: "The day, as YYYY-MM-DD: the first day's, for a schedule of several days. Slots on later days go on the days after it." },
       slots: {
         type: "array",
         maxItems: 200,
         items: { type: "string", maxLength: 20 },
-        description: "Only these slots, by their start times (like 7:00AM). Leave out for every slot with something in it.",
+        description: "Only these slots, by their start times (like 7:00AM, or day 2 9:00AM). Leave out for every slot with something in it.",
       },
       similar_tasks: {
         type: "string",
@@ -1492,11 +1496,10 @@ const addScheduleToCalendar = {
     let only;
     if (args.slots?.length) {
       only = args.slots.map((/** @type {string} */ time) => {
-        const minutes = parseClock(time);
-        if (minutes == null) throw new ToolError(`"slots" must be start times like 7:30AM or 19:30.`);
+        const minutes = clock(time, "slots");
         const slot = schedule.slots.find((s) => s.start === minutes);
-        if (!slot) throw new ToolError(`No slot starts at ${formatTime(minutes)}. get_note shows every slot's times.`);
-        if (!isFilled(slot)) throw new ToolError(`The ${formatTime(minutes)} slot is empty, so there's nothing to add from it.`);
+        if (!slot) throw new ToolError(`No slot starts at ${at(minutes)}. get_note shows every slot's times.`);
+        if (!isFilled(slot)) throw new ToolError(`The ${at(minutes)} slot is empty, so there's nothing to add from it.`);
         return slot.id;
       });
     }
@@ -1505,7 +1508,13 @@ const addScheduleToCalendar = {
     const existing = loadTasks(ctx);
     const fresh = wanted.filter((task) => !alreadyOnCalendar(existing, task));
     const skipped = wanted.filter((task) => alreadyOnCalendar(existing, task)).map((task) => task.title);
-    const day = dayLabel(args.date);
+    // A schedule of several days covers from its first task's day to its last's.
+    const lastDay = wanted[wanted.length - 1].due_date;
+    const day = wanted[0].due_date === lastDay ? dayLabel(lastDay) : `${dayLabel(wanted[0].due_date)} to ${dayLabel(lastDay)}`;
+    const several = wanted[0].due_date !== lastDay;
+    /** A time, with its day when there are several. */
+    const when = (/** @type {{ due_date: string, task_time: string, task_end_time: string }} */ task) =>
+      `${several ? `${dayLabel(task.due_date)} ` : ""}${task.task_time ? `${task.task_time}–${task.task_end_time}` : "all day"}`;
     const name = note.title ? quote(note.title) : "the untitled note";
     if (!fresh.length) {
       return {
@@ -1519,7 +1528,7 @@ const addScheduleToCalendar = {
     const lookAlike = matches.map((match) => {
       const slot = fresh.find((task) => task.slotId === match.slotId);
       return {
-        slot: { start: slot?.task_time, end: slot?.task_end_time, text: slot?.title },
+        slot: { date: slot?.due_date, start: slot?.task_time, end: slot?.task_end_time, text: slot?.title },
         task: { id: match.task.id, title: match.task.title, time: match.task.task_time || null, end_time: match.task.task_end_time || null },
         can_merge: match.canMerge,
         ...(match.why ? { why_not: match.why === "calendar" ? "from a connected calendar" : "repeats" } : {}),
@@ -1597,8 +1606,8 @@ const addScheduleToCalendar = {
       merged: merged.map(({ task, before }) => ({ task_id: task.id, before, updated_date: task.updated_date })),
     });
     const lines = [
-      ...created.map((task) => `- added ${task.task_time}–${task.task_end_time} ${quote(task.title)} (id ${task.id})`),
-      ...merged.map(({ task }) => `- merged: ${quote(task.title)} now ${task.task_time}–${task.task_end_time} (id ${task.id})`),
+      ...created.map((task) => `- added ${when(task)} ${quote(task.title)} (id ${task.id})`),
+      ...merged.map(({ task }) => `- merged: ${quote(task.title)} now ${when(task)} (id ${task.id})`),
     ];
     return {
       text:
@@ -1607,7 +1616,7 @@ const addScheduleToCalendar = {
         (leftOut.length ? `\nLeft out, since what they look like can't be merged: ${leftOut.map(quote).join(", ")}.` : ""),
       data: {
         date: args.date,
-        added: created.map((task) => ({ id: task.id, title: task.title, time: task.task_time, end_time: task.task_end_time })),
+        added: created.map((task) => ({ id: task.id, title: task.title, date: task.due_date, time: task.task_time, end_time: task.task_end_time })),
         merged: merged.map(({ task, before }) => ({ id: task.id, title: task.title, time: task.task_time, end_time: task.task_end_time, was: before })),
         already_there: skipped,
         left_out: leftOut,

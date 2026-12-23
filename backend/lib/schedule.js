@@ -1,30 +1,39 @@
 // @ts-check
 /**
- * @file A note's schedule (the Schedule Builder): slots of time through one
- * day, each with what happens then. Pure functions over plain data, shared
+ * @file A note's schedule (the Schedule Builder): slots of time through a
+ * day, a night, or several days, each with what happens then. Pure functions over plain data, shared
  * by the Notes page (src/lib/schedule.js re-exports this file) and the
  * server (store validation, the AI tools), so a schedule changes the same
  * way whoever changes it.
  *
- * Times are minutes after midnight, 0–1440; 1440 is the midnight that ends
- * the day. A schedule never crosses midnight.
+ * Times are minutes after the midnight its first day begins with, and just
+ * keep counting: 1440 is the midnight that ends day 1, 1500 is 1:00 AM on
+ * day 2. A schedule starts on day 1 and can run for two weeks. It has no
+ * date of its own unless one is set (`date`, the first day's).
  *
  * The rule every function keeps: each slot starts exactly `gap` minutes
  * after the one before it ends, and lasts at least a minute. So there are
  * never overlaps, and never gaps other than the one asked for. The day runs
- * from the first slot's start to the last slot's end.
+ * from the first slot's start to the last slot's end. A slot can cross
+ * midnight like any other time.
  *
  * A slot with text is "filled". A filled slot is never removed or pushed
- * out of the day as a side effect of some other change: that change is
- * refused instead, with a sentence saying why. Empty slots are just time,
- * and give way.
+ * out of the schedule as a side effect of some other change. Pushed past the
+ * end, it takes the end with it, into the next day if need be; pushed before
+ * the start, the change is refused with a sentence saying why. Empty slots
+ * are just time, and give way.
  */
+import { LONGEST_OVERNIGHT, addDaysTo, daysBetween } from "./task-times.js";
 
 export const DAY = 24 * 60;
+/** The most days a schedule runs for. */
+export const MAX_DAYS = 14;
+/** The latest a schedule can end. */
+export const LATEST = MAX_DAYS * DAY;
 export const MAX_GAP = 240;
 export const MIN_SLOT_LENGTH = 5;
 export const MAX_SLOT_LENGTH = 720;
-export const MAX_SLOTS = DAY;
+export const MAX_SLOTS = 1440;
 export const MAX_SLOT_TEXT = 1000;
 /** Offered in Advanced settings; any whole number in range works. */
 export const GAP_CHOICES = [0, 5, 10, 15, 30];
@@ -45,12 +54,14 @@ const MIN_PIECE = 5;
  *   slot: number,
  *   cascade: Cascade,
  *   now: boolean,
+ *   date?: string,
  *   slots: Slot[],
  * }} Schedule
  *   enabled: the note shows as a schedule. Off keeps the slots.
  *   gap: minutes between one slot's end and the next one's start.
  *   slot: the length empty time is cut into.
  *   now: highlight the slot happening now.
+ *   date: the first day's date, YYYY-MM-DD, when the person has set one.
  * @typedef {{ schedule: Schedule, error?: undefined } | { error: string, schedule?: undefined }} Result
  */
 
@@ -68,13 +79,33 @@ export function formatClock(minutes, { compact = false } = {}) {
   return `${hour}:${String(m).padStart(2, "0")}${compact ? "" : " "}${h24 < 12 ? "AM" : "PM"}`;
 }
 
+/** The day a slot starting at `minutes` is on: 0 for the first. @param {number} minutes */
+export const dayOf = (minutes) => Math.floor(minutes / DAY);
+/** The day an end is on. Midnight ends the day before it. @param {number} minutes */
+export const dayOfEnd = (minutes) => Math.max(0, Math.floor((minutes - 1) / DAY));
+
 /**
- * "7:00 AM – 8:00 AM"
+ * "7:00 AM – 8:00 AM"; past the first day, "Day 2, 7:00 AM – 8:00 AM";
+ * over midnight, "11:00 PM – 7:00 AM (next day)".
  * @param {{ start: number, end: number }} slot
  * @param {{ compact?: boolean }} [opts]
  */
 export function formatRange(slot, opts) {
-  return `${formatClock(slot.start, opts)} – ${formatClock(slot.end, opts)}`;
+  const day = dayOf(slot.start);
+  const on = dayOfEnd(slot.end) - day;
+  return (
+    `${day ? `Day ${day + 1}, ` : ""}${formatClock(slot.start, opts)} – ${formatClock(slot.end, opts)}` +
+    (on > 1 ? ` (day ${day + on + 1})` : on === 1 ? " (next day)" : "")
+  );
+}
+
+/**
+ * An end as words: "10:00 PM", "2:00 AM the next day", "9:00 AM on day 3".
+ * @param {number} minutes
+ */
+export function formatEnd(minutes) {
+  const day = dayOfEnd(minutes);
+  return `${formatClock(minutes)}${day > 1 ? ` on day ${day + 1}` : day === 1 ? " the next day" : ""}`;
 }
 
 /**
@@ -95,6 +126,24 @@ export function clockParts(minutes) {
 export function partsToMinutes({ hour, minute, pm }, { end = false } = {}) {
   const minutes = ((hour % 12) + (pm ? 12 : 0)) * 60 + minute;
   return end && minutes === 0 ? DAY : minutes;
+}
+
+/**
+ * The time someone means by a clock time typed over `value`: that clock time
+ * on whichever day puts it nearest. So 1:00 AM typed over an end of 11:00 PM
+ * is the next day's, and 11:00 PM typed over 1:00 AM is the day before's.
+ * @param {{ hour: number, minute: number, pm: boolean }} parts
+ * @param {number} value
+ * @param {{ before?: number }} [opts]  before: only times earlier than this, where there are any (a start stays before its end)
+ */
+export function nearestTime(parts, value, { before = Infinity } = {}) {
+  const clock = partsToMinutes(parts);
+  let best = null;
+  for (let day = Math.max(0, dayOf(value) - 1); day <= dayOf(value) + 1; day += 1) {
+    const at = clock + day * DAY;
+    if (at < before && (best === null || Math.abs(at - value) <= Math.abs(best - value))) best = at;
+  }
+  return best ?? clock + dayOf(value) * DAY;
 }
 
 /**
@@ -139,8 +188,8 @@ function newId(/** @type {Set<string>} */ taken) {
 
 /**
  * Empty time from `from` to `to`, cut into slots of `length` minutes lined
- * up with the clock (every hour, every half hour…), each ending `gap`
- * minutes before the next begins. A sliver at either end is joined to its
+ * up with the clock (every hour, every half hour…) and with midnight, each
+ * ending `gap` minutes before the next begins. A sliver at either end is joined to its
  * neighbour rather than left as a slot of its own.
  * @param {number} from
  * @param {number} to
@@ -151,7 +200,15 @@ function newId(/** @type {Set<string>} */ taken) {
 export function cutTime(from, to, length, gap) {
   if (to - from < 1) return [];
   const starts = [from];
-  for (let t = (Math.floor(from / length) + 1) * length; t < to; t += length) starts.push(t);
+  // Each day's slots line up with its own midnight, whatever their length.
+  for (let day = dayOf(from); day * DAY < to; day += 1) {
+    if (day * DAY > from) starts.push(day * DAY);
+    const into = Math.max(0, from - day * DAY);
+    for (let t = (Math.floor(into / length) + 1) * length; t < DAY && day * DAY + t < to; t += length) starts.push(day * DAY + t);
+  }
+  for (let i = starts.length - 1; i > 1; i -= 1) {
+    if (starts[i] % DAY === 0 && starts[i] - gap - starts[i - 1] < MIN_PIECE) starts.splice(i - 1, 1);
+  }
   // A first piece too short to be a slot joins the next one; likewise the last.
   while (starts.length > 1 && starts[1] - gap - starts[0] < MIN_PIECE) starts.splice(1, 1);
   while (starts.length > 1 && to - starts[starts.length - 1] < MIN_PIECE) starts.pop();
@@ -212,6 +269,9 @@ function quoted(slot) {
  */
 const named = (slot) => `${quoted(slot)} (${formatRange(slot)})`;
 
+/** A real date as YYYY-MM-DD. @param {unknown} value */
+const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && addDaysTo(value, 0) === value;
+
 /**
  * What's wrong with a schedule, or null when it's sound.
  * @param {any} s
@@ -219,7 +279,7 @@ const named = (slot) => `${quoted(slot)} (${formatRange(slot)})`;
  */
 export function scheduleProblem(s) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return "isn't a schedule";
-  const allowed = new Set(["v", "enabled", "gap", "slot", "cascade", "now", "slots"]);
+  const allowed = new Set(["v", "enabled", "gap", "slot", "cascade", "now", "date", "slots"]);
   for (const key of Object.keys(s)) if (!allowed.has(key)) return `has an unknown setting "${key}"`;
   if (s.v !== 1) return "is from a newer version";
   if (typeof s.enabled !== "boolean" || typeof s.now !== "boolean") return "has a setting that isn't true or false";
@@ -229,6 +289,7 @@ export function scheduleProblem(s) {
   }
   if (s.gap >= s.slot) return "has a gap as long as its slots";
   if (s.cascade !== "shift" && s.cascade !== "next") return "has an unknown way of changing times";
+  if (s.date !== undefined && !isDate(s.date)) return "has a first day that isn't a date";
   if (!Array.isArray(s.slots) || s.slots.length < 1 || s.slots.length > MAX_SLOTS) return `must have 1–${MAX_SLOTS} slots`;
   const ids = new Set();
   for (let i = 0; i < s.slots.length; i += 1) {
@@ -237,9 +298,10 @@ export function scheduleProblem(s) {
     for (const key of Object.keys(slot)) if (!["id", "start", "end", "text"].includes(key)) return `has a slot with an unknown field "${key}"`;
     if (typeof slot.id !== "string" || !slot.id || slot.id.length > 40 || ids.has(slot.id)) return "has a slot without its own id";
     ids.add(slot.id);
-    if (!Number.isInteger(slot.start) || !Number.isInteger(slot.end) || slot.start < 0 || slot.end > DAY) return "has a time outside the day";
+    if (!Number.isInteger(slot.start) || !Number.isInteger(slot.end) || slot.start < 0 || slot.end > LATEST) return `has a time outside its ${MAX_DAYS} days`;
     if (slot.end - slot.start < 1) return "has a slot that ends before it starts";
     if (typeof slot.text !== "string" || slot.text.length > MAX_SLOT_TEXT) return `has a slot whose text isn't at most ${MAX_SLOT_TEXT} characters`;
+    if (i === 0 && slot.start >= DAY) return "doesn't start on its first day";
     if (i > 0 && slot.start !== s.slots[i - 1].end + s.gap) return "has slots that overlap or leave gaps";
   }
   return null;
@@ -268,6 +330,31 @@ export function parseSchedule(json) {
 export function activeSchedule(note) {
   const schedule = parseSchedule(note?.schedule_json);
   return schedule?.enabled ? schedule : null;
+}
+
+/** How many days a schedule touches. @param {Schedule} s */
+export const daysOf = (s) => dayOfEnd(s.slots[s.slots.length - 1].end) + 1;
+
+/**
+ * Where a moment falls in a schedule, in the schedule's own minutes, or null
+ * when it can't be told. With a first date it's exact. Without one, a
+ * schedule no longer than a day is taken to be today's, or the night still
+ * going on from yesterday's; a longer one could be on any of its days.
+ * @param {Schedule} s
+ * @param {Date} [now]
+ */
+export function momentIn(s, now = new Date()) {
+  const clock = now.getHours() * 60 + now.getMinutes();
+  const start = s.slots[0].start;
+  const end = s.slots[s.slots.length - 1].end;
+  if (s.date) {
+    const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
+    const at = daysBetween(s.date, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`) * DAY + clock;
+    return at >= start && at < end ? at : null;
+  }
+  if (end - start > DAY) return null;
+  if (clock >= start && clock < end) return clock;
+  return clock + DAY < end ? clock + DAY : null;
 }
 
 /**
@@ -325,7 +412,9 @@ export function describeChange(before, after, editedId) {
   if (added) parts.push(`added ${count(added, "empty slot")}`);
   if (!parts.length) return null;
   const sentence = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  return `${sentence[0].toUpperCase()}${sentence.slice(1)}.`;
+  const last = after.slots[after.slots.length - 1];
+  const longer = last.id !== editedId && last.end > before.slots[before.slots.length - 1].end;
+  return `${sentence[0].toUpperCase()}${sentence.slice(1)}.${longer ? ` It now ends at ${formatEnd(last.end)}.` : ""}`;
 }
 
 // ── Changing ────────────────────────────────────────────────────────────
@@ -336,7 +425,8 @@ export function describeChange(before, after, editedId) {
  * @param {Partial<Schedule>} [changes]
  * @returns {Result}
  */
-const done = (s, slots, changes = {}) => ({ schedule: { ...s, ...changes, slots } });
+const done = (s, slots, changes = {}) =>
+  slots.length > MAX_SLOTS ? { error: `That would be more than ${MAX_SLOTS} slots. Make them longer, or the schedule shorter.` } : { schedule: { ...s, ...changes, slots } };
 
 /** @param {string} error @returns {Result} */
 const refuse = (error) => ({ error });
@@ -349,7 +439,8 @@ const idsOf = (slots) => new Set(slots.map((slot) => slot.id));
 
 /**
  * After slots moved later, trim what now runs past `limit`: empty slots
- * are cut short or dropped, a filled one refuses.
+ * are cut short or dropped. A filled one is kept, and the schedule runs on
+ * to its end, into the next day if that's where it is.
  * @param {Slot[]} slots
  * @param {number} limit
  * @param {number} keep  slots up to this index are never touched
@@ -358,7 +449,7 @@ const idsOf = (slots) => new Set(slots.map((slot) => slot.id));
 function trimTail(slots, limit, keep) {
   while (slots.length - 1 > keep && slots[slots.length - 1].end > limit) {
     const last = slots[slots.length - 1];
-    if (isFilled(last)) return `That would push ${quoted(last)} past the end of the day (${formatClock(limit)}).`;
+    if (isFilled(last)) return last.end > LATEST ? `That would push ${quoted(last)} past ${MAX_DAYS} days, the longest a schedule can be.` : null;
     if (limit - last.start >= 1) {
       last.end = limit;
       break;
@@ -443,7 +534,7 @@ export function changeEnd(s, index, end) {
   const slots = copySlots(s);
   const slot = slots[index];
   if (!slot) return refuse("That slot isn't there any more.");
-  if (!Number.isInteger(end) || end < 0 || end > DAY) return refuse("A schedule ends by midnight.");
+  if (!Number.isInteger(end) || end < 0 || end > LATEST) return refuse(`A schedule can be up to ${MAX_DAYS} days long.`);
   if (end <= slot.start) return refuse(`The end has to be after the start (${formatClock(slot.start)}).`);
   if (end === slot.end) return done(s, slots);
   const lastIndex = slots.length - 1;
@@ -490,7 +581,8 @@ export function changeStart(s, index, start) {
   const slots = copySlots(s);
   const slot = slots[index];
   if (!slot) return refuse("That slot isn't there any more.");
-  if (!Number.isInteger(start) || start < 0 || start > DAY) return refuse("A schedule starts at midnight at the earliest.");
+  if (!Number.isInteger(start) || start < 0) return refuse("A schedule starts at midnight at the earliest.");
+  if (index === 0 && start >= DAY) return refuse("A schedule has to start on its first day.");
   if (start >= slot.end) return refuse(`The start has to be before the end (${formatClock(slot.end)}).`);
   if (start === slot.start) return done(s, slots);
   const dayStart = slots[0].start;
@@ -592,12 +684,14 @@ export function setSlotLength(s, length) {
  * @returns {Result}
  */
 export function setDayBounds(s, start, end) {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > DAY) return refuse("The day has to fit between midnight and midnight.");
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= DAY || end > LATEST) {
+    return refuse(`A schedule starts on its first day and can be up to ${MAX_DAYS} days long.`);
+  }
   if (end <= start) return refuse(`The day has to end after it starts (${formatClock(start)}).`);
   const slots = copySlots(s);
   const taken = idsOf(slots);
   const outside = slots.find((slot) => isFilled(slot) && (slot.start < start || slot.end > end));
-  if (outside) return refuse(`${named(outside)} is outside ${formatClock(start)} – ${formatClock(end)}. Change or clear it first.`);
+  if (outside) return refuse(`${named(outside)} is outside ${formatRange({ start, end })}. Change or clear it first.`);
   // Drop empty slots wholly outside, cut short the ones across an edge.
   const kept = slots.filter((slot) => slot.end - start >= 1 && end - slot.start >= 1);
   if (!kept.length) return done(s, emptySlots(cutTime(start, end, s.slot, s.gap), taken));
@@ -617,6 +711,34 @@ export function setDayBounds(s, start, end) {
     if (kept.length === before && kept[kept.length - 1].end < end) kept[kept.length - 1].end = end;
   }
   return done(s, kept);
+}
+
+/**
+ * How many days the schedule runs for. The last day ends at the same time
+ * of day as before; a day added is empty time, and a day taken away has to
+ * be empty.
+ * @param {Schedule} s
+ * @param {number} days
+ * @returns {Result}
+ */
+export function setDays(s, days) {
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) return refuse(`A schedule can be 1 to ${MAX_DAYS} days long.`);
+  const start = s.slots[0].start;
+  const end = s.slots[s.slots.length - 1].end + (days - daysOf(s)) * DAY;
+  // An end in the small hours has no place on the first day: it goes back to midnight.
+  return setDayBounds(s, start, end > start ? end : DAY);
+}
+
+/**
+ * The date the first day is, or none.
+ * @param {Schedule} s
+ * @param {string | null | undefined} date
+ * @returns {Result}
+ */
+export function setDate(s, date) {
+  const { date: _was, ...rest } = s;
+  if (!date) return { schedule: rest };
+  return isDate(date) ? { schedule: { ...rest, date } } : refuse("That isn't a date.");
 }
 
 /**
@@ -715,7 +837,7 @@ export function clearAll(s) {
  * @returns {Result}
  */
 export function placeEntry(s, start, end, text) {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > DAY) return refuse("A slot has to fit between midnight and midnight.");
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > LATEST) return refuse(`A schedule can be up to ${MAX_DAYS} days long.`);
   if (end <= start) return refuse(`The end has to be after the start (${formatClock(start)}).`);
   const exact = s.slots.findIndex((slot) => slot.start === start && slot.end === end);
   if (exact >= 0) return setSlotText(s, exact, text);
@@ -787,7 +909,7 @@ export function cleanDefaults(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return out;
   const whole = (/** @type {unknown} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => Number.isInteger(v) && Number(v) >= lo && Number(v) <= hi;
   if (whole(input.dayStart, 0, DAY - 1)) out.dayStart = input.dayStart;
-  if (whole(input.dayEnd, 1, DAY)) out.dayEnd = input.dayEnd;
+  if (whole(input.dayEnd, 1, LATEST)) out.dayEnd = input.dayEnd;
   if (whole(input.gap, 0, MAX_GAP)) out.gap = input.gap;
   if (whole(input.slot, MIN_SLOT_LENGTH, MAX_SLOT_LENGTH)) out.slot = input.slot;
   if (input.cascade === "shift" || input.cascade === "next") out.cascade = input.cascade;
@@ -818,10 +940,12 @@ export function scheduleFromDefaults(defaults) {
  */
 
 /**
- * The tasks a schedule becomes on `date` (YYYY-MM-DD): one for each slot
- * with something in it, at its times, in the app's time format. A slot
- * that ends at midnight ends at 11:59 PM: a task's day doesn't run into
- * the next one (the task form and calendar drags stop there too).
+ * The tasks a schedule becomes when its first day is `date` (YYYY-MM-DD):
+ * one for each slot with something in it, on its day and at its times, in
+ * the app's time format. A slot that ends at midnight ends at 11:59 PM. One
+ * that crosses midnight is still one task, ending the next day (backend/lib/
+ * task-times.js). One too long for that is a task for each day it covers,
+ * the whole days without a time.
  * @param {Schedule} s
  * @param {string} date
  * @param {string[]} [slotIds]  only these slots
@@ -829,15 +953,31 @@ export function scheduleFromDefaults(defaults) {
  */
 export function slotsAsTasks(s, date, slotIds) {
   const wanted = slotIds ? new Set(slotIds) : null;
+  const time = (/** @type {number} */ minutes) => formatClock(minutes, { compact: true });
   return s.slots
     .filter((slot) => isFilled(slot) && (!wanted || wanted.has(slot.id)))
-    .map((slot) => ({
-      slotId: slot.id,
-      title: slot.text.trim().replace(/\s+/g, " "),
-      due_date: date,
-      task_time: formatClock(slot.start, { compact: true }),
-      task_end_time: formatClock(Math.min(slot.end, DAY - 1), { compact: true }),
-    }));
+    .flatMap((slot) => {
+      const title = slot.text.trim().replace(/\s+/g, " ");
+      const [first, last] = [dayOf(slot.start), dayOfEnd(slot.end)];
+      if (last > first && slot.end - slot.start <= LONGEST_OVERNIGHT) {
+        return [{ slotId: slot.id, title, due_date: addDaysTo(date, first), task_time: time(slot.start), task_end_time: time(slot.end) }];
+      }
+      /** @type {SlotTask[]} */
+      const tasks = [];
+      for (let day = first; day <= last; day += 1) {
+        const from = Math.max(slot.start - day * DAY, 0);
+        const to = Math.min(slot.end - day * DAY, DAY);
+        const whole = first !== last && from === 0 && to === DAY;
+        tasks.push({
+          slotId: day === first ? slot.id : `${slot.id}+${day - first}`,
+          title,
+          due_date: addDaysTo(date, day),
+          task_time: whole ? "" : time(from),
+          task_end_time: whole ? "" : time(Math.min(to, DAY - 1)),
+        });
+      }
+      return tasks;
+    });
 }
 
 /**
@@ -852,8 +992,8 @@ export function alreadyOnCalendar(tasks, task) {
     (t) =>
       !t.parent_id &&
       t.due_date === task.due_date &&
-      t.task_time === task.task_time &&
-      t.task_end_time === task.task_end_time &&
+      (t.task_time || "") === task.task_time &&
+      (t.task_end_time || "") === task.task_end_time &&
       String(t.title || "").trim().replace(/\s+/g, " ").toLowerCase() === title
   );
 }

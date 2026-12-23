@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 import { parseTaskTime, compareTaskTime } from "@/lib/sort-helpers";
-import { layoutTimedTasks } from "@/lib/calendar-layout";
+import { layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
+import { addDaysTo } from "../../../backend/lib/task-times.js";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import SlotGhost from "./SlotGhost";
 import TimedEventBlock from "./TimedEventBlock";
@@ -19,6 +20,7 @@ import TimedEventBlock from "./TimedEventBlock";
 const HOUR_HEIGHT = 44;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const DAY_HEADER_HEIGHT = 40; // day-of-week label + date number + py-1 padding
+const NONE = [];
 const COLLAPSE_KEY = "calendar_week_allday_collapsed";
 import { COLLAPSED_ALLDAY_VISIBLE, canCollapseAllDay } from "@/lib/allday-collapse";
 
@@ -78,7 +80,7 @@ function AllDayCell({ dateStr, tasks, priorities, onTaskClick, onToggleDone, col
   );
 }
 
-function TimedColumn({ date, timedTasks, priorities, onTaskClick, onToggleDone, onCreate, dropPreview, onResizeEnd }) {
+function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, dropPreview, onResizeEnd }) {
   const dateStr = toDateStr(date);
   const slot = useEmptySlotClick({ onCreate, hourHeight: HOUR_HEIGHT });
   const { setNodeRef, isOver } = useDroppable({
@@ -90,7 +92,7 @@ function TimedColumn({ date, timedTasks, priorities, onTaskClick, onToggleDone, 
     ? new Date().getHours() * 60 + new Date().getMinutes()
     : null;
 
-  const laidOut = useMemo(() => layoutTimedTasks(timedTasks), [timedTasks]);
+  const laidOut = useMemo(() => layoutTimedTasks(timedTasks, fromNightBefore), [timedTasks, fromNightBefore]);
 
   return (
     <div
@@ -127,7 +129,7 @@ function TimedColumn({ date, timedTasks, priorities, onTaskClick, onToggleDone, 
 
       {laidOut.map((layout) => (
         <TimedEventBlock
-          key={layout.task.id}
+          key={layout.began ? `${layout.task.id}-rest` : layout.task.id}
           layout={layout}
           hourHeight={HOUR_HEIGHT}
           minHeight={22}
@@ -219,9 +221,11 @@ export default function WeekView({
 
   const byDay = useMemo(() => {
     const map = new Map();
-    for (const d of days) map.set(toDateStr(d), { timed: [], allDay: [] });
+    for (const d of days) map.set(toDateStr(d), { timed: [], allDay: [], nightBefore: [] });
     for (const t of tasks) {
       if (t.parent_id) continue;
+      // The rest of a night's task opens the day after it.
+      if (t.due_date && runsOvernight(t)) map.get(addDaysTo(t.due_date, 1))?.nightBefore.push(t);
       const bucket = map.get(t.due_date);
       if (!bucket) continue;
       if (parseTaskTime(t.task_time) != null) bucket.timed.push(t);
@@ -346,7 +350,8 @@ export default function WeekView({
               <TimedColumn
                 key={toDateStr(d)}
                 date={d}
-                timedTasks={bucket?.timed || []}
+                timedTasks={bucket?.timed || NONE}
+                fromNightBefore={bucket?.nightBefore || NONE}
                 priorities={priorities}
                 onTaskClick={onTaskClick}
                 onToggleDone={onToggleDone}

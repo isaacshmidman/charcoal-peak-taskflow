@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DAY,
+  LATEST,
+  MAX_DAYS,
   activeSchedule,
   alreadyOnCalendar,
   changeEnd,
@@ -9,9 +11,12 @@ import {
   clearAll,
   clockParts,
   cutTime,
+  daysOf,
   describeChange,
   formatClock,
   formatRange,
+  momentIn,
+  nearestTime,
   newSchedule,
   parseClock,
   parseSchedule,
@@ -21,7 +26,9 @@ import {
   scheduleFromDefaults,
   scheduleProblem,
   schedulePreview,
+  setDate,
   setDayBounds,
+  setDays,
   setGap,
   setSlotLength,
   setSlotText,
@@ -78,7 +85,7 @@ describe("changing an end", () => {
   it("has to stay after the start", () => {
     expect(changeEnd(newSchedule(), 7, h(7))).toEqual({ error: "The end has to be after the start (7:00 AM)." });
     expect(changeEnd(newSchedule(), 7, h(6, 59)).error).toBe("The end has to be after the start (7:00 AM).");
-    expect(changeEnd(newSchedule(), 7, DAY + 1).error).toBe("A schedule ends by midnight.");
+    expect(changeEnd(newSchedule(), 7, LATEST + 1).error).toBe("A schedule can be up to 14 days long.");
   });
 
   it("later pushes the slots after it, and the empty ones at the end of the day give way", () => {
@@ -88,9 +95,16 @@ describe("changing an end", () => {
     expect(s.slots).toHaveLength(23);
   });
 
-  it("won't push a filled slot out of the day", () => {
-    const s = fill(newSchedule(), h(23), "Sleep");
-    expect(changeEnd(s, 7, h(8, 30)).error).toBe("That would push “Sleep” past the end of the day (12:00 AM).");
+  it("pushes a filled slot past the end of the day, and the schedule goes with it", () => {
+    const before = fill(newSchedule(), h(23), "Sleep");
+    const s = ok(changeEnd(before, 7, h(8, 30)));
+    expect(ranges(s).at(-1)).toBe("11:30 PM – 12:30 AM (next day)");
+    expect(describeChange(before, s, before.slots[7].id)).toBe("Adjusted 16 other slots. It now ends at 12:30 AM the next day.");
+  });
+
+  it("won't push a filled slot past the longest a schedule can be", () => {
+    const s = fill(ok(setDays(newSchedule(), MAX_DAYS)), LATEST - 60, "Home");
+    expect(changeEnd(s, 7, h(8, 30)).error).toBe("That would push “Home” past 14 days, the longest a schedule can be.");
   });
 
   it("with “only the next slot”, runs over empty slots but stops at a filled one", () => {
@@ -364,6 +378,84 @@ describe("to the calendar", () => {
   });
 });
 
+describe("past midnight, and over several days", () => {
+  it("an end typed after midnight is the next day's", () => {
+    const evening = fill(newSchedule({ start: h(18), end: DAY }), h(23), "Party");
+    const party = evening.slots.length - 1;
+    const one = { hour: 1, minute: 30, pm: false };
+    expect(nearestTime(one, evening.slots[party].end)).toBe(DAY + h(1, 30));
+    const s = ok(changeEnd(evening, party, nearestTime(one, evening.slots[party].end)));
+    expect(ranges(s).at(-1)).toBe("11:00 PM – 1:30 AM (next day)");
+    // And back again.
+    expect(nearestTime({ hour: 11, minute: 45, pm: true }, DAY + h(1, 30))).toBe(h(23, 45));
+    // A start stays before its slot's end where it can.
+    expect(nearestTime({ hour: 12, minute: 0, pm: false }, h(23), { before: DAY })).toBe(0);
+  });
+
+  it("runs for as many days as asked, each cut into slots from its own midnight", () => {
+    const s = ok(setDays(newSchedule({ start: h(9), end: h(17), slot: 50 }), 3));
+    expect(daysOf(s)).toBe(3);
+    expect([s.slots[0].start, s.slots.at(-1).end]).toEqual([h(9), 2 * DAY + h(17)]);
+    for (const day of [1, 2]) expect(indexAt(s, day * DAY), `day ${day + 1} starts at midnight`).toBeGreaterThan(0);
+    const back = ok(setDays(s, 1));
+    expect([back.slots[0].start, back.slots.at(-1).end]).toEqual([h(9), h(17)]);
+    // A day with something in it isn't taken away.
+    const busy = ok(placeEntry(s, DAY + h(9), DAY + h(10), "Museum"));
+    expect(setDays(busy, 1).error).toBe("“Museum” (Day 2, 9:00 AM – 10:00 AM) is outside 9:00 AM – 5:00 PM. Change or clear it first.");
+    // A schedule that only runs into the small hours goes back to midnight.
+    const late = ok(setDayBounds(newSchedule(), h(9), DAY + h(2)));
+    expect(daysOf(late)).toBe(2);
+    expect(ok(setDays(late, 1)).slots.at(-1).end).toBe(DAY);
+    expect(setDays(s, 15).error).toBe("A schedule can be 1 to 14 days long.");
+  });
+
+  it("says no to more slots than it can hold, and to a first day with nothing on it", () => {
+    expect(setSlotLength(ok(setDays(newSchedule(), 14)), 5).error).toBe("That would be more than 1440 slots. Make them longer, or the schedule shorter.");
+    expect(changeStart(ok(setDays(newSchedule({ slot: 720 }), 3)), 0, DAY).error).toMatch(/The start has to be before the end|first day/);
+    const s = newSchedule();
+    s.slots = [{ id: "a", start: DAY, end: DAY + 60, text: "" }];
+    expect(scheduleProblem(s)).toBe("doesn't start on its first day");
+  });
+
+  it("knows where now is", () => {
+    const at = (day, hours, minutes = 0) => new Date(2026, 0, day, hours, minutes);
+    const night = newSchedule({ start: h(18), end: DAY + h(3) });
+    expect(momentIn(night, at(2, 19))).toBe(h(19));
+    // One in the morning is still last night.
+    expect(momentIn(night, at(2, 1))).toBe(DAY + h(1));
+    expect(momentIn(night, at(2, 12))).toBeNull();
+    // Several days could be any of them, until the first has a date.
+    const trip = ok(setDays(newSchedule(), 3));
+    expect(momentIn(trip, at(2, 12))).toBeNull();
+    const dated = ok(setDate(trip, "2026-01-01"));
+    expect(momentIn(dated, at(2, 12))).toBe(DAY + h(12));
+    expect(momentIn(dated, at(4, 0))).toBeNull();
+    expect(setDate(trip, "2026-02-30").error).toBe("That isn't a date.");
+    expect(ok(setDate(dated, "")).date).toBeUndefined();
+  });
+
+  it("becomes tasks on the right days", () => {
+    let s = ok(setDays(newSchedule(), 4));
+    s = ok(placeEntry(s, h(20), DAY, "Drive"));
+    s = ok(placeEntry(s, DAY + h(9), DAY + h(10), "Breakfast"));
+    s = ok(placeEntry(s, DAY + h(23), 2 * DAY + h(7), "Sleep"));
+    s = ok(placeEntry(s, 2 * DAY + h(8), 3 * DAY + h(12), "Hike"));
+    const tasks = slotsAsTasks(s, "2026-12-30");
+    expect(tasks.map((t) => [t.title, t.due_date, t.task_time, t.task_end_time])).toEqual([
+      ["Drive", "2026-12-30", "8:00PM", "11:59PM"],
+      ["Breakfast", "2026-12-31", "9:00AM", "10:00AM"],
+      ["Sleep", "2026-12-31", "11:00PM", "7:00AM"],
+      ["Hike", "2027-01-01", "8:00AM", "11:59PM"],
+      ["Hike", "2027-01-02", "12:00AM", "12:00PM"],
+    ]);
+    expect(new Set(tasks.map((t) => t.slotId)).size).toBe(5);
+    const camp = ok(placeEntry(ok(setDays(newSchedule(), 3)), h(12), 2 * DAY + h(10), "Camp"));
+    const days = slotsAsTasks(camp, "2026-07-03");
+    expect(days[1]).toMatchObject({ due_date: "2026-07-04", task_time: "", task_end_time: "" });
+    expect(alreadyOnCalendar([{ title: "Camp", due_date: "2026-07-04", task_time: null, task_end_time: null }], days[1])).toBe(true);
+  });
+});
+
 describe("cutting empty time", () => {
   it("lines up with the clock and joins slivers to their neighbour", () => {
     expect(cutTime(h(7, 30), h(10), 60, 0)).toEqual([
@@ -393,6 +485,8 @@ describe("whatever you do to it", () => {
   };
   const pick = (n) => Math.floor(rand() * n);
   const minute = () => pick(DAY + 1);
+  // Three days in: long enough to cross midnight every way there is.
+  const FAR = 3 * DAY;
 
   it("stays sound and keeps what's written", () => {
     let s = newSchedule();
@@ -405,14 +499,14 @@ describe("whatever you do to it", () => {
       let lost = null;
       // Times near the slot, like a person typing: some just past the next
       // slot or two, some before its own start (refused).
-      if (op === 0) result = changeEnd(s, i, Math.min(DAY, s.slots[i].start + pick(240) - 10));
+      if (op === 0) result = changeEnd(s, i, Math.min(FAR, s.slots[i].start + pick(240) - 10));
       else if (op === 1) result = changeStart(s, i, Math.max(0, s.slots[i].end - pick(240) + 10));
       else if (op === 2) result = setGap(s, [0, 5, 10, 15, 30][pick(5)]);
       else if (op === 3) result = setSlotLength(s, [15, 30, 45, 60, 90, 120][pick(6)]);
       else if (op === 4) {
         const a = minute();
-        const b = minute();
-        result = setDayBounds(s, Math.min(a, b), Math.max(a, b));
+        const b = pick(FAR + 1);
+        result = setDayBounds(s, Math.min(a, b, DAY - 1), Math.max(a, b));
       } else if (op === 5) result = splitSlot(s, i);
       else if (op === 6) {
         lost = s.slots[i].text;
@@ -421,8 +515,8 @@ describe("whatever you do to it", () => {
         lost = s.slots[i].text;
         result = setSlotText(s, i, rand() < 0.3 ? "" : `item ${step}`);
       } else if (op === 9) {
-        const a = minute();
-        const b = Math.min(DAY, a + 5 + pick(90));
+        const a = pick(FAR);
+        const b = Math.min(FAR, a + 5 + pick(90));
         const exact = s.slots.find((slot) => slot.start === Math.min(a, b) && slot.end === Math.max(a, b));
         lost = exact?.text ?? null;
         result = placeEntry(s, Math.min(a, b), Math.max(a, b), `placed ${step}`);
