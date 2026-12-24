@@ -19,6 +19,7 @@ import { calendarKeyForTask } from "@/lib/calendar-order";
 import { toDateStr } from "@/lib/dates";
 import { compareTaskTime, parseTaskTime } from "@/lib/sort-helpers";
 import { isExternalEvent } from "@/lib/task-filters";
+import { taskEnd } from "../../backend/lib/task-times.js";
 
 /** @typedef {{ id: string, size: string, options?: Record<string, any> }} HomeBlock  size is one of HOME_SIZES */
 /** @typedef {Record<string, any>} Task */
@@ -78,6 +79,30 @@ export const DEFAULT_HOME_LAYOUT = /** @type {HomeBlock[]} */ ([
   { id: "deadlines", size: "half" },
   { id: "month", size: "half" },
 ]);
+
+/** How many of a laptop's six columns each width takes. */
+const SPAN = { third: 2, half: 3, full: 6 };
+
+/**
+ * Lay the blocks out in rows, in order, starting a new row when the next
+ * one doesn't fit. A tablet has two columns, and only a wide block takes
+ * both; on a phone there is one, and width means nothing.
+ * @param {HomeBlock[]} layout
+ * @param {number} columns  6, 2 or 1
+ * @returns {{ places: Array<{ row: number, column: number, span: number }>, rows: number }}
+ */
+export function layRows(layout, columns) {
+  let row = 0;
+  let column = 0;
+  const places = layout.map((block) => {
+    const span = columns === 6 ? SPAN[/** @type {keyof typeof SPAN} */ (block.size)] || 2 : columns === 2 && block.size === "full" ? 2 : 1;
+    if (column + span > columns) { row += 1; column = 0; }
+    const place = { row, column, span };
+    column += span;
+    return place;
+  });
+  return { places, rows: layout.length ? row + 1 : 0 };
+}
 
 /** @param {string} id */
 export function blockName(id) {
@@ -242,7 +267,7 @@ function byDateThenTime(a, b) {
 /**
  * Open tasks due today. With the overdue ones (below) this is exactly
  * the Today page's list, so the two blocks' counts add up to the number
- * beside Today in the sidebar.
+ * beside Today in the navigation.
  * @param {Task[]} open  open top-level tasks (lib/task-views.js openTasks)
  * @param {Date} todayStart
  * @param {Record<string, number>} [priorityOrder]
@@ -377,12 +402,15 @@ export function tagRanking(open) {
  * @param {Task} task
  */
 function clockRow(task) {
+  const start = parseTaskTime(task.task_time);
+  const end = parseTaskTime(task.task_end_time);
   return {
     id: String(task.id),
     isEvent: isExternalEvent(task),
     title: titleOf(task),
-    start: parseTaskTime(task.task_time),
-    end: parseTaskTime(task.task_end_time),
+    start,
+    // Past midnight for one that runs into the next day.
+    end: start != null && end != null ? taskEnd(start, end) : end,
     time: String(task.task_time || ""),
     endTime: String(task.task_end_time || ""),
     calendar: String(task.source_calendar_name || ""),

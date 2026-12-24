@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, dayTimeLabel, fromDateStr, toDateStr } from "./dates";
+import { dayLabel, dayTimeLabel, fromDateStr, lateLabel, toDateStr } from "./dates";
 
 const now = new Date(2026, 10, 14, 15, 30); // Sat 14 Nov 2026, mid-afternoon
 
@@ -46,5 +46,16 @@ describe("a day the way a person would say it", () => {
 
   it("round-trips a date string through local time", () => {
     expect(toDateStr(fromDateStr("2026-03-08"))).toBe("2026-03-08");
+  });
+});
+
+describe("how late something is", () => {
+  it("counts the days for two weeks, then says the date", () => {
+    expect(lateLabel("2026-11-13", now)).toBe("1 day late");
+    expect(lateLabel("2026-11-12", now)).toBe("2 days late");
+    expect(lateLabel("2026-10-31", now)).toBe("14 days late");
+    expect(lateLabel("2026-10-30", now)).toBe(dayLabel("2026-10-30", now));
+    expect(lateLabel("2026-11-14", now)).toBe("Today");
+    expect(lateLabel("", now)).toBe("");
   });
 });

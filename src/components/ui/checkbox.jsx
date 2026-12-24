@@ -4,10 +4,9 @@ import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /**
- * The Zephyrly tick box: a rounded square that fills with sun and takes an
- * ink tick when checked — the one place the brand yellow is a solid fill.
- * Unchecked it is a quiet ring; a task row passes `tone` to draw that ring
- * in the task's priority colour (colorCheck in src/lib/colors.js).
+ * The Zephyrly tick box: a circle that fills with sun and takes an ink
+ * tick when checked, like every sun and every lit window in the app.
+ * Unchecked it is a quiet ring; `tone` draws that ring another way.
  *
  * Controlled only: pass `checked` + `onCheckedChange`.
  *
@@ -17,8 +16,7 @@ import { cn } from "@/lib/utils"
  * normal click hygiene, not to cancel the check.
  *
  * Sizes: `task` = TaskCard's w-6 (w-5 from tablets up) with a larger tap area · `default` = w-5 for
- * forms and lists · `sm` = w-4 for dense calendar rows (4px radius —
- * the contract's 6px reads blobby at that box size).
+ * forms and lists · `sm` = w-4 for dense calendar rows.
  *
  * @typedef {Omit<import("react").ButtonHTMLAttributes<HTMLButtonElement>, "onChange"> & {
  *   checked?: boolean,
@@ -29,12 +27,12 @@ import { cn } from "@/lib/utils"
  */
 
 const sizeClasses = {
-  sm: "w-4 h-4 rounded [&_svg]:w-3 [&_svg]:h-3",
-  default: "w-5 h-5 rounded-md [&_svg]:w-3.5 [&_svg]:h-3.5",
+  sm: "w-4 h-4 [&_svg]:w-3 [&_svg]:h-3",
+  default: "w-5 h-5 [&_svg]:w-3.5 [&_svg]:h-3.5",
   // Drawn at 24px on a phone and 20px where there is a pointer; the
   // invisible ::before keeps the area a finger can hit at 40px, so the
   // box is no harder to tap than it looks.
-  task: "relative w-6 h-6 sm:w-5 sm:h-5 rounded-md [&_svg]:w-4 [&_svg]:h-4 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5 before:absolute before:-inset-2 before:content-['']",
+  task: "relative w-6 h-6 sm:w-5 sm:h-5 [&_svg]:w-4 [&_svg]:h-4 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5 before:absolute before:-inset-2 before:content-['']",
 }
 
 /** @type {import("react").ForwardRefExoticComponent<CheckboxProps & import("react").RefAttributes<HTMLButtonElement>>} */
@@ -55,7 +53,7 @@ const Checkbox = React.forwardRef(function Checkbox(
       disabled={disabled}
       onClick={handleClick}
       className={cn(
-        "shrink-0 border-[1.5px] flex items-center justify-center transition-colors touch-manipulation",
+        "shrink-0 rounded-full border-2 flex items-center justify-center transition-colors touch-manipulation",
         // A click on the tick must land on the box itself: inside a <label>,
         // a click on the tick made the label click the box a second time,
         // so a ticked box could never be unticked.
@@ -64,7 +62,7 @@ const Checkbox = React.forwardRef(function Checkbox(
         "disabled:opacity-50 disabled:pointer-events-none",
         checked
           ? "bg-sun-400 border-sun-500 text-ink-900 dark:border-sun-400"
-          : tone || "border-ink-300 dark:border-ink-600 hover:border-ink-500 dark:hover:border-ink-400 bg-surface-card dark:bg-night-sunken",
+          : tone || "border-ink-400 dark:border-ink-500 hover:border-ink-900 dark:hover:border-ink-200 bg-transparent",
         sizeClasses[size] || sizeClasses.default,
         className
       )}

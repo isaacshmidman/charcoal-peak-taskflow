@@ -83,6 +83,12 @@ export function createE2EApiClient() {
       return clone(backend.state[key].find((record) => String(record.id) === String(id)) || null);
     },
     async create(data) {
+      // The same for a save that takes a while, as on a slow connection
+      // (window.__TASKFLOW_E2E_SAVE_DELAY__), or one that fails
+      // (window.__TASKFLOW_E2E_SAVE_FAILS__, the name of a list).
+      const { __TASKFLOW_E2E_SAVE_DELAY__: slow, __TASKFLOW_E2E_SAVE_FAILS__: fails } = /** @type {any} */ (window);
+      if (slow > 0) await new Promise((resolve) => setTimeout(resolve, slow));
+      if (fails === key) throw Object.assign(new Error("Not allowed"), { status: 400 });
       const now = new Date().toISOString();
       const created = {
         ...data,

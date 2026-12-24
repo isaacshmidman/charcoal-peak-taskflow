@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { KeyRound, Mail } from "lucide-react";
-import Logo from "@/components/Logo";
+import Company from "@/components/company/Company";
+import { NEAREST, OpenSky, Wordmark } from "@/components/sky/Outdoors";
+import { Ridge } from "@/components/sky/Scene";
+import { useWide } from "@/hooks/useWide";
+import { cn } from "@/lib/utils";
 import { apiClient } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
 import { safeInAppPath, startPath } from "@/lib/navigation";
@@ -48,6 +52,7 @@ function afterSignIn(nextUrl) {
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
+  const wide = useWide();
   const { loginWithEmailPassword, isAuthenticated, isLoadingAuth, appPublicSettings } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -111,27 +116,34 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-[20px] border border-border-hairline bg-surface-card p-7 sm:p-8 shadow-hero">
-        <div className="flex items-center gap-2.5 mb-7">
-          <Logo size={34} />
-          <span className="text-xl font-semibold tracking-tight text-ink-900 dark:text-ink-100">
-            Zephyrly
-          </span>
+    <main className="on-sky relative flex min-h-[100dvh] flex-col lg:block lg:pl-[62vw]">
+      {/* The picture: beside the form on a wide screen, above it on a phone. */}
+      <div className="relative min-h-[19rem] flex-[1_1_44vh] overflow-hidden lg:fixed lg:inset-y-0 lg:left-0 lg:w-[62vw]">
+        <OpenSky size={wide ? 176 : 84} top={wide ? 24 : 26} bottom={wide ? 58 : 62} from={wide ? 60 : 78} to={wide ? 84 : 90} birds={wide} />
+        {wide && <Company doing="arrive" on={4} {...NEAREST} spot={0.4} size={1.25} pressable={false} />}
+        <div className="relative px-5 pt-6 sm:px-11">
+          <Wordmark />
+          <h1 className="mt-7 text-[3.25rem] font-semibold leading-[1.02] tracking-[-0.04em] text-ink-900 dark:text-ink-100 sm:mt-10 sm:text-[4.5rem] xl:text-[5.5rem]">
+            See what&apos;s<br />coming
+          </h1>
         </div>
-        <h1 className="text-[1.625rem] font-semibold tracking-tight text-ink-900 dark:text-ink-100 leading-[1.2]">
-          Your work doesn't stop when you close the app. Neither do we.
-        </h1>
-        <p className="mt-2.5 text-sm leading-6 text-ink-500 dark:text-ink-400">
+      </div>
+
+      <div className={cn("relative flex-[1_1_auto] px-5 pb-10 pt-3 lg:flex lg:min-h-[100dvh] lg:items-center lg:bg-surface-page lg:px-12 lg:py-10", !wide && "dark land land-4")}>
+        {!wide && <Ridge on={4} seed={6} height={56} trees={26} treeHeight={30} homes={5} lights={5} />}
+        {!wide && <Company doing="arrive" on={4} seed={6} height={56} spot={0.24} size={0.78} pressable={false} />}
+        <div className="relative mx-auto w-full max-w-sm">
+        <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink-900 dark:text-ink-100">Welcome back</h2>
+        <p className="mt-1.5 text-base text-ink-600 dark:text-ink-300">
           Sign in to pick up where you left off.
         </p>
 
         {emailPasswordEnabled ? (
           <>
-            <form className="mt-6 space-y-3" onSubmit={handleEmailPasswordSignIn}>
+            <form className="mt-6 space-y-4" onSubmit={handleEmailPasswordSignIn}>
               <label className="block">
-                <span className="text-xs font-medium text-ink-500 dark:text-ink-400">Email</span>
-                <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-border-strong bg-surface-card dark:bg-night-sunken px-3.5 h-11 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:ring-[3px] focus-within:ring-ink-900/10 dark:focus-within:border-sun-400 dark:focus-within:ring-sun-400/20">
+                <span className="text-sm font-medium text-ink-600 dark:text-ink-300">Email</span>
+                <div className="flex h-11 items-center gap-3 border-b-[1.5px] border-ink-900/50 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:shadow-[0_1.5px_0_var(--ink-900)] dark:border-white/45 dark:focus-within:border-sun-400 dark:focus-within:shadow-[0_1.5px_0_var(--sun-400)]">
                   <Mail className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
                   <input
                     data-testid="login-email"
@@ -139,15 +151,15 @@ export default function Login() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="Enter any email"
-                    className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-400 dark:placeholder:text-ink-500"
+                    className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-500 dark:placeholder:text-ink-300/70"
                     autoComplete="username"
                   />
                 </div>
               </label>
 
               <label className="block">
-                <span className="text-xs font-medium text-ink-500 dark:text-ink-400">Password</span>
-                <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-border-strong bg-surface-card dark:bg-night-sunken px-3.5 h-11 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:ring-[3px] focus-within:ring-ink-900/10 dark:focus-within:border-sun-400 dark:focus-within:ring-sun-400/20">
+                <span className="text-sm font-medium text-ink-600 dark:text-ink-300">Password</span>
+                <div className="flex h-11 items-center gap-3 border-b-[1.5px] border-ink-900/50 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:shadow-[0_1.5px_0_var(--ink-900)] dark:border-white/45 dark:focus-within:border-sun-400 dark:focus-within:shadow-[0_1.5px_0_var(--sun-400)]">
                   <KeyRound className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
                   <input
                     data-testid="login-password"
@@ -155,19 +167,19 @@ export default function Login() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="Enter any password"
-                    className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-400 dark:placeholder:text-ink-500"
+                    className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-500 dark:placeholder:text-ink-300/70"
                     autoComplete="current-password"
                   />
                 </div>
               </label>
 
-              {loginError ? <p className="text-sm text-red-600 dark:text-red-300">{loginError}</p> : null}
+              {loginError ? <p className="text-sm text-red-700 dark:text-red-200">{loginError}</p> : null}
 
               <button
                 type="submit"
                 data-testid="login-submit"
                 disabled={isLoadingAuth}
-                className="w-full h-11 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-[var(--primary-hover)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center"
+                className="w-full h-12 rounded-full bg-primary text-primary-foreground text-base font-medium hover:bg-[var(--primary-hover)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center"
               >
                 <span>{isLoadingAuth ? "Signing in..." : "Sign in"}</span>
               </button>
@@ -180,13 +192,13 @@ export default function Login() {
             </div>
           </>
         ) : (
-          loginError ? <p className="mt-6 text-sm text-red-600 dark:text-red-300">{loginError}</p> : null
+          loginError ? <p className="mt-6 text-sm text-red-700 dark:text-red-200">{loginError}</p> : null
         )}
 
         <button
           onClick={handleGoogleSignIn}
           disabled={!googleEnabled}
-          className={`${emailPasswordEnabled ? "mt-5" : "mt-6"} w-full h-11 rounded-xl border border-border-strong bg-surface-card text-ink-900 dark:text-ink-100 text-sm font-medium hover:bg-surface-muted transition-colors inline-flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`${emailPasswordEnabled ? "mt-5" : "mt-6"} w-full h-12 rounded-full border-[1.5px] border-ink-900 bg-transparent text-ink-900 dark:border-white/60 dark:text-ink-100 text-base font-medium hover:bg-ink-900/[0.06] dark:hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
             <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.7 3.9-5.4 3.9-3.2 0-5.8-2.7-5.8-6s2.6-6 5.8-6c1.8 0 3 .8 3.7 1.5l2.5-2.4C16.6 3.6 14.5 2.7 12 2.7 6.9 2.7 2.8 6.9 2.8 12s4.1 9.3 9.2 9.3c5.3 0 8.8-3.7 8.8-8.9 0-.6-.1-1-.1-1.4H12Z" />
@@ -198,7 +210,7 @@ export default function Login() {
         </button>
 
         <div className="mt-4">
-          <p className="text-xs text-ink-500 dark:text-ink-400 leading-5 text-center">
+          <p className="text-[13px] text-ink-500 dark:text-ink-300 leading-5 text-center">
             {googleEnabled
               ? "Google sign-in will bring you right back to this app automatically."
               : isOffline
@@ -211,7 +223,7 @@ export default function Login() {
           </p>
         </div>
 
-        <p className="mt-5 text-center text-xs text-ink-400 dark:text-ink-500">
+        <p className="mt-5 text-center text-xs text-ink-500 dark:text-ink-300">
           <Link to="/terms" className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300">
             Terms
           </Link>
@@ -220,7 +232,8 @@ export default function Login() {
             Privacy
           </Link>
         </p>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

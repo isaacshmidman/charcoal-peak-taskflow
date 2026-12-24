@@ -30,10 +30,12 @@ import { cn } from "@/lib/utils";
  *   focusTitle?: boolean,                      // put the caret in the title on open
  *   footerStart?: import("react").ReactNode,   // the delete button
  *   footerEnd: import("react").ReactNode,      // cancel + the main action
+ *   side?: import("react").ReactNode,          // a picture at its left, on a wide screen
+ *   top?: import("react").ReactNode,           // or across the top of what scrolls, on a narrower one
  *   children: import("react").ReactNode,
  * }} props
  */
-export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, children }) {
+export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, top, children }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -46,7 +48,10 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
         // (The top is where a full-height form would be if centred.)
         // Arrives with a short drop: the stock slide is measured from a
         // centred dialog and would fall half the form's height.
-        className="top-[max(4dvh,calc(50dvh-23rem))] flex max-h-[min(92dvh,46rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 data-[state=closed]:!slide-out-to-top-2 data-[state=open]:!slide-in-from-top-2 sm:max-w-lg"
+        className={cn(
+          "top-[max(4dvh,calc(50dvh-23rem))] flex max-h-[min(92dvh,46rem)] translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:!slide-out-to-top-2 data-[state=open]:!slide-in-from-top-2 sm:max-w-lg",
+          side && "lg:max-w-[57rem]",
+        )}
         // Radix would focus the first control whatever it is. A new item
         // wants the caret in its title; an existing one wants nothing
         // focused (on a phone that would throw the keyboard up over it).
@@ -66,11 +71,12 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
         aria-describedby={undefined}
         data-testid={testid}
       >
-        <form onSubmit={(e) => e.preventDefault()} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={(e) => e.preventDefault()} onKeyDown={onKeyDown} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", side && "lg:min-h-[min(92dvh,38rem)]")}>
           <DialogTitle className="px-5 pb-1 pt-4 text-[13px] font-medium leading-none tracking-normal text-ink-500 dark:text-ink-400">
             {title}
           </DialogTitle>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 pt-1" data-testid="form-body">
+            {top && <div className="-mx-5 mb-3 mt-1">{top}</div>}
             {children}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-border-hairline px-5 py-3">
@@ -78,6 +84,8 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
             <div className="flex items-center gap-2">{footerEnd}</div>
           </div>
         </form>
+        {/* After the form, so Tab reaches the title first. */}
+        {side && <div className="order-first hidden w-[25rem] shrink-0 lg:block">{side}</div>}
       </DialogContent>
     </Dialog>
   );
@@ -111,7 +119,7 @@ export function Field({ label, hint, className, children, ...props }) {
 
 /** The big, boxless title at the top of a form. */
 export const formTitleClass =
-  "py-1 text-xl font-semibold leading-7 tracking-tight placeholder:font-medium placeholder:text-ink-300 dark:placeholder:text-ink-600";
+  "py-1 text-[1.65rem] font-semibold leading-8 tracking-[-0.03em] placeholder:font-medium placeholder:text-ink-300 dark:placeholder:text-ink-600";
 
 /** "Mon, Nov 9" — with the year only when it isn't this one. */
 export function friendlyDate(dateStr) {

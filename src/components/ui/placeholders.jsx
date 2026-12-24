@@ -9,9 +9,10 @@
  * slowly, and hold still for anyone who has asked the device for less
  * motion. To a screen reader the whole outline is one thing: "Loading".
  */
+import { SkyBand } from "@/components/sky/Scenery";
 import { cn } from "@/lib/utils";
 
-const bar = "rounded bg-ink-100 dark:bg-night-raised";
+const bar = "rounded-full bg-ink-100 dark:bg-night-raised";
 /** Uneven on purpose: a column of equal bars reads as a table, not as writing. */
 const WIDTHS = ["62%", "44%", "71%", "38%", "55%", "48%", "66%", "41%"];
 const breathe = "animate-pulse motion-reduce:animate-none";
@@ -36,7 +37,7 @@ export function TaskRowsPlaceholder({ rows = 5, className }) {
     <Outline className={cn("ds-list", className)}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-3 py-2 pl-[15px] pr-3 sm:py-1.5">
-          <span className={cn(bar, "h-6 w-6 shrink-0 rounded-md sm:h-5 sm:w-5")} />
+          <span className={cn(bar, "h-6 w-6 shrink-0 rounded-full sm:h-5 sm:w-5")} />
           <span className="flex h-[30.5px] min-w-0 flex-1 items-center sm:h-7">
             <span className={cn(bar, "h-3")} style={{ width: WIDTHS[index % WIDTHS.length] }} />
           </span>
@@ -74,7 +75,7 @@ export function BlockRowsPlaceholder({ rows = 3 }) {
     <div className="space-y-3 px-3 pb-4 pt-1.5">
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-2.5">
-          <span className={cn(bar, "h-4 w-4 shrink-0")} />
+          <span className={cn(bar, "h-4 w-4 shrink-0 rounded-full")} />
           <span className={cn(bar, "h-3.5")} style={{ width: WIDTHS[(index + 1) % WIDTHS.length] }} />
         </div>
       ))}
@@ -85,16 +86,27 @@ export function BlockRowsPlaceholder({ rows = 3 }) {
 /**
  * A whole page, for the moment before the page's own code has arrived:
  * a heading, then a list. Used once per visit at most (the app keeps a
- * page's code after the first time it is opened).
+ * page's code after the first time it is opened). On a page that is all
+ * picture, or has its list on it, there is only the heading: an outline
+ * of rows would be a sheet of paper across the landscape.
+ * @param {{ frame?: "paper" | "whole" | "book" }} props  as Layout.jsx has it
  */
-export function PagePlaceholder() {
+export function PagePlaceholder({ frame = "paper" }) {
+  const paper = frame === "paper";
   return (
     <div data-testid="page-placeholder">
-      <div className={cn("pb-4 pt-4", breathe)} aria-hidden="true">
-        <span className={cn(bar, "block h-7 w-40")} />
-        <span className={cn(bar, "mt-2 block h-3 w-20")} />
-      </div>
-      <TaskRowsPlaceholder rows={6} />
+      <header className="ds-page-head" role={paper ? undefined : "status"} aria-label={paper ? undefined : "Loading"} aria-hidden={paper || undefined}>
+        <div className={cn("flex min-h-[2.75rem] flex-col justify-center", breathe)}>
+          <span className="block h-8 w-44 rounded-full bg-ink-900/10 dark:bg-white/10 sm:h-10" />
+          <span className="mt-2 block h-3 w-24 rounded-full bg-ink-900/10 dark:bg-white/10" />
+        </div>
+      </header>
+      {paper && (
+        <>
+          <SkyBand />
+          <TaskRowsPlaceholder rows={6} className="mt-5" />
+        </>
+      )}
     </div>
   );
 }

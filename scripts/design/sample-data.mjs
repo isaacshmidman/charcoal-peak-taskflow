@@ -42,8 +42,15 @@ const event = (title, when, from, to, calendar = "Work", color = "#4f7fc4") => (
   source_calendar_name: calendar,
   source_color_hex: color,
 });
-const note = (id, title, text, pinned) => ({
-  id, title, content_json: "", content_text: text, tags: [], pinned, updated_date: at(-1, "15:00"),
+const note = (id, title, text, pinned, begun = [-1, "15:00"]) => ({
+  id, title, content_json: "", content_text: text, tags: [], pinned, created_date: at(...begun), updated_date: at(-1, "15:00"),
+});
+
+/** A schedule that runs through a night into a second day. */
+const slots = [[7, 9, "Walk"], [9, 12, "Pack"], [12, 16, "Lunch, then the drive"], [16, 21, "Check in and dinner"], [21, 32, "Night train"], [32, 35, "Museum"], [35, 41, "Old town"], [41, 44, "Supper"]];
+const schedule = JSON.stringify({
+  v: 1, enabled: true, gap: 0, slot: 60, cascade: "shift", now: true, date: day(0),
+  slots: slots.map(([start, end, text], index) => ({ id: `slot-${index}`, start: start * 60, end: end * 60, text })),
 });
 
 /** A note's page, as the editor keeps it. */
@@ -80,6 +87,15 @@ export const sampleState = {
     done("File the expenses", -1, { tags: ["work"] }),
     done("Order new filters", -2, { tags: ["home"] }),
     done("Reply to the school", -2),
+    done("Water the plants", -5, { tags: ["home"] }),
+    done("Send the photos to Priya", -6),
+    done("Book the train", -7, { tags: ["errands"] }),
+    done("Fix the bike light", -8, { tags: ["home"] }),
+    done("Return the drill", -16, { tags: ["errands"] }),
+    done("Pay the water bill", -23, { tags: ["home"] }),
+    done("Renew the passport", -40, { tags: ["errands"] }),
+    done("Hand in the budget", -44, { tags: ["work"] }),
+    done("Paint the fence", -70, { tags: ["home"] }),
     event("Team check-in", 0, "9:00AM", "9:30AM"),
     event("Lunch with Sam", 0, "12:30PM", "1:30PM", "Personal", "#3f9d6b"),
     event("Design review", 1, "10:00AM", "11:00AM"),
@@ -89,11 +105,12 @@ export const sampleState = {
   ],
   notes: [
     {
-      ...note("note-1", "Groceries", "For Sunday Milk, lemons, rice, coffee", true),
+      ...note("note-1", "Groceries", "For Sunday Milk, lemons, rice, coffee", true, [-2, "21:35"]),
       content_json: written(heading("For Sunday"), bullets("Milk", "Lemons", "Rice", "Coffee"), paragraph("Ask Sam whether they are bringing dessert.")),
     },
-    note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true),
-    note("note-3", "Paint colours", "Hall: warm white", false),
+    note("note-2", "Trip ideas", "Lisbon in spring, or the coast", true, [-7, "12:25"]),
+    note("note-3", "Paint colours", "Hall: warm white", false, [-23, "17:10"]),
+    { ...note("note-4", "Weekend away", "", false, [-16, "03:20"]), schedule_json: schedule },
   ],
   deletedTasks: [
     deleted("deleted-1", "Cancel the old gym membership", -1),

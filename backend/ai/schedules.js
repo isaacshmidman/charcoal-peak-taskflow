@@ -8,6 +8,8 @@
  */
 import { ToolError } from "./args.js";
 import {
+  DAY,
+  MAX_DAYS,
   MAX_GAP,
   MAX_SLOT_LENGTH,
   MAX_SLOT_TEXT,
@@ -16,36 +18,60 @@ import {
   changeStart,
   cleanDefaults,
   clearAll,
+  dayOf,
+  dayOfEnd,
   formatClock,
   isFilled,
   parseClock,
   scheduleFromDefaults,
   settingsOf,
   placeEntry,
+  setDate,
   setDayBounds,
   setGap,
   setSlotLength,
   setSlotText,
 } from "../lib/schedule.js";
+import { LONGEST_OVERNIGHT } from "../lib/task-times.js";
 
 /** @typedef {import("../lib/schedule.js").Schedule} Schedule */
 
-const TIME = { type: "string", maxLength: 20 };
+const TIME = { type: "string", maxLength: 24 };
 const CASCADE = /** @type {Record<string, "shift" | "next">} */ ({ move_others: "shift", next_only: "next" });
 const MOST_SLOTS_SHOWN = 300;
 
-/** The app's time format: 7:30AM. 1440 is 12:00AM, midnight at the end of the day. */
-const at = (/** @type {number} */ minutes) => formatClock(minutes, { compact: true });
+/**
+ * The app's time format, 7:30AM; on a schedule's later days, day 2 7:30AM.
+ * The midnight that ends a day is 12:00AM of that day when it's an end.
+ * @param {number} minutes
+ * @param {boolean} [end]
+ */
+export function at(minutes, end = false) {
+  const day = end ? dayOfEnd(minutes) : dayOf(minutes);
+  return `${day ? `day ${day + 1} ` : ""}${formatClock(minutes, { compact: true })}`;
+}
 
 /**
+ * A time an AI app wrote, in the schedule's minutes: 7:30AM (the first day),
+ * or day 2 7:30AM. An end written without a day is on the day its slot
+ * starts, or the next one if it's earlier than the start: 11:00PM to 1:00AM.
  * @param {string} text
  * @param {string} field
- * @param {boolean} [end]  midnight means the end of the day
+ * @param {{ end?: boolean, after?: number, within?: number }} [opts]
+ *   end: midnight means the end of the day.
+ *   after: the start this end goes with; within: how long after it an end on
+ *   the next day can be.
  */
-function clock(text, field, end = false) {
-  const minutes = parseClock(text, { end });
-  if (minutes == null) throw new ToolError(`"${field}" must be a time like 7:30AM or 19:30.`);
-  return minutes;
+export function clock(text, field, { end = false, after, within = LONGEST_OVERNIGHT } = {}) {
+  const [, day, time] = /^\s*(?:day\s*(\d{1,2})[\s,]+(?:at\s+)?)?(.+)$/i.exec(text) || [];
+  const minutes = time === undefined ? null : parseClock(time, { end });
+  if (minutes == null || (day !== undefined && (Number(day) < 1 || Number(day) > MAX_DAYS))) {
+    throw new ToolError(`"${field}" must be a time like 7:30AM or 19:30${/day/i.test(text) ? `, with a day from 1 to ${MAX_DAYS} before it: day 2 7:30AM` : ""}.`);
+  }
+  if (day !== undefined) return (Number(day) - 1) * DAY + minutes;
+  if (after === undefined) return minutes;
+  const same = dayOf(after) * DAY + minutes;
+  return same <= after && same + DAY - after <= within ? same + DAY : same;
 }
 
 /** Everything that changes a schedule, shared by edit_schedule and create_note. */
@@ -63,7 +89,17 @@ export const SCHEDULE_CHANGES = {
     description: "How long empty slots are (a new schedule uses 60): empty time is cut again into slots this long, on the clock. Slots with text stay put.",
   },
   day_start: { ...TIME, description: "When the day starts, like 6:00AM. A slot with text outside the new day is refused." },
-  day_end: { ...TIME, description: "When the day ends, like 10:00PM. 12:00AM is midnight at the end of the day." },
+  day_end: {
+    ...TIME,
+    description:
+      "When the schedule ends, like 10:00PM. 12:00AM is midnight at the end of the day; a time earlier than day_start, like 2:00AM, is the next day's. " +
+      `For a schedule over several days write the day too, like "day 3 6:00PM" (up to ${MAX_DAYS} days).`,
+  },
+  first_date: {
+    type: "string",
+    maxLength: 10,
+    description: "The date the schedule's first day is, as YYYY-MM-DD, so its days show their dates in the app; empty to take it away. Optional.",
+  },
   when_time_changes: {
     type: "string",
     enum: ["move_others", "next_only"],
@@ -78,7 +114,7 @@ export const SCHEDULE_CHANGES = {
     type: "array",
     maxItems: 200,
     items: { ...TIME },
-    description: "Empty these slots, named by their start times. Their time stays, as empty slots.",
+    description: "Empty these slots, named by their start times (like 7:00AM, or day 2 9:00AM). Their time stays, as empty slots.",
   },
   fill: {
     type: "array",
@@ -86,8 +122,8 @@ export const SCHEDULE_CHANGES = {
     items: {
       type: "object",
       properties: {
-        start: { ...TIME, description: "Like 7:00AM." },
-        end: { ...TIME, description: "Like 7:30AM." },
+        start: { ...TIME, description: "Like 7:00AM; on a later day, day 2 7:00AM." },
+        end: { ...TIME, description: "Like 7:30AM. Earlier than the start means the next day: 11:00PM to 7:00AM. A longer one needs its day: day 3 9:00AM." },
         text: { type: "string", maxLength: MAX_SLOT_TEXT, description: "What's happening then." },
       },
       required: ["start", "end", "text"],
@@ -95,7 +131,7 @@ export const SCHEDULE_CHANGES = {
     },
     description:
       "Put what's happening at exactly these times. Empty slots in the way are cut short or dropped and the empty time around it is cut into slots; " +
-      "a slot with text in the way is refused (clear it first). The same times as a slot already there replace its text. Times outside the day stretch it.",
+      "a slot with text in the way is refused (clear it first). The same times as a slot already there replace its text. Times outside the schedule stretch it, past midnight and into later days too.",
   },
   change_time: {
     type: "object",
@@ -139,9 +175,13 @@ export function applyScheduleChanges(start, args) {
   }
   if (args.day_start || args.day_end) {
     const from = args.day_start ? clock(args.day_start, "day_start") : s.slots[0].start;
-    const to = args.day_end ? clock(args.day_end, "day_end", true) : s.slots[s.slots.length - 1].end;
+    const to = args.day_end ? clock(args.day_end, "day_end", { end: true, after: from, within: DAY - 1 }) : s.slots[s.slots.length - 1].end;
     take(setDayBounds(s, from, to));
-    done.push(`the day runs ${at(from)}–${at(to)}`);
+    done.push(`the day runs ${at(from)}–${at(to, true)}`);
+  }
+  if (args.first_date != null) {
+    take(setDate(s, args.first_date.trim()));
+    done.push(args.first_date.trim() ? `its first day is ${args.first_date.trim()}` : "it has no date");
   }
   if (args.slot_minutes != null || args.gap_minutes != null) {
     /** @type {Array<(x: Schedule) => { schedule?: Schedule, error?: string }>} */
@@ -180,7 +220,8 @@ export function applyScheduleChanges(start, args) {
   }
   if (args.clear?.length) done.push(`emptied ${args.clear.length} slot${args.clear.length === 1 ? "" : "s"}`);
   for (const [i, entry] of (args.fill || []).entries()) {
-    take(placeEntry(s, clock(entry.start, `fill[${i}].start`), clock(entry.end, `fill[${i}].end`, true), entry.text));
+    const from = clock(entry.start, `fill[${i}].start`);
+    take(placeEntry(s, from, clock(entry.end, `fill[${i}].end`, { end: true, after: from }), entry.text));
   }
   if (args.fill?.length) done.push(`filled ${args.fill.length} slot${args.fill.length === 1 ? "" : "s"}`);
   if (args.change_time) {
@@ -190,10 +231,13 @@ export function applyScheduleChanges(start, args) {
     const id = s.slots.find((x) => x.start === minutes)?.id;
     if (!id) throw new ToolError(`No slot starts at ${at(minutes)}. get_note shows every slot's times.`);
     const indexOf = () => s.slots.findIndex((x) => x.id === id);
-    if (newEnd) take(changeEnd(s, indexOf(), clock(newEnd, "change_time.end", true)));
-    if (newStart) take(changeStart(s, indexOf(), clock(newStart, "change_time.start")));
+    // Written without a day, a time is on the slot's own day.
+    const onDay = (/** @type {string} */ time, /** @type {string} */ field, /** @type {boolean} */ end) =>
+      clock(time, field, { end, after: end ? minutes : dayOf(minutes) * DAY - 1 });
+    if (newEnd) take(changeEnd(s, indexOf(), onDay(newEnd, "change_time.end", true)));
+    if (newStart) take(changeStart(s, indexOf(), onDay(newStart, "change_time.start", false)));
     const moved = s.slots[indexOf()];
-    done.push(`the ${at(minutes)} slot now runs ${at(moved.start)}–${at(moved.end)}`);
+    done.push(`the ${at(minutes)} slot now runs ${at(moved.start)}–${at(moved.end, true)}`);
     changedSlot = id;
   }
   return { schedule: s, done, changedSlot };
@@ -274,7 +318,7 @@ export function pinnedData(defaults) {
   for (const [name, key] of Object.entries(PIN_NAMES)) {
     if (!Object.hasOwn(d, key)) continue;
     const value = d[key];
-    out[name] = key === "dayStart" || key === "dayEnd" ? at(value) : key === "cascade" ? (value === "shift" ? "move_others" : "next_only") : value;
+    out[name] = key === "dayStart" || key === "dayEnd" ? at(value, key === "dayEnd") : key === "cascade" ? (value === "shift" ? "move_others" : "next_only") : value;
   }
   return out;
 }
@@ -298,10 +342,11 @@ export function scheduleData(s) {
     gap_minutes: s.gap,
     slot_minutes: s.slot,
     day_start: at(s.slots[0].start),
-    day_end: at(s.slots[s.slots.length - 1].end),
+    day_end: at(s.slots[s.slots.length - 1].end, true),
+    ...(s.date ? { first_date: s.date } : {}),
     when_time_changes: s.cascade === "shift" ? "move_others" : "next_only",
     highlight_now: s.now,
-    slots: s.slots.map((slot) => ({ start: at(slot.start), end: at(slot.end), text: slot.text })),
+    slots: s.slots.map((slot) => ({ start: at(slot.start), end: at(slot.end, true), text: slot.text })),
   };
 }
 
@@ -312,10 +357,11 @@ export function scheduleData(s) {
 export function scheduleText(s) {
   const filled = s.slots.filter(isFilled).length;
   const head =
-    `${s.slots.length} slots (${filled} with something in them), ${at(s.slots[0].start)}–${at(s.slots[s.slots.length - 1].end)}. ` +
+    `${s.slots.length} slots (${filled} with something in them), ${at(s.slots[0].start)}–${at(s.slots[s.slots.length - 1].end, true)}` +
+    `${s.date ? `, from ${s.date}` : ""}. ` +
     `${s.gap ? `${s.gap} minutes between slots` : "No gap between slots"}; empty time in ${s.slot}-minute slots; ` +
     `changing a time ${s.cascade === "shift" ? "moves the slots after it" : "only changes the slot next to it"}.`;
-  const lines = s.slots.slice(0, MOST_SLOTS_SHOWN).map((slot) => `- ${at(slot.start)}–${at(slot.end)}${isFilled(slot) ? `: ${slot.text.trim()}` : " (empty)"}`);
+  const lines = s.slots.slice(0, MOST_SLOTS_SHOWN).map((slot) => `- ${at(slot.start)}–${at(slot.end, true)}${isFilled(slot) ? `: ${slot.text.trim()}` : " (empty)"}`);
   if (s.slots.length > MOST_SLOTS_SHOWN) lines.push(`(${s.slots.length - MOST_SLOTS_SHOWN} more slots, in data.schedule)`);
   return [head, ...lines].join("\n");
 }

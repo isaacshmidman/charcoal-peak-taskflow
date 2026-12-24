@@ -26,6 +26,7 @@ import {
   parseTaskTime,
 } from "@/lib/sort-helpers";
 import { isReadOnlyTask } from "@/lib/task-filters";
+import { endsNextDay, taskEnd } from "../../../backend/lib/task-times.js";
 
 const SNAP_MINUTES = 15;
 const LAST_START = 24 * 60 - SNAP_MINUTES;
@@ -47,6 +48,8 @@ export function timedDropTarget({ activeTop, dropTop, hourHeight = 44, task }) {
   const start = Math.min(LAST_START, Math.max(0, snapped));
   const prevStart = parseTaskTime(task?.task_time);
   const prevEnd = parseTaskTime(task?.task_end_time);
+  // A task that already runs into the next day keeps doing so.
+  if (prevStart != null && prevEnd != null && endsNextDay(prevStart, prevEnd)) return { start, end: start + taskEnd(prevStart, prevEnd) - prevStart };
   const duration = prevStart != null && prevEnd != null && prevEnd > prevStart ? prevEnd - prevStart : 60;
   return { start, end: Math.min(LAST_END, start + duration) };
 }

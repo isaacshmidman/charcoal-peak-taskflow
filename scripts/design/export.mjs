@@ -52,6 +52,7 @@ export const PAGES = [
   { name: "Completed", title: "Tasks, completed", path: "/Completed", ready: ".ds-list" },
   { name: "Notes", path: "/Notes", ready: '[data-testid^="note-row-"]', fills: true },
   { name: "Note", title: "A note, open", path: "/Notes?note=note-1", ready: ".tiptap-prose", fills: true, screens: ["Phone"] },
+  { name: "Schedule", title: "A note as a schedule", path: "/Notes?note=note-4", ready: '[data-testid="schedule-add-day"]', fills: true },
   { name: "RecentlyDeleted", title: "Recently deleted", path: "/RecentlyDeleted", ready: "text=Print the tickets" },
 
   { name: "Settings", area: "settings", path: "/Settings", ready: '[data-testid="settings-legal-links"]' },
@@ -197,6 +198,8 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
   await page.addInitScript((extras) => Object.assign(window.__TASKFLOW_E2E_BACKEND__.state, extras), sampleExtras);
   await page.goto(`${origin}${spec.path}`);
   for (const row of spec.open ?? []) await page.locator("main").getByRole("button", { name: row }).first().click();
+  // The pointer rests nowhere, so no row it pressed on the way is lit.
+  await page.mouse.move(0, 0);
   await page.locator(spec.ready).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
@@ -300,6 +303,8 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
   let css = "";
+  /** The sky's colours at the sample hour, which the app writes on <html> as it runs. */
+  const sky = {};
   let boards = [];
   try {
     const wanted = SCREENS.flatMap((screen) => PAGES.filter((page) => !page.screens || page.screens.includes(screen.name)).map((page) => ({ page, screen })));
@@ -313,6 +318,9 @@ async function main() {
         const sheets = await opened.page.evaluate(() =>
           [...document.querySelectorAll("style[data-vite-dev-id]")].map((sheet) => sheet.textContent).join("\n"));
         if (sheets.length > css.length) css = sheets;
+        sky[dark ? "dark" : "light"] ??= await opened.page.evaluate(() =>
+          [...document.documentElement.style].filter((name) => name.startsWith("--") && name !== "--picture")
+            .map((name) => `${name}:${document.documentElement.style.getPropertyValue(name).trim()}`).join(";"));
         height = opened.height;
         await opened.page.screenshot({ path: path.join(shots, `${page.name}-${screen.name}-${dark ? "dark" : "light"}.png`) });
         await opened.context.close();
@@ -327,6 +335,10 @@ async function main() {
     // The app sets this on <html>; on a canvas the theme sits further in, and
     // without it a dark page gets the browser's white scrollbars and controls.
     css += "\n.light{color-scheme:light}.dark{color-scheme:dark}\n";
+    // What the app sets for the whole page, on <html>: here the artboard's
+    // own theme does, and not a dark hill inside a light page.
+    css = css.replaceAll("html.dark", '[class="dark"]').replaceAll("html:not(.dark)", '[class="light"]');
+    css += `[class="light"]{${sky.light}}[class="dark"]{${sky.dark}}\n`;
     cpSync(path.join(ROOT, "public/fonts"), path.join(system, "fonts"), { recursive: true, filter: (file) => !file.endsWith(".txt") });
     await checkAgainstApp(browser, boards, css, shots);
 

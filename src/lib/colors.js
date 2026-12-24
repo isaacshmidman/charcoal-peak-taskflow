@@ -1,6 +1,6 @@
 /**
- * Shared colour palette for priorities: the swatch (colorDot), the tick
- * box of a task row (colorCheck) and the soft tint of a calendar chip
+ * Shared colour palette for priorities: the swatch (colorDot), the flag
+ * of a task row (colorFlag) and the soft tint of a calendar chip
  * (colorBg). Keep the three in step — a colour added here needs all of them.
  */
 
@@ -60,8 +60,8 @@ export const colorDot = {
 /**
  * A soft tint of the priority's colour, for the places where colour IS the
  * point: chips on the calendar, the swatch behind a priority's name. Task
- * rows in a list don't use it — there the colour sits on the tick box
- * (colorCheck below) and the row stays plain.
+ * rows in a list don't use it — there the colour is a flag beside
+ * the title (colorFlag below) and the row stays plain.
  *
  * Dark mode is the same hue at low opacity, so a tint reads as a tint of
  * the surface it sits on rather than a block of its own.
@@ -123,32 +123,45 @@ export const colorEdge = {
 };
 
 /**
- * The tick box of a task that isn't done yet, in its priority's colour: a
- * ring of it, and a breath of it inside. This is how a list shows priority.
+ * The flag beside a task, in its priority's colour. This is how a list
+ * shows priority (components/tasks/Flag.jsx).
  */
 /** @type {Record<string, string>} */
-export const colorCheck = {
-  red: "border-red-400 bg-red-400/10 hover:bg-red-400/25",
-  orange: "border-orange-400 bg-orange-400/10 hover:bg-orange-400/25",
-  yellow: "border-yellow-400 bg-yellow-400/10 hover:bg-yellow-400/25",
-  green: "border-green-400 bg-green-400/10 hover:bg-green-400/25",
-  blue: "border-blue-400 bg-blue-400/10 hover:bg-blue-400/25",
-  violet: "border-violet-400 bg-violet-400/10 hover:bg-violet-400/25",
-  pink: "border-pink-400 bg-pink-400/10 hover:bg-pink-400/25",
-  teal: "border-teal-400 bg-teal-400/10 hover:bg-teal-400/25",
-  cyan: "border-cyan-400 bg-cyan-400/10 hover:bg-cyan-400/25",
-  rose: "border-rose-400 bg-rose-400/10 hover:bg-rose-400/25",
-  slate: "border-ink-400 bg-ink-400/10 hover:bg-ink-400/25",
-  black: "border-ink-900 bg-ink-900/5 hover:bg-ink-900/15 dark:border-ink-100 dark:bg-white/5 dark:hover:bg-white/15",
-  white: "border-ink-300 bg-white hover:bg-ink-100 dark:border-ink-400 dark:bg-white/5 dark:hover:bg-white/15",
-  brown: "border-amber-700 bg-amber-700/10 hover:bg-amber-700/25",
-  red_alt: "border-red-600 bg-red-600/10 hover:bg-red-600/25",
-  orange_alt: "border-orange-600 bg-orange-600/10 hover:bg-orange-600/25",
-  yellow_alt: "border-yellow-600 bg-yellow-600/10 hover:bg-yellow-600/25",
-  green_alt: "border-green-700 bg-green-700/10 hover:bg-green-700/25",
-  blue_alt: "border-blue-700 bg-blue-700/10 hover:bg-blue-700/25",
-  violet_alt: "border-violet-700 bg-violet-700/10 hover:bg-violet-700/25",
+export const colorFlag = {
+  red: "text-red-500 dark:text-red-400",
+  orange: "text-orange-500 dark:text-orange-400",
+  yellow: "text-yellow-500 dark:text-yellow-300",
+  green: "text-green-500 dark:text-green-400",
+  blue: "text-blue-500 dark:text-blue-400",
+  violet: "text-violet-500 dark:text-violet-400",
+  pink: "text-pink-500 dark:text-pink-400",
+  teal: "text-teal-500 dark:text-teal-400",
+  cyan: "text-cyan-500 dark:text-cyan-400",
+  rose: "text-rose-500 dark:text-rose-400",
+  slate: "text-ink-400 dark:text-ink-400",
+  black: "text-ink-900 dark:text-ink-50",
+  white: "text-ink-300 dark:text-white",
+  brown: "text-amber-700 dark:text-amber-600",
+  red_alt: "text-red-600 dark:text-red-500",
+  orange_alt: "text-orange-600 dark:text-orange-500",
+  yellow_alt: "text-yellow-600 dark:text-yellow-500",
+  green_alt: "text-green-700 dark:text-green-500",
+  blue_alt: "text-blue-700 dark:text-blue-500",
+  violet_alt: "text-violet-700 dark:text-violet-500",
 };
+
+/**
+ * The same flag for something drawn on a canvas, which has no classes to
+ * take a colour from (the flags on the climb). One bright shade that can be
+ * seen on a mountain by day and by night.
+ * @type {Record<string, string>}
+ */
+const FLAG_HEX = {
+  red: "#ef4444", orange: "#fb923c", yellow: "#facc15", green: "#4ade80", blue: "#60a5fa", violet: "#a78bfa", pink: "#f472b6",
+  teal: "#2dd4bf", cyan: "#22d3ee", rose: "#fb7185", slate: "#ffffff", black: "#0b1f26", white: "#ffffff", brown: "#b45309",
+};
+/** @param {string | undefined} color */
+export const flagColour = (color) => FLAG_HEX[String(color || "slate").replace("_alt", "")] || FLAG_HEX.slate;
 
 /** True when the given color has a dark background and needs light text. */
 /**
@@ -189,23 +202,6 @@ export function hexToRgba(hex, alpha = 1) {
   if (!c) return null;
   const a = Math.max(0, Math.min(1, alpha));
   return `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
-}
-
-/** Mix a hex color with a solid target color and return a solid #rrggbb value. */
-/**
- * @param {string} hex
- * @param {string} targetHex
- * @param {number} [sourceWeight]
- * @returns {string | null}
- */
-export function mixHexColor(hex, targetHex, sourceWeight = 0.5) {
-  const source = parseHexColor(hex);
-  const target = parseHexColor(targetHex);
-  if (!source || !target) return null;
-  const w = Math.max(0, Math.min(1, sourceWeight));
-  const mix = (a, b) => Math.round(a * w + b * (1 - w));
-  const toHex = (n) => n.toString(16).padStart(2, "0");
-  return `#${toHex(mix(source.r, target.r))}${toHex(mix(source.g, target.g))}${toHex(mix(source.b, target.b))}`;
 }
 
 /**

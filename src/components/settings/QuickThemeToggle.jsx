@@ -1,14 +1,15 @@
 // @ts-nocheck
 /**
  * @file Quick-toggle row for the top of Settings: a sun or moon, the
- * word "Theme", and System / Light / Dark as three buttons. One tap,
+ * word "Theme", and With the day / System / Light / Dark as four buttons. One tap,
  * without opening the Appearance page (which has the same choice as
- * three pictures, in DefaultsSection).
+ * four pictures, in DefaultsSection).
  */
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun, Sunrise } from "lucide-react";
 import { useTheme } from "@/lib/ThemeProvider";
 
 const OPTIONS = [
+  { value: "sun", label: "With the day", Icon: Sunrise },
   { value: "system", label: "System", Icon: Monitor },
   { value: "light", label: "Light", Icon: Sun },
   { value: "dark", label: "Dark", Icon: Moon },
@@ -20,7 +21,7 @@ export default function QuickThemeToggle() {
   // theme — feels more responsive than always showing the same icon.
   const LeadIcon = isDark ? Moon : Sun;
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3">
+    <div className="flex items-center justify-between gap-3 bg-surface-card px-4 py-3">
       <div className="flex items-center gap-3 min-w-0">
         <LeadIcon className="w-5 h-5 text-ink-500 dark:text-ink-400 shrink-0" />
         <span className="text-sm font-medium text-ink-900 dark:text-ink-100">

@@ -1,87 +1,185 @@
-# Zephyrly design system — "Daylight"
+# Zephyrly design system: "The Horizon"
 
-Introduced November 2026. It replaces the system described in
-`design_handoff_zephyrly_site/`, which is kept only as a record.
+Introduced December 2026. It replaces "Daylight" (November 2026), and the
+system in `design_handoff_zephyrly_site/`, which is kept only as a record.
 
-The idea in one line: **paper, ink, and a little sun.** Two colours
-carry the brand, the page is flat, and most of the screen is left alone.
+The idea in one line: **the app is a landscape, and distance is time.**
+Today is the ground you stand on, tomorrow is the next hill, later is
+further off and paler. The sky is the real sky: it follows the sun where
+the person is. What you read or type on is paper beside it: the sky and
+the hills are the place, and **paper is what you carry through it** (the
+journal, tomorrow's card, the plan of an expedition, the map).
 
 The values live in `src/styles/zephyrly.css` (CSS variables) and
 `tailwind.config.js` (the class names). `src/index.css` holds the shadcn
-variables and a few shared classes. Change a colour there, not in a
+variables and the shared classes. Change a colour there, not in a
 component.
 
 To try changes on a canvas before they are code, see
 [claude-design.md](claude-design.md).
 
+## What the picture means
+
+Every part of it says something. Nothing is there only to be pretty, and
+nothing is said only by the picture: the same thing is always in words too.
+
+| In the picture | Means |
+| --- | --- |
+| Distance (`land-5` near and dark, `land-0` far and pale) | Time. The board's columns, the calendar's weeks, the task form's hills. |
+| A cloud (`.cloud`) | Something with no date: a note, a task without a day. |
+| The sun or the moon | Now. On Today's day, the calendar's now-line, a schedule. |
+| A lit window | A task finished (Home, Completed). |
+| Height | How much: a tag's mountain is its open tasks, a month's is what was finished in it, the ground under a day in the calendar is what it has at no particular time, the ground in Files is the room used. |
+| The path up the mountain (Tasks) | The open tasks in the list's order, late ones red; the flag at the top is an empty list. On a phone the path is the list's own, through its tick boxes. |
+| A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
+| Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
+| Night with a lighthouse | Search. |
+| The climber (the climb, the navigation, Today, the path in Tasks) | You, today: how far along is how much of today is finished. The yellow rope is what's done. |
+| The climber and the dog on any other page | Company, and what the place is for: camp on Home, a book at Notes, a lookout on this week in the calendar, a walk through the village in Completed. |
+| The dog, pressed | "What next?" It fetches one task and says why that one. |
+| A wall of rock | One task, being done right now, for as long as its clock runs. |
+| Snow blowing on the climb, clouds and falling snow or rain everywhere else | Late tasks: the more there are, the worse the weather. |
+| Snow, blossom or red leaves on the ridges | The season where the person is. |
+| The land sliding sideways between pages | Which way you went: the places are in a row, in the person's own order. |
+| A constellation at camp | What was finished today, a star each. |
+| A mountain in the range | A day, as tall as what was finished on it. |
+| A mountain taller than the window, or alone on Home's horizon | An expedition: a big goal. A camp every few steps, lanterns lit at the ones reached. |
+| A mountain on the map | A tag, as big as all that was ever finished on it. |
+| Handwriting (`.by-hand`) | On paper you carry, and yours: a note's title, the names on a card or a plan. |
+| A stamp | The hour and the sky a page was begun in, and how far up that day got. |
+| Orange-red (`flag`) | The main thing to press, and the line at now. |
+
+## The sky
+
+- **It is the real one.** `src/lib/sun.js` works out sunrise and sunset for
+  the day from the browser's time zone (a table of each zone's own place;
+  nothing is asked of the person and nothing is sent anywhere).
+  `src/lib/sky.js` turns the hour into colours, and `src/hooks/useSky.js`
+  keeps them on the page as `--sky-*`, `--hill-*`, `--edge-*`, once a minute.
+- **Anything that stands for time of day uses it**: the picture, Today's
+  day, the calendar's hours, a schedule's edge. `dayGradient()` in `sun.js`
+  makes the gradient for any stretch of any day. Don't write one by hand.
+- **The sun is a moon once it has set** (`sky/SunMoon.jsx`, `Journey` in
+  `sky/Scene.jsx`), and the birds go home.
+- **Each theme has its own sky.** The light theme at midnight is a pale
+  moonlit one, so words stay readable; the theme "With the day" turns
+  light and dark with the sun itself.
+- **Its way has two ends** (`lib/day-path.js`): past the last hour drawn it
+  goes down behind the land, with the rest of the night in it, and comes up
+  again at the other side. The ends give a little when pulled further.
+- **It can be held** (`sky/HoldSun.jsx`, on Home's day and on Today's).
+  Drag the sun, or use the arrow keys on it, and the light of the whole
+  site goes with it, with what is on at that hour; let go and it runs back
+  to now. `useSky()` gives both: `minutes` is the light's, `real` is the
+  clock's. Anything that decides something goes by `real`.
+- **The first page opened each day opens on a sunrise** (`openDay()`): two
+  and a half seconds from before dawn to now, over a page that already
+  works. Not before the sun is up, and not with "reduce motion".
+- **Season and weather** (`lib/season.js`, `setGloom()`) change only the
+  ridges' lines (`--rim-*`), the trees (`--tree-*`), how grey the sky is
+  and what falls through it (`company/Air.jsx`), never the surfaces words
+  stand on. The southern half of the world has its own seasons, and near
+  the equator it is always summer. Settings → Appearance → "Weather and
+  seasons" turns both off.
+- `index.html` works out the first paint before the app has loaded, from
+  the times kept on the last visit. If the theme's rules change, change
+  both.
+
+## The page
+
+`Layout.jsx` gives a page one of four frames (`data-frame`):
+
+- **Paper** (most pages): on a wide screen the picture is at the left
+  (`--picture`) and the page is a sheet of paper beside it. A page may put
+  something of its own on the picture (`sky/Picture.jsx`): Tasks its path, Settings its sections. Narrower than that, the page's
+  title is on the sky, with a strip of hills (`SkyBand`) under it.
+  Settings itself is hills there, a hill to a group.
+- **Whole** (Home, the board, Completed, Recently deleted, the calendar):
+  the landscape fills the window and the page is part of it.
+- **Land** (Today): the day at the left, and the page is sky and hills.
+- **Panes** (Notes): an open book on the land, the list its left page and
+  the note its right, with the divider for a spine (see "The journal").
+
+**A page on the land is made of `sky/HillSection.jsx`**: a named part of
+the page that is a hill, its ridge rising over the one before, far ones
+first. Its name is at the left on a wide screen and above the rest on a
+narrow one. `Land` and `Ridge` (`sky/Scene.jsx`) are the hill without the
+heading, `Peak` a mountain, `hillsFor(n)` which hills to use for n parts.
+Each hill is one flat colour, so what is on it is as easy to read as on
+paper. A page of paper with nothing on it shows a view (`sky/EmptyScene.jsx`).
+
+Words on the sky go inside `.on-sky`, words on a hill inside `.land
+.land-N` (which sets the surface, the hairlines and the quiet greys).
+Put `dark` beside it on a near hill (`land-2` and nearer): a nested `dark`
+gives everything in it the light-on-dark colours.
+
+The pages outside the frame (sign-in, connecting an app, Terms, an
+address with nothing at it, the moment before the app is up) are built
+from `sky/Outdoors.jsx`.
+
 ## Colour
 
 | Scale | What it is | Used for |
 | --- | --- | --- |
-| `ink-50 … ink-950` | A warm near-black and its greys | Text, lines, quiet fills, the primary button in the light |
-| `sun-50 … sun-950` | The brand lemon, pale to deep | The accent (`sun-400`), a pale tint behind "today" (`sun-100`), text on a yellow tint (`sun-700+`) |
-| `night-*` | Dark-mode surfaces, warm like the ink | `base` page, `card`, `sunken` fields, `raised` hover, `line` hairlines |
+| `ink-50 … ink-950` | A deep green-blue and its greys | Text, lines, the chosen one of a few |
+| `sun-50 … sun-950` | Sunlight | Done, now, today |
+| `night-*` | Night paper | Dark surfaces: `card` page, `sunken` fields, `raised` hover, `line` hairlines |
+| `flag` | Orange-red | The main button in the light (`--go`, a shade deeper so white words read on it), the line at now |
 
 Rules:
 
-- **Ink is the neutral.** It is deliberately not a blue-grey: it shares the
-  yellow's warmth, which is what lets the two sit together. Don't reach for
-  Tailwind's `slate`, `gray` or `zinc`.
-- **Sun is the only accent.** Where it appears as a solid fill it means one
-  of three things: *done* (a ticked box), *now* (today on a calendar), or,
-  in the dark, *the main action* (the primary button). Selection is a quiet
-  ink tint (`bg-selected`), not yellow.
+- **Ink is the neutral.** Don't reach for Tailwind's `slate`, `gray` or
+  `zinc`.
+- **Sun means done, now or today.** In the dark it is also the main
+  button (moonlight). One picked out of a few is ink (`bg-chosen`), and a
+  row under the pointer a quiet tint (`bg-selected`).
   In the small pop-up date picker, today is a sun *dot*, not a fill: the
   fill there belongs to the day you picked, and two filled days in two
   colours read as two selections.
-- **Yellow highlight inside a note still means "this is a task."** That rule
-  is older than this system and unchanged.
+- **Yellow highlight inside a note still means "this is a task."**
 - **Red is for trouble only**: overdue, delete, errors.
-- **Priority colours** belong to the person (they pick them in Settings). In
-  a list they colour the tick box (`colorCheck`); on the calendar they tint
-  the chip (`colorBg`) and run at full strength down its left edge
-  (`colorEdge`). Rows and columns themselves stay plain.
-- **A chip on the calendar has no tick box at rest.** A month of boxes reads
-  as a form. The box shows where it can be used: under the pointer, on the
-  chip the keyboard is on, and on a task already done. It lies over the
-  chip's right end, so nothing moves when it appears. A screen with no
-  pointer to hover with keeps the box showing, because there is no other
-  way to reach it there.
-
-## The page
-
-Flat paper (`--surface-page`), edge to edge, in the sidebar and behind
-every page. Until November 2026 a wash of sun faded down from the top of
-each page; it went when the sidebar arrived, because a gradient across
-the top is what made the app look like a landing page. Yellow now only
-ever means something: done, now, or (in the dark) the main action.
-`bg-sun-gradient` exists for the logo tile and the rare badge.
-
-`index.html` carries a literal copy of the paper colours so the page
-paints before the stylesheet loads. If you change one, change both.
+- **Priority colours** belong to the person (they pick them in Settings).
+  In a list each is a small flag after the title (`tasks/Flag.jsx`,
+  `colorFlag`), an outline for the plain one; tick boxes are all one
+  colour. On the
+  calendar they tint the chip and run at full strength down its left edge
+  (`colorEdge`). A calendar's own colour is thinned with `--chip` and
+  `--tint`, which know what the chip is lying on.
+- **A chip on the calendar has no tick box at rest.** A month of boxes
+  reads as a form. The box shows where it can be used: under the pointer,
+  on the chip the keyboard is on, and on a task already done. It lies over
+  the chip's right end, so nothing moves when it appears. A screen with no
+  pointer to hover with keeps the box showing.
 
 ## Getting around
 
 One map, in `src/lib/navigation.js`: Home, Today, Calendar, Tasks, Notes.
-The app opens on Home unless the person chose another page. The
-board and Completed are views of Tasks (a switch at the top of each,
+The app opens on Home unless the person chose another page. The board and
+Completed are views of Tasks (a switch at the top of each,
 `tasks/TasksViewSwitch.jsx`), not places of their own, though each keeps
 its address so links and Back land where they meant.
 
-- **From a tablet up: a sidebar** (`nav/Sidebar.jsx`). Name, search (the
-  command palette), the places in the person's order with a count beside
-  Today and Tasks, then tags, then Recently deleted and Settings at the
-  foot. On a wide screen it shows words and can be folded to a rail of
-  icons; between phone and laptop it is always the rail.
+- **From a tablet up: along the top** (`nav/TopNav.jsx`). The places in
+  the person's order with a count beside Today and Tasks, then search (the
+  command palette), the tags, the person's own menu (Settings, Recently
+  deleted) and the main button. The links are in the same place on every
+  page, whatever its frame. Room is short from 1280 to 1400px: measure the
+  gap beside the last link before adding anything there.
 - **On a phone: a tab bar** (`nav/PhoneTabs.jsx`). A word under every
   icon. The first three places, adding in the middle, and More for the
-  rest. The page header's "New task" button is hidden on a phone: the
-  tab bar's + is the way to add.
-- **Tags are places too.** A tag in the sidebar opens Tasks narrowed to
-  it (`?tag=`), and stays chosen across List, Board and Completed.
+  rest: search, the other places and the tags, as hills over the bar.
+- **Search everything** (`CommandPalette.jsx`, also Ctrl or Cmd K) is the
+  whole window at night whatever the hour or the theme: tasks, notes, then
+  things to do and places to go.
+- **The map** (`map/TrailMap.jsx`, `u`, the button beside search, the You
+  menu, More on a phone) shows every place at once. See "The map".
+- **One "New task" button**, in the navigation. Pages don't have their
+  own; they hear `SHORTCUT_EVENTS.newTask`.
+- **Tags are places too.** A tag opens Tasks narrowed to it (`?tag=`), and
+  stays chosen across List, Board and Completed.
 - **A place with views opens in the one the person chose.** Settings →
   Appearance has "Tasks opens as" (List, Board, Completed) and "Calendar
-  opens as". Everything that says "Tasks" (the sidebar, the phone's tabs,
+  opens as". Everything that says "Tasks" (the navigation, the phone's tabs,
   `g a`, the palette, the start page) goes through `placePath()` in
   `navigation.js`; never link the place to `/Active` by hand. A link that
   means the list itself (Home's "still due") may. A tag from outside
@@ -89,7 +187,7 @@ its address so links and Back land where they meant.
   list (its count is of open tasks, so never Completed).
 - **Any page can be turned off** (Settings → Appearance → Places and
   views): every place, and List, Board and Completed one by one. Off
-  means out of the navigation: the sidebar, the phone's tabs and More,
+  means out of the navigation: the navigation, the phone's tabs and More,
   the palette, the g-keys, the digit keys, the start-page and "opens as"
   choices. A link to it still works. Tasks stays while any of its views
   is on and leads to the first that is; a start page or view that is off
@@ -99,18 +197,163 @@ its address so links and Back land where they meant.
   `shownTaskViews`) rather than listing places by hand, or a new list of
   places will offer pages people turned off.
 - **Appearance is per device** (`settings/DefaultsSection.jsx`): theme
-  as three pictures of the app, how it opens, which places are on and
+  as four views of the hills (`ThemeCards.jsx`), how it opens, which places are on and
   their order. The
   pictures use fixed palette colours on purpose; they are the one place
   a light surface is drawn in dark mode.
-- **A count is the rows behind it.** The sidebar and the pages ask the
+- **A count is the rows behind it.** The navigation and the pages ask the
   same questions (`src/lib/task-views.js`); don't count a second way.
-- **Width.** Pages you read down (lists, Settings) are a column
-  (`max-w-4xl`); pages you look across (the calendar, the board, Notes)
-  take the whole width; Home's grid stops at `max-w-7xl`. `Layout.jsx`
-  decides, by address.
-- Nothing sits across the top of a page. A page starts with its own
-  `PageHeader`, which stays put while the page scrolls.
+- **Width.** Pages you read down (lists, Settings) are a column; pages you
+  look across (Home, the calendar, the board, Notes) take the whole width.
+  `Layout.jsx` decides, by address.
+- A page starts with its own `PageHeader`, which stays put while the page
+  scrolls.
+- **Going somewhere is travel** (`lib/travel.js`). The hills of the picture
+  slide the way you went, the near ones farther than the far ones, while
+  the page itself is simply there. Words never slide.
+
+## The climber and the dog
+
+They live on every page (`components/company/`), drawn by the same engine
+as the climb (`climb/engine/company.js`).
+
+- Put `<Company>` beside the `Ridge` they stand on, with the same numbers,
+  and say what they are `doing` there. A new page gets a thing of its own
+  to do that says what the page is for, or one of those there are.
+- **They never stand in front of words.** On the calendar's month they
+  look for a day with room; in the hours there is none, so they aren't.
+- They are a picture, hidden from a screen reader. The dog alone is a
+  button, "Ask the dog what to do next".
+- **Ask the dog** (`company/Fetch.jsx`): press it on any page, press `f`, or
+  choose it in search. It picks by `lib/climb/fetch.js`: what is about to
+  begin, then today's and what is late by priority, then what is ahead. It
+  always says why, and it can always be sent for something else. It lies
+  over the foot of the page without closing the page off.
+- **They are the person's own** (Settings → Appearance, `lib/climb/look.js`):
+  jacket, pack, hat, skin, the dog's coat and its name, on this device.
+  Draw them with `kit()`, never with colours of your own.
+- Turning the climb off takes them away everywhere (`climbShown()`).
+
+## Today
+
+The list is the page. Beside it (above it, on a phone and a tablet) is the
+day itself, from sunrise to a while after sunset, with everything that has
+a time on it and the sun where it is now (`day/DayColumn.jsx`, `DayArc.jsx`;
+the arithmetic is `src/lib/day-picture.js`). What is left from before is
+on a nearer hill of its own, "Still with you", and one press brings it all
+to today, with Undo.
+
+The ridge over the list is a trail with a stop for each of today's tasks,
+from camp to the flag, and the climber walks to the next with each tick.
+
+## The board, Completed and the calendar
+
+- **By date** (`board/DateBoard.jsx`): a hill for each stretch of time,
+  Later the farthest, and tasks with no date on clouds. A task carried to
+  another hill gets that day, one carried up to the clouds loses it; both
+  can be undone. A long hill shows its first rows and says how many more.
+- **By tag** (`board/TagBoard.jsx`): a mountain for each tag, as tall as
+  its open tasks, side by side; the page never scrolls, the row does.
+- **Completed**: this week, last week and before, each a hill with a
+  village, a window lit for each task.
+- **The calendar's month** is a hill to a week. **Week and day** are hours
+  on their real sky, over the ground (`calendar/Ground.jsx`): all-day
+  tasks, at the foot of the view while the hours scroll behind. **The
+  year** is a range with a peak for each month (`lib/year.js`).
+
+## The climb
+
+`pages/Climb.jsx`, at `/Climb`. The place in the app that is there for the
+feeling of it, and where the rest of the app got its own from. It asks for nothing extra: the mountain is made of
+today's tasks, and is climbed by finishing them on any page.
+
+- **The mountain** (`climb/Trail.jsx`): a ledge for every task today, late
+  ones nearest. The next one has a sign with a tick box, and the task's own
+  form behind its title. Every day has its own mountain and its own name.
+- **The wall** (`climb/Wall.jsx`): one task and its clock. The navigation
+  steps aside, and the climber in it carries the clock when you leave.
+- **Camp** (`climb/Camp.jsx`): the end of the day, always at night. What's
+  left goes to tomorrow or loses its date, tomorrow's bag shows how heavy
+  it is beside a usual day, and one line goes in the note "Climbing log".
+  Whoever wants to can plan tomorrow's hours there, on a card
+  (`climb/RouteCard.jsx`): an ordinary note with a schedule, that the bag
+  is written onto, and that burns if it is thrown in the fire (with Undo).
+- **The range** (`climb/Range.jsx`): every day so far, and the real
+  mountains all of it adds up to.
+- **Metres are worked out, never stored** (`src/lib/climb/metres.js`): 60
+  for anything, more for a long one, for its subtasks and for the top
+  priority. So there is no score to lose, and undoing a tick takes them
+  back.
+- **Nobody is told off.** No streaks and no lost points. Late is weather,
+  an empty day is a rest day.
+- **How it's drawn**: `climb/engine/` is a canvas under the same sky as
+  everything else (`stage.js` reads the `--sky-*` and `--hill-*`
+  variables). It draws only while it can be seen. Anything to read or
+  press is ordinary HTML over it, so the keyboard and a screen reader get
+  all of it. With "reduce motion" each scene is a still picture.
+- **Kept on the device**: the pitch being climbed and the minutes on the
+  wall (`pitch.js`), sound (`sound.js`, off until turned on) and Settings →
+  Appearance → "Show the climb" (`shown.js`). Ask `climbShown()` before
+  offering a way in.
+
+## Expeditions
+
+`pages/Expeditions.jsx`, at `/Expeditions` (`g e`): a big goal that takes
+weeks, as a mountain of its own.
+
+- **It is a tag.** Its steps are the tasks with that tag, so everything
+  that works on tasks works on it. All that is stored is
+  `saved_tags.expedition_json` (`backend/lib/expedition.js`): when it set
+  off, the day to be at the top by, and the day it got there. The rest is
+  worked out (`lib/climb/expedition.js`). Given up, it is a tag again.
+- **The mountain is as tall as the way is long** (`lib/climb/tall.js`,
+  `climb/expedition/Mountain.jsx`), and as high as a real one: a few steps
+  are a small peak, 58 or more are Everest. You scroll up through it, out of
+  the trees and into the snow. A long way has a camp every few steps.
+- **You and the plan.** The party climbs with each tick. A second, paler
+  climber is where the plan says you would be; being behind is said once,
+  in words, with a way to spread the days left over the steps left.
+- **Its flag is planted by hand**, at the top, and it stays in the list of
+  those climbed.
+- **It is seen from elsewhere**: the next one stands on Home's horizon
+  (`OnHorizon`), its tag's page and board mountain say how far up it is,
+  and reaching a camp is told on whatever page the task was finished
+  (`ExpeditionNews`). All of it goes when the climb is turned off, and
+  the tag and its tasks stay.
+
+## The map
+
+`map/TrailMap.jsx`: the whole app on one sheet of paper, unfolded over any
+page and folded away again. Pressing a place walks there.
+
+- **Everything keeps its place** (`lib/climb/map.js`). A new tag takes the
+  next free spot and moves nothing, so the map can be learned. After 16
+  tags the rest are listed in the margin.
+- **It says what is true**: a tag's mountain is as big as everything
+  finished on it, pages turned off in Settings aren't on it, and an
+  expedition's route is drawn on its mountain.
+- **The country is a canvas, the places are links.** The height of the land
+  is worked out in a worker (`map/ground.worker.js`) so a phone stays quick,
+  then drawn once (`map/land.js`). The links lie on it in one list, "Places".
+- **It folds by panels** (`map/folding.js`): each is a cut of the finished
+  sheet turned about its creases. With "reduce motion" it is simply there.
+
+## The journal
+
+Notes (`pages/Notes.jsx`, `notes/journal/`) is a climber's notebook lying
+open on the land: a leather cover, dotted paper, a ribbon, a page that
+turns when another note is opened and is torn out when one is deleted.
+
+- **A page says when it was begun**: the date, the sky and the peak it was
+  begun under, with a stamp drawn from that hour (`journal/Stamp.jsx`).
+- **"Today's page"** begins a note named for the day, with what has been
+  climbed on it so far, or goes back to it.
+- **Paper has its own colours** (`.journal-paper` in `journal.css`), day and night.
+  They are the journal's, the card's, the plan's and the map's, never a
+  form's or a list's.
+- **The turn is a picture of the old page** over the new one, which can be
+  written on from the first moment. Nothing waits for it.
+- On a phone it is a pocket notebook with a wire along its top.
 
 ## Home
 
@@ -118,7 +361,12 @@ its address so links and Back land where they meant.
 another page shows in full. The person arranges it; nothing arranges
 itself.
 
-- **A block** is `home/HomeBlock.jsx`: a card whose heading row is the
+- **The top is the day.** A greeting, two short sentences about what is
+  next (`dayLead` in `src/lib/day-picture.js`), and the sun's own path with
+  today's timed things on it (`day/DayArc.jsx`). Each row of
+  blocks is a hill, nearer as you go down (`layRows` in
+  `src/lib/home-blocks.js` says which row a block is in).
+- **A block** is `home/HomeBlock.jsx`: a heading row that is the
   link to the full page (name, a count, an arrow at the far end), and the
   content from `home/blocks.jsx`. Six columns on a laptop (a block is a
   third, a half or the whole row), two on a tablet, one on a phone.
@@ -153,7 +401,7 @@ itself.
   shows, how far ahead Deadlines looks, which tag "One tag" lists. Each
   is a choice of a few. The server keeps them as small plain values and
   doesn't know what they mean, so a new setting needs no change there.
-- **Colour.** Bars and dots are ink. Sun appears where it always means
+- **Colour.** Bars and dots are ink (light, on the dark hill). Sun appears where it always means
   something: today's bar and today's date (now), the progress bar (done).
   Red is an overdue day's dot. An event's stripe in Schedule is its
   calendar's own colour.
@@ -163,13 +411,19 @@ itself.
 
 ## Type
 
-Hanken Grotesk, one variable file, self-hosted in `public/fonts` (SIL Open
-Font Licence, text beside the files).
+Jost, one variable file, self-hosted in `public/fonts` (SIL Open Font
+Licence, text beside the files). Its letters are small for their size, so
+it is drawn 8% larger (`size-adjust`).
 
-- Page title: `.ds-page-title` (26px, weight 650, tight tracking), with
+Kalam, handwriting (same licence, same folder), is for `.by-hand` alone:
+headings and short lines on paper you carry. Never for a control, a list,
+or anything longer than a line or two, except in a note whose owner picks
+"Handwriting" for its text.
+
+- Page title: `.ds-page-title` (44px, 32px on a phone, weight 600), with
   `.ds-page-sub` under it.
-- Body and rows: 14–15px, weight 500 for a title, 400 for prose.
-- Meta (dates, tags, counts): 11–12px in `ink-500`, plain text. Not chips.
+- Body and rows: 14 to 16px, weight 500 for a title, 400 for prose.
+- Meta (dates, tags, counts): 12 to 13px in `ink-500`, plain text. Not chips.
 - Numbers that line up (times, dates) get `tabular-nums`.
 
 ## Words
@@ -178,7 +432,7 @@ Font Licence, text beside the files).
   deleted". Only names keep their capitals (Zephyrly, Google Calendar,
   the names of the places: Home, Today, Calendar, Tasks, Notes).
 - **One name for one thing**, in the app, in the server's messages and
-  in what an AI app is told: a place is called what the sidebar calls it.
+  in what an AI app is told: a place is called what the navigation calls it.
 - **A count says what it counts.** "6 tasks, 1 event", never "7 tasks".
 - **Nothing is out of sight without a word saying so.** A day in the
   month calendar shows four rows, or three and "4 more" (which opens
@@ -190,33 +444,36 @@ follows. Inside `cn()`, write `text-[11px]` instead.
 
 ## Shape
 
-- Controls: 8px corners (`rounded-lg`), 36px tall.
-- Surfaces: 12px (`rounded-xl`). Dialogs 16px. The sign-in card 20px.
-- **No shadows on things that sit on the page.** Cards and buttons are
-  flat. Only what floats — menus, popovers, dialogs, the undo toast — gets
-  `shadow-pop`.
+- **Round, like a hill.** The radii are variables: `rounded-lg` is 18px,
+  which makes a control 36px tall a pill; `rounded-xl` cards, `rounded-2xl`
+  menus, dialogs 28px. Tick boxes and icon buttons are circles.
+- **No shadows on things that sit on the page.** Only what floats (menus,
+  popovers, dialogs, the undo toast) gets `shadow-pop`; a cloud has a faint
+  one of its own.
 - Hairlines (`border-border-hairline`) do the dividing.
 
 ## Building blocks
 
 | Thing | Use |
 | --- | --- |
-| A list of rows | Wrap in `.ds-list`. One surface, hairlines between rows, no gaps. Rows bring no border or radius of their own. |
+| A list of rows | Wrap in `.ds-list`. Rows straight on the paper, hairlines between them, no box round them. Rows bring no border or radius of their own. |
 | A choice of a few (Day · Week · Month) | `.ds-seg` around `.ds-seg-item` buttons; mark the chosen one `aria-pressed="true"`. |
-| A card | `ui/Card`. |
-| A tick box | `ui/Checkbox` (pass `tone` for a priority-coloured ring). |
-| Buttons | `ui/Button`: `default` (ink in the light, sun in the dark), `outline`, `ghost`, `destructive`. Small square "add" buttons are `outline`. |
+| A card | `ui/Card`. Rare: on paper, a `.ds-list` is enough. |
+| A tick box | `ui/Checkbox`. |
+| Buttons | `ui/Button`, all pills: `default` (the red-orange flag in the light, moonlight in the dark), `outline`, `ghost`, `destructive`. Small "add" buttons are `outline` circles. |
 | An on/off switch | `ui/Switch` (`checked`, `onChange`, `label`). |
-| A page's top | `components/PageHeader.jsx` — title, sub-line, actions; it stays put while the page scrolls. `PageSearch` is its search button. Every quiet icon button in a header takes `headerIconButton` from the same file, so search, sort and the rest are one grey. |
+| A page's top | `components/PageHeader.jsx` — title, sub-line, actions, on the sky (on paper on a wide screen); it stays put while the page scrolls. `PageSearch` is its search button. Every quiet icon button in a header takes `headerIconButton` from the same file, so search, sort and the rest are one grey. |
 | The x that empties a box or removes a row | `ui/clear-button.jsx`: `ClearButton` (faint, red under the pointer). Every search box shows one once something is typed. |
+| Rows that can leave and come back (anything with Undo) | `ui/row-presence.jsx`: `RowPresence`, used where you'd use framer's `AnimatePresence`, which can lose a row that comes back just as it finishes leaving. |
 | A page inside Settings | `settings/parts.jsx`: `SettingsSection` (a quiet label over one surface), `SettingRow` (name left, control right) and `SettingsLink` on a `.ds-list`, `ReorderButtons`. Sentence-case labels; no card per row; no heading heavier than the label. |
-| A board that fills the screen | `pages/Groupings.jsx`: the page is exactly the screen's height, columns scroll inside themselves, and sideways wheel movement anywhere on the page is handed to the board (`useSidewaysScroll`). |
+| A board that fills the screen | `board/TagBoard.jsx`: the page is exactly the screen's height, columns scroll inside themselves, and sideways wheel movement anywhere on the page is handed to the board (`useSidewaysScroll`). |
 | Two columns with a divider you can drag | `ui/TwoPane` (Notes, the calendar's day view). |
-| A form in a dialog | `tasks/TaskForm/parts.jsx`: `FormDialog` (quiet heading, a body that scrolls, a footer that stays), `Field` (one property per line: label left, control right), `DateField` (the date button and its pop-up). The task form and the subtask form are both built from these. |
+| A form in a dialog | `tasks/TaskForm/parts.jsx`: `FormDialog` (quiet heading, a body that scrolls, a footer that stays), `Field` (one property per line: label left, control right), `DateField` (the date button and its pop-up). The task form and the subtask form are both built from these. `side` is a picture at its left on a wide screen: the task form's is `WhenHills`, the date as land; `top` is its shorter self (`WhenBand`) on a narrower one. |
 | A text box | `ui/Input`, `ui/Textarea`. 16px on phones (anything smaller makes iOS zoom the page), 14px from tablets up — the primitive does this, so don't set a size at the call site. No hand-rolled `<input>` borders, no native tick boxes: `ui/Checkbox` and `ui/Switch`. |
 | Rich text | `tasks/RichDescriptionEditor.jsx`. Its format bar arrives on first focus and then stays (quieter when you're elsewhere); its menus float in a portal so nothing can cut them off; on a touch screen the bar is one line that scrolls sideways. A link looks the same everywhere: ink, sun underline. |
 | Picking a date | `ui/Calendar`. The picked day is the only filled one; today is a small sun dot under its number. |
 | The logo | `components/Logo.jsx`. The PNG app icons are renders of `public/icon.svg`: `node scripts/render-icons.mjs`. |
+| Something went wrong | `components/Trouble.jsx`: a cloud over the sun, what happened, what to do. It uses no part that could itself be what broke. |
 
 ## While something loads
 
@@ -231,14 +488,16 @@ follows. Inside `cn()`, write `text-[11px]` instead.
 - A kept copy with rows in it is shown at once. An outline is for having
   nothing true to show.
 
+- Before the app itself is up, the sky it is about to open on (`Waking`
+  in `sky/Outdoors.jsx`), after a beat, so a quick start has no flash.
+
 ## Dark mode
 
-Not an inversion. The page is a warm near-black (`night-base`), never pure
-black; cards are one step lighter. The
-primary button becomes sun with ink text, which is where the brand shows
-most. Use the surface names (`bg-surface-card`, `border-border-hairline`)
-where you can — they swap by themselves — and `dark:` with a `night-*` name
-where you can't.
+Night, not an inversion: night paper (`night-card`), the same hills in
+starlight, never pure black. The main button becomes moonlight with ink
+words. Use the surface names (`bg-surface-card`, `border-border-hairline`)
+where you can, since they swap by themselves, and `dark:` with a `night-*`
+name where you can't.
 
 ## Nothing moves under the pointer
 
@@ -259,12 +518,20 @@ down for a moment; Playwright's own `click()` is too quick to catch this.
 
 ## What to avoid
 
-These are what the redesign removed. Putting them back undoes it.
-
-- A tinted, bordered, rounded card for every item in a list.
-- A different pastel per column, per section, per state.
-- Chips with borders around every tag and date.
-- Shadows on resting cards; outlines doubled up with rings.
+- A picture behind something you read or type on. Lists, notes and forms
+  are on paper or on one flat hill.
+- A picture that says something the words don't.
+- A gradient for a time of day that isn't the sun's own (`dayGradient`).
+- A tinted, bordered card for every item in a list; chips round every tag
+  and date; shadows on resting cards.
 - A second accent colour (purple for "repeats", blue for "today").
-- Pure black, or blue-grey, anywhere.
-- A gradient behind the page, and navigation centred across the top.
+- Pure black, or a grey that isn't ink.
+- Movement over, or in, what is being read. The picture may be alive: the
+  climber, the dog, the weather, the land sliding past on the way to a
+  page. Words, lists and controls stay where they are and ease only when
+  the person moves them. "Reduce motion" makes every scene a still
+  picture.
+- A figure or weather that costs a frame. A scene draws only while it can
+  be seen (`useStage`), and dragging the sun must stay smooth on a slow
+  phone: a component that says the hour is its own small component, so the
+  page around it isn't drawn again for each minute passed.

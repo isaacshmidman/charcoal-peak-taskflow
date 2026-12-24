@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { COLOR_OPTIONS, colorDot } from "@/lib/colors";
+import Flag from "@/components/tasks/Flag";
+import { COLOR_OPTIONS } from "@/lib/colors";
 import { ClearButton } from "@/components/ui/clear-button";
 import { ReorderButtons } from "./parts";
 
@@ -38,7 +39,7 @@ export default function PriorityRow({ p, idx, total, isEditing, onStartEdit, onS
   if (isEditing) {
     return (
       <div className="flex min-h-[2.75rem] items-center gap-2 py-1.5 pl-4 pr-2">
-        <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", colorDot[editColor] || colorDot.slate)} />
+        <Flag silent priority={{ color: editColor }} />
         <Input
           value={editName}
           onChange={(e) => setEditName(e.target.value)}
@@ -74,7 +75,7 @@ export default function PriorityRow({ p, idx, total, isEditing, onStartEdit, onS
       className="flex min-h-[2.75rem] items-center gap-3 py-1.5 pl-4 pr-2"
       onDoubleClick={onStartEdit}>
 
-      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", colorDot[p.color] || colorDot.slate)} />
+      <Flag silent priority={p} />
       <span className="text-sm font-medium text-ink-900 dark:text-ink-100 flex-1 min-w-0 break-words whitespace-normal">{p.name}</span>
 
       <ReorderButtons name={p.name} onUp={onMoveUp} onDown={onMoveDown} first={idx === 0} last={idx === total - 1} />

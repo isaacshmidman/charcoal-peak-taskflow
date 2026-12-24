@@ -42,6 +42,8 @@ export const G_SEQUENCES = {
   d: "/Completed", // d for "done"
   n: "/Notes",
   s: "/Settings",
+  m: "/Climb", // m for "mountain"
+  e: "/Expeditions",
 };
 
 /** How long a pending `g` prefix stays alive. */
@@ -75,8 +77,8 @@ export function isModalOpen() {
 }
 
 /**
- * Resolve a digit key (1–5) to a nav path following the user's SIDEBAR
- * ORDER (the same localStorage `navOrder` the sidebar renders from, less
+ * Resolve a digit key (1–5) to a nav path following the user's NAVIGATION
+ * ORDER (the same localStorage `navOrder` the navigation renders from, less
  * the places turned off), so 1 is always whatever is first on screen.
  *
  * @param {string} digit  "1".."5"

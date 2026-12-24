@@ -11,8 +11,16 @@
  * kept) and this page has to change with it.
  */
 import { Link } from "react-router-dom";
-import Logo from "@/components/Logo";
+import { OpenSky, Wordmark } from "@/components/sky/Outdoors";
+import { useWide } from "@/hooks/useWide";
 import { useAuth } from "@/lib/AuthContext";
+
+/** Low hills along the foot of the page's title. @type {import("@/components/sky/Scene").Hill[]} */
+const BAND = [
+  { on: 0, y: 800, amp: 60, seed: 31 },
+  { on: 1, y: 838, amp: 40, seed: 8 },
+  { on: 2, y: 866, amp: 24, seed: 14, trees: 30, treeHeight: 24 },
+];
 
 const UPDATED = "17 November 2026";
 
@@ -32,19 +40,22 @@ function Contact() {
  * @param {{ title: string, children: import("react").ReactNode, other: { to: string, label: string } }} props
  */
 function LegalPage({ title, children, other }) {
+  const wide = useWide();
   return (
-    <div className="min-h-screen px-4 py-10">
-      <article className="mx-auto max-w-2xl text-ink-700 dark:text-ink-300">
-        <Link to="/" className="mb-8 inline-flex items-center gap-2.5">
-          <Logo size={30} title="" />
-          <span className="text-lg font-semibold tracking-tight text-ink-900 dark:text-ink-100">Zephyrly</span>
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 dark:text-ink-100">{title}</h1>
-        <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Last updated {UPDATED}</p>
-        <div className="mt-6 space-y-6 text-sm leading-6 [&_h2]:mb-1.5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-ink-900 dark:[&_h2]:text-ink-100 [&_li]:ml-5 [&_li]:list-disc [&_ul]:space-y-1">
+    <div className="min-h-screen">
+      <header className="on-sky relative overflow-hidden px-5 pb-24 pt-6 sm:pb-28">
+        <OpenSky hills={BAND} size={wide ? 56 : 38} top={wide ? 26 : 17} bottom={wide ? 64 : 21} from={wide ? 76 : 62} to={92} birds={false} />
+        <div className="relative mx-auto max-w-2xl">
+          <Wordmark link />
+          <h1 className="mt-7 text-[2.5rem] font-semibold leading-none tracking-[-0.035em] text-ink-900 dark:text-ink-100 sm:text-[3.25rem]">{title}</h1>
+          <p className="mt-3 text-sm text-ink-600 dark:text-ink-300">Last updated {UPDATED}</p>
+        </div>
+      </header>
+      <article className="mx-auto max-w-2xl px-5 pb-14 pt-2 text-ink-700 dark:text-ink-300">
+        <div className="mt-6 space-y-6 text-base leading-7 [&_h2]:mb-1.5 [&_h2]:text-xl [&_h2]:tracking-tight [&_h2]:font-semibold [&_h2]:text-ink-900 dark:[&_h2]:text-ink-100 [&_li]:ml-5 [&_li]:list-disc [&_ul]:space-y-1">
           {children}
         </div>
-        <p className="mt-10 border-t border-border-hairline pt-4 text-xs text-ink-500 dark:text-ink-400">
+        <p className="mt-10 border-t border-border-hairline pt-4 text-sm text-ink-500 dark:text-ink-400">
           <Link to={other.to} className="underline underline-offset-2">
             {other.label}
           </Link>

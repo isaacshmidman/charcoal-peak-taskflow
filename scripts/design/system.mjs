@@ -15,7 +15,7 @@ const TITLE = "Zephyrly (from the code)";
 const COMPONENTS = {
   Button: {
     group: "Controls", height: 72,
-    about: "The one button. `default` is ink in the light and sun in the dark; `outline`, `ghost`, `secondary`, `destructive` and `link` are the quieter and louder ones. Sizes: default, sm, lg, icon.",
+    about: "The one button. `default` is the red-orange flag in the light and moonlight in the dark; `outline`, `ghost`, `secondary`, `destructive` and `link` are the quieter and louder ones. Sizes: default, sm, lg, icon.",
     props: "variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link'; size?: 'default' | 'sm' | 'lg' | 'icon'; disabled?: boolean; children?: React.ReactNode",
     show: "['default','outline','secondary','ghost','destructive'].map((v) => h(Z.Button, { key: v, variant: v }, v[0].toUpperCase() + v.slice(1)))",
   },
@@ -63,7 +63,7 @@ const COMPONENTS = {
   },
   Card: {
     group: "Display", height: 150,
-    about: "One flat surface with a hairline and a 12px corner. No shadow. Holds CardHeader, CardTitle and CardContent.",
+    about: "One flat surface with a hairline and an 18px corner. No shadow. Holds CardHeader, CardTitle and CardContent.",
     props: "children?: React.ReactNode",
     show: "h(Z.Card, { style: { width: 340 } }, h(Z.CardHeader, {}, h(Z.CardTitle, {}, 'This week')), h(Z.CardContent, {}, 'Five tasks, two events.'))",
   },
@@ -87,12 +87,17 @@ const COMPONENTS = {
   },
 };
 
-/** `--name: value; / * comment * /` lines of one block of a stylesheet. */
+/** "255 200 74", the three numbers a colour of a scale is kept as (`--sun-400-c`), as "#ffc84a". */
+const hexOf = (numbers) => `#${numbers.split(" ").map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
+
+/** `--name: value; / * comment * /` lines of a stylesheet's blocks for one selector, taken together. */
 function variables(css, selector) {
-  const start = css.indexOf(`\n${selector} {`);
-  const block = css.slice(start, css.indexOf("\n}", start));
+  const block = css.split(`\n${selector} {`).slice(1).map((rest) => rest.slice(0, rest.indexOf("\n}"))).join("\n");
   return [...block.matchAll(/--([\w-]+):\s*([^;]+);[ \t]*(?:\/\*\s*(.*?)\s*\*\/)?/g)]
-    .map(([, name, value, note]) => ({ name, value: value.replaceAll(/\s+/g, " ").trim(), note }));
+    .map(([, name, value, note]) => ({ name, value: value.replaceAll(/\s+/g, " ").trim(), note }))
+    .map((entry) => (/-c$/.test(entry.name) && /^\d+ \d+ \d+$/.test(entry.value)
+      ? { name: entry.name.slice(0, -2), value: hexOf(entry.value), note: entry.note?.replace(/^#\w+\s*/, "") }
+      : entry));
 }
 
 const isColour = (value) => /^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(value);
@@ -100,13 +105,15 @@ const isColour = (value) => /^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(value);
 /** src/styles/zephyrly.css as the design system's tokens. Exported for its test. */
 export function tokensFrom(css) {
   const light = variables(css, ":root");
-  const dark = new Map(variables(css, ".dark").map((entry) => [entry.name, entry.value]));
+  const dark = new Map([...variables(css, "html.dark"), ...variables(css, ".dark")]
+    .filter(({ value }) => isColour(value) || /^var\(--[\w-]+\)$/.test(value))
+    .map(({ name, value }) => [name, value]));
   const alias = (value) => value.replace(/^var\(--([\w-]+)\)$/, "{$1}");
   const known = new Set();
   const colours = [];
   for (const { name, value, note } of light) {
     const target = /^\{(.+)\}$/.exec(alias(value))?.[1];
-    if (!isColour(value) && !known.has(target)) continue;
+    if (known.has(name) || (!isColour(value) && !known.has(target))) continue;
     known.add(name);
     const inDark = dark.get(name);
     colours.push({
@@ -122,16 +129,16 @@ export function tokensFrom(css) {
     color: { themes: [{ id: "light", name: "Light" }, { id: "dark", name: "Dark" }], tokens: colours },
     type: {
       fonts: [
-        { family: "Hanken Grotesk", file: "fonts/hanken-grotesk-latin.woff2", weight: "100 900" },
+        { family: "Jost", file: "fonts/jost-latin.woff2", weight: "100 900" },
       ],
-      families: { sans: '"Hanken Grotesk", ui-sans-serif, system-ui, sans-serif' },
+      families: { sans: '"Jost", ui-sans-serif, system-ui, sans-serif' },
       // Named after the classes the app itself uses, so a style picked on
       // the canvas is a class that exists in the code.
       groups: [{
         name: "Text", family: "sans",
         styles: [
-          { name: "ds-page-title", fontSize: "1.375rem", lineHeight: 1.2, fontWeight: 650, letterSpacing: "-0.02em", usage: "The title of a page." },
-          { name: "ds-page-sub", fontSize: "0.8125rem", lineHeight: 1.5, fontWeight: 400, usage: "The line under a page's title." },
+          { name: "ds-page-title", fontSize: "2.75rem", lineHeight: 1.08, fontWeight: 600, letterSpacing: "-0.035em", usage: "The title of a page." },
+          { name: "ds-page-sub", fontSize: "0.9375rem", lineHeight: 1.5, fontWeight: 400, usage: "The line under a page's title." },
           { name: "text-sm", fontSize: "14px", lineHeight: "20px", fontWeight: 400, usage: "Body text and task titles." },
           { name: "text-xs", fontSize: "12px", lineHeight: "16px", fontWeight: 400, usage: "Dates, tags, counts." },
         ],

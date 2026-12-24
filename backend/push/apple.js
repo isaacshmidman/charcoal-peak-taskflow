@@ -11,6 +11,7 @@ import {
   deleteEvent as deleteAppleEvent,
   eventHrefForUid,
 } from "../providers/apple-calendar.js";
+import { taskEnd } from "../lib/task-times.js";
 import { taskToRruleLine } from "../recurrence-rrule.js";
 import { lookupPriorityColor, colorNameToHex } from "../priority-color.js";
 import { parseTaskTime, addOneDay } from "./shape.js";
@@ -167,10 +168,8 @@ function buildAppleStartEnd(task, tz) {
   }
   const startStr = toLocalIcsDateTime(task.due_date, startMins);
   const endMins = task.task_end_time ? parseTaskTime(task.task_end_time) : null;
-  const endStr = toLocalIcsDateTime(
-    task.due_date,
-    endMins != null && endMins > startMins ? endMins : startMins + 60
-  );
+  // Past midnight when the task runs into the next day.
+  const endStr = toLocalIcsDateTime(task.due_date, taskEnd(startMins, endMins));
   return {
     start: { dateTime: startStr, tzid: tz },
     end: { dateTime: endStr, tzid: tz },

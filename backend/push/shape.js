@@ -5,6 +5,7 @@
  * Called by the Google branch of the runner (push/google.js) and by
  * the backfill-pushes one-shot script.
  */
+import { taskEnd } from "../lib/task-times.js";
 import { taskToRruleLine } from "../recurrence-rrule.js";
 
 /**
@@ -60,9 +61,8 @@ export function taskToEventBody(task, timeZone, colorId) {
   const startMins = parseTaskTime(task.task_time);
   if (startMins == null) return null;
   const endParsed = parseTaskTime(task.task_end_time);
-  const endMins = endParsed != null && endParsed > startMins
-    ? endParsed
-    : startMins + 60;
+  // Past midnight when the task runs into the next day.
+  const endMins = taskEnd(startMins, endParsed);
   const startDt = isoFromDateAndMinutes(task.due_date, startMins);
   const endDt = isoFromDateAndMinutes(task.due_date, endMins);
   if (!startDt || !endDt) return null;

@@ -2,8 +2,7 @@ import { useState, useEffect } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Check, CalendarDays, Repeat } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { colorBg, colorEdge, isDarkColor, mixHexColor } from "@/lib/colors";
-import { useTheme } from "@/lib/ThemeProvider";
+import { colorBg, colorEdge, isDarkColor } from "@/lib/colors";
 import { isReadOnlyTask } from "@/lib/task-filters";
 
 /** @typedef {import("@/types/tasks").TaskRecord & { source_kind?: string | null, source_color_hex?: string | null }} TaskRecord */
@@ -27,10 +26,12 @@ import { isReadOnlyTask } from "@/lib/task-filters";
  *   onClick: (task: TaskRecord) => void,
  *   onToggleDone?: (task: TaskRecord) => void,
  *   fillHeight?: boolean,
- * }} props
+ *   goesOn?: boolean,
+ *   began?: boolean,
+ * }} props   goesOn: it carries on into the next day; began: this is the
+ *   rest of one that began the night before, which is dragged from there.
  */
-export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDone, fillHeight = false }) {
-  const { isDark } = useTheme();
+export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDone, fillHeight = false, goesOn = false, began = false }) {
   const priority = priorities.find((p) => p.id === task.priority_id);
   const colorKey = priority?.color || "slate";
   const isRecurring =
@@ -50,16 +51,17 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
   // a drop would move Zephyrly's copy while the real event stays put.
   const readOnly = isReadOnlyTask(task);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `task-${task.id}`,
+    id: `task-${task.id}${began ? "-rest" : ""}`,
     data: { taskId: task.id, task },
-    disabled: readOnly,
+    disabled: readOnly || began,
   });
 
   const dark = sourceHex ? false : isDarkColor(colorKey);
   // A connected calendar's own colour, thinned into the surface it sits on
-  // (night-card in the dark) so it reads like the priority tints beside it.
-  const hexBg = sourceHex ? mixHexColor(sourceHex, isDark ? "#1b1a17" : "#ffffff", isDark ? 0.26 : 0.16) : null;
-  const hexBorder = sourceHex ? mixHexColor(sourceHex, isDark ? "#1b1a17" : "#ffffff", isDark ? 0.42 : 0.3) : null;
+  // (paper, night paper, or the hill of its week) so it reads like the
+  // priority tints beside it. `--tint` is more of it in the dark (index.css).
+  const hexBg = sourceHex ? `color-mix(in srgb, ${sourceHex} var(--tint), var(--chip))` : null;
+  const hexBorder = sourceHex ? `color-mix(in srgb, ${sourceHex} calc(var(--tint) * 1.75), var(--chip))` : null;
 
   return (
     <div
@@ -72,9 +74,12 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
         onClick(task);
       }}
       className={cn(
-        "group relative rounded border border-l-2 px-1.5 py-0.5 flex gap-1 cursor-pointer",
+        "group relative rounded-md border border-l-[3px] px-1.5 py-0.5 flex gap-1 cursor-pointer",
         fillHeight ? "items-start h-full" : "items-center",
-        "text-[10px] leading-tight select-none touch-none",
+        // Open where the day's edge cuts it: it doesn't end or begin there.
+        goesOn && "rounded-b-none border-b-0",
+        began && "rounded-t-none border-t-0",
+        "text-[11px] leading-[1.35] select-none touch-none",
         // Hex-source tasks override Tailwind palette via inline style below.
         !sourceHex && (colorBg[colorKey] || colorBg.slate),
         !sourceHex && (colorEdge[colorKey] || colorEdge.slate),
@@ -89,7 +94,7 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
           ? { backgroundColor: hexBg, borderColor: hexBorder, borderLeftColor: sourceHex }
           : undefined
       }
-      title={task.title}
+      title={goesOn ? `${task.title} (goes on into the next day)` : began ? `${task.title} (since the night before)` : task.title}
     >
       {isExternalEvent && !showCheckbox && (
         <CalendarDays
@@ -120,7 +125,7 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
             onToggleDone(task);
           }}
           className={cn(
-            "absolute right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-sm border outline-none transition-opacity",
+            "absolute right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border outline-none transition-opacity",
             "focus-visible:ring-2 focus-visible:ring-ink-500 dark:focus-visible:ring-ink-300",
             fillHeight ? "top-0.5" : "top-1/2 -translate-y-1/2",
             isDone

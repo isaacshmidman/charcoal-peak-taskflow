@@ -31,9 +31,11 @@ import RepeatFields from "./RepeatFields.jsx";
 import { Field, FormDialog } from "./parts.jsx";
 import TimeFields from "./TimeFields.jsx";
 import TagsField from "./TagsField.jsx";
+import WhenHills, { WhenBand } from "./WhenHills.jsx";
 import SubtasksField from "./SubtasksField.jsx";
 import AttachmentsField, { attachToNewTask } from "../AttachmentsField.jsx";
 import { showDeleteToast } from "../DeleteToast.jsx";
+import { useWide } from "@/hooks/useWide";
 import { useAutosave } from "@/hooks/useAutosave";
 import { isReadOnlyTask } from "@/lib/task-filters";
 import ReminderField from "./ReminderField.jsx";
@@ -58,6 +60,7 @@ const defaultTask = {
 
 export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete, parentId, existingSubtasks = [], onToggleSubtask, onDeleteSubtask, onEditSubtask, defaultDueDate, defaultTaskTime, initialDraft }) {
   const [form, setForm] = useState(defaultTask);
+  const wide = useWide();
   const [showEndDate, setShowEndDate] = useState(false);
   // Frozen at open: true when editing an existing task. Drives the button
   // label so it never flips to "Create task" during the close animation
@@ -259,6 +262,8 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       title={heading}
       testid="task-form-dialog"
       focusTitle={!task}
+      side={!isReadOnly && wide ? <WhenHills value={form.due_date} onChange={(due_date) => setForm((f) => ({ ...f, due_date }))} /> : null}
+      top={!isReadOnly && !wide ? <WhenBand value={form.due_date} onChange={(due_date) => setForm((f) => ({ ...f, due_date }))} /> : null}
       // Mod+Enter closes (the task is already autosaved) from anywhere
       // in the form — including inside the rich-text description.
       onKeyDown={(e) => {

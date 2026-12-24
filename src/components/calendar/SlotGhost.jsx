@@ -15,7 +15,8 @@ import { slotLabel } from "./useEmptySlotClick";
  */
 export default function SlotGhost({ minutes, endMinutes, hourHeight, variant = "hover" }) {
   if (minutes == null) return null;
-  const end = endMinutes ?? minutes + 60;
+  // Never past the foot of the day: what runs over midnight shows on the next.
+  const end = Math.min(24 * 60, endMinutes ?? minutes + 60);
   const drop = variant === "drop";
   return (
     <div

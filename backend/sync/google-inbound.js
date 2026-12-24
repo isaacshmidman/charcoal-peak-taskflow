@@ -10,6 +10,7 @@ import { clearCalendarSyncToken, markCalendarSyncResult } from "../integrations.
 import { markWindowRead, windowIsDue } from "./window.js";
 import { createEntityRecord, updateEntityRecord } from "../store.js";
 import { pushIsWaiting } from "../push.js";
+import { endFitsTask } from "../lib/task-times.js";
 import { parseRruleValueToTaskRecurrence } from "../recurrence-rrule.js";
 import { classifyCalendarItem } from "./classify.js";
 import { log } from "../log.js";
@@ -247,7 +248,7 @@ export function mapGoogleEventToTaskInput(event, calendarRow) {
     task_time = formatTaskTimeInTz(startDt, tz);
     if (event.end && event.end.dateTime) {
       const endDt = new Date(event.end.dateTime);
-      if (!Number.isNaN(endDt.getTime()) && formatYmdInTz(endDt, tz) === due_date) {
+      if (!Number.isNaN(endDt.getTime()) && endFitsTask(startDt, endDt, due_date, formatYmdInTz(endDt, tz))) {
         task_end_time = formatTaskTimeInTz(endDt, tz);
       }
     }

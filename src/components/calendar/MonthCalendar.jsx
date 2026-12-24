@@ -10,6 +10,9 @@ import { isSameMonth } from "date-fns/isSameMonth";
 import { startOfDay } from "date-fns/startOfDay";
 import { startOfMonth } from "date-fns/startOfMonth";
 import { startOfWeek } from "date-fns/startOfWeek";
+import Company from "@/components/company/Company";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Ridge } from "@/components/sky/Scene";
 import { cn } from "@/lib/utils";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
@@ -65,15 +68,14 @@ function DayCell({
       ref={setNodeRef}
       onClick={handleEmptyClick}
       className={cn(
-        // No border of its own: the grid's 1px gaps over a hairline-coloured
-        // ground draw the lines between days.
-        "flex flex-col p-1 min-h-[5.5rem] transition-colors cursor-pointer",
-        inMonth ? "bg-surface-card" : "bg-ink-50 dark:bg-night-base",
-        isOver && "bg-sun-100 dark:bg-sun-400/15"
+        // No lines between days: a week is one hill, and the days stand on it.
+        "relative flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
+        !inMonth && "opacity-55",
+        isOver && "rounded-lg bg-sun-300/30 dark:bg-sun-400/25"
       )}
     >
       <div
-        className="flex items-center justify-end mb-1"
+        className="mb-1 flex items-center"
         onClick={handleEmptyClick}
       >
         {/* The date opens that day; the empty space around it adds a task. */}
@@ -84,12 +86,12 @@ function DayCell({
           title="Open this day"
           data-testid={`month-day-${dateStr}`}
           className={cn(
-            "text-[11px] tabular-nums leading-none w-5 h-5 flex items-center justify-center rounded-full outline-none transition-colors",
+            "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none outline-none transition-colors sm:text-[17px]",
             isToday
-              ? "bg-sun-400 text-ink-900 font-semibold hover:bg-sun-300 focus-visible:bg-sun-300"
+              ? "bg-sun-400 text-ink-900 shadow-[0_0_0_5px_rgb(255_200_74/0.28)] hover:bg-sun-300 focus-visible:bg-sun-300"
               : inMonth
-              ? "text-ink-500 hover:bg-selected hover:text-ink-900 focus-visible:bg-selected dark:text-ink-400 dark:hover:text-ink-100"
-              : "text-ink-300 hover:bg-selected hover:text-ink-700 focus-visible:bg-selected dark:text-ink-600 dark:hover:text-ink-300"
+              ? "text-ink-900 hover:bg-selected focus-visible:bg-selected dark:text-ink-50"
+              : "font-medium text-ink-800 hover:bg-selected focus-visible:bg-selected dark:text-ink-200"
           )}
         >
           {format(date, "d")}
@@ -178,19 +180,54 @@ export default function MonthCalendar({
     return map;
   }, [tasks]);
 
+  // The weeks, each a hill: this week the nearest and darkest, the others
+  // paler the farther they are from it, either way.
+  const weeks = useMemo(() => {
+    const thisWeek = startOfWeek(today, { weekStartsOn: 0 });
+    return Array.from({ length: days.length / 7 }, (_, i) => {
+      const week = days.slice(i * 7, i * 7 + 7);
+      const away = Math.abs(Math.round((week[0].getTime() - thisWeek.getTime()) / (7 * 24 * 60 * 60 * 1000)));
+      return { days: week, land: away === 0 ? 4 : away === 1 ? 3 : away === 2 ? 1 : 0 };
+    });
+  }, [days, today]);
+
+  const phone = useIsMobile();
+  // The climber stands on this week, at today, or as near to it as the week
+  // before has a day with nothing on it for them to stand up into.
+  const standing = useMemo(() => {
+    const at = weeks.findIndex((week) => week.land === 4);
+    const over = weeks[at - 1]?.days;
+    return [0, 1, 2, 3, 4, 5, 6]
+      .filter((day) => !over || !tasksByDate.get(toDateStr(over[day]))?.length)
+      .sort((a, b) => Math.abs(a - today.getDay()) - Math.abs(b - today.getDay()))[0];
+  }, [weeks, tasksByDate, today]);
+
   const weekDayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-7 text-xs font-medium text-ink-500 dark:text-ink-400">
+    <div className="on-sky -mx-[var(--gutter)] flex flex-1 flex-col">
+      <div className="relative z-10 grid grid-cols-7 px-[calc(var(--gutter)-0.375rem)] text-[13px] font-medium text-ink-700 dark:text-ink-200">
         {weekDayLabels.map((l) => (
-          <div key={l} className="text-center py-1">
+          <div key={l} className="px-2 py-1">
             {l}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-border-hairline bg-[var(--border-hairline)]">
-        {days.map((d) => {
+      <div className="mt-12 flex flex-1 flex-col sm:mt-16">
+        {weeks.map((week, index) => (
+          <div
+            key={toDateStr(week.days[0])}
+            className={cn(
+              "land relative grid grid-cols-7 px-[calc(var(--gutter)-0.375rem)] pt-1",
+              `land-${week.land}`,
+              week.land >= 2 && "dark",
+              // The last hill is the foreground: it runs to the bottom of the screen.
+              index === weeks.length - 1 && "flex-1 content-start pb-6 max-sm:pb-24",
+            )}
+          >
+            <Ridge on={week.land} seed={5 + index * 7} height={30} trees={week.land === 4 ? 30 : week.land === 3 ? 14 : 0} treeHeight={20} />
+            {week.land === 4 && standing != null && <Company doing="lookout" on={4} seed={5 + index * 7} height={30} spot={0.03 + ((standing + (phone ? 0.45 : 0.62)) / 7) * 0.94} size={phone ? 0.5 : 0.62} pressable={false} />}
+            {week.days.map((d) => {
           const ds = toDateStr(d);
           const dayTasks = tasksByDate.get(ds) || [];
           return (
@@ -207,7 +244,9 @@ export default function MonthCalendar({
               onOpenDay={onOpenDay}
             />
           );
-        })}
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );

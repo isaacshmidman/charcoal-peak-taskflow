@@ -3,7 +3,8 @@
  * @file The phone's navigation: a bar along the bottom with a word under
  * every icon. The first three places in the person's order get a tab,
  * adding sits in the middle under the thumb, and More holds the rest:
- * the other places, tags, Recently deleted and Settings.
+ * search, the other places, tags, Recently deleted and Settings, as a
+ * small landscape standing on the bar.
  *
  * The bar is 73px tall (8 + 44 + 20 + the hairline). Pages that fill the
  * screen exactly (the board, Notes, the calendar) subtract that number,
@@ -11,10 +12,13 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, Hash, Plus, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, Map as MapIcon, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { unfoldMap } from "@/lib/climb/unfold";
+import { TabRidge } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
 
 /** How many places get a tab of their own. */
@@ -23,11 +27,23 @@ const TABS = 3;
 const TAGS_SHOWN = 6;
 
 const tab = "flex h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] touch-manipulation transition-colors";
-const tabOn = "font-semibold text-ink-900 dark:text-ink-50";
-const tabOff = "font-medium text-ink-400 dark:text-ink-500";
-const moreRow = "flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm text-ink-700 dark:text-ink-200";
+const tabOn = "font-semibold text-sun-300";
+const tabOff = "font-medium text-ink-300";
+const moreRow = "flex h-11 min-w-0 items-center gap-3 rounded-full px-3 text-[17px] font-medium text-ink-900 dark:text-ink-50";
+const moreOn = "bg-chosen text-chosen-foreground dark:text-chosen-foreground";
+const moreCount = "text-sm font-normal tabular-nums opacity-70";
 
-export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel }) {
+/** One hill of More. */
+function MoreHill({ on, seed, trees = 0, className, children }) {
+  return (
+    <div className={cn("land relative px-3 pb-8 pt-0.5", `land-${on}`, on >= 2 && "dark", className)}>
+      <Ridge on={on} seed={seed} width={420} height={26} trees={trees} treeHeight={20} />
+      {children}
+    </div>
+  );
+}
+
+export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel, onSearch }) {
   const { pathname, search } = useLocation();
   const tag = useTagFilter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -66,17 +82,18 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
   return (
     <nav
       aria-label="Main"
-      data-testid="phone-tabs"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border-hairline bg-surface-page/95 px-2 pb-5 pt-2 backdrop-blur-xl sm:hidden"
+      // The ground: the darkest, nearest hill, whatever the theme.
+      className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden"
     >
-      <div className="grid grid-cols-5 items-center">
+      <TabRidge />
+      <div data-testid="phone-tabs" className="grid grid-cols-5 items-center">
         {left.map(renderTab)}
         {gap(2 - left.length)}
         <button
           type="button"
           onClick={onAdd}
           aria-label={addLabel}
-          className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground touch-manipulation transition-transform active:scale-95"
+          className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform active:scale-95"
         >
           <Plus className="h-5 w-5" />
         </button>
@@ -93,52 +110,80 @@ export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags 
             side="top"
             align="end"
             sideOffset={12}
-            className="max-h-[70dvh] w-60 overflow-y-auto rounded-xl border-border-hairline bg-surface-card p-1.5"
+            collisionPadding={8}
+            className="flex max-h-[min(78dvh,var(--radix-popover-content-available-height))] w-[calc(100vw-1rem)] max-w-[26rem] flex-col overflow-y-auto overflow-x-hidden rounded-[1.75rem] border-0 p-0"
           >
-            {others.map((item) => (
-              <Link
-                key={item.path}
-                to={item.to}
-                // As with a tab: the place you're already in goes back to its top level.
-                onClick={() => window.dispatchEvent(new Event(`navClicked:${item.path}`))}
-                aria-label={item.label}
-                className={cn(moreRow, current === item.path && !tag && "bg-selected font-medium")}
+            <div className="on-sky relative shrink-0 px-4 pb-14 pt-3" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}>
+              <Stars />
+              <Journey size={30} top={62} bottom={74} from={60} to={88} glow={0.7} />
+              <Birds style={{ left: "30%", bottom: "14%" }} />
+              <button
+                type="button"
+                // Once this has closed and given the focus back.
+                onClick={() => { setMoreOpen(false); setTimeout(onSearch, 50); }}
+                className="relative flex h-11 w-full items-center gap-3 border-b-2 border-ink-900 px-1 text-left text-[17px] text-ink-800 dark:border-ink-200 dark:text-ink-200"
               >
-                <item.icon className="h-[18px] w-[18px] text-ink-500 dark:text-ink-400" />
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {counts.byPath[item.path] > 0 && <span className="text-xs tabular-nums text-ink-400 dark:text-ink-500">{counts.byPath[item.path]}</span>}
-              </Link>
-            ))}
-            {showTags && counts.tags.length > 0 && (
-              <>
-                <p className="px-2.5 pb-1 pt-3 text-[11px] font-medium text-ink-400 dark:text-ink-500">Tags</p>
-                {counts.tags.slice(0, TAGS_SHOWN).map(({ tag: name, count }) => (
-                  <Link
-                    key={name}
-                    to={taskPagePath(tagsTo, name)}
-                    aria-label={`Tag ${name}`}
-                    className={cn(moreRow, onTaskPage && tag === name && "bg-selected font-medium")}
-                  >
-                    <Hash className="h-4 w-4 text-ink-400 dark:text-ink-500" />
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    {count > 0 && <span className="text-xs tabular-nums text-ink-400 dark:text-ink-500">{count}</span>}
-                  </Link>
-                ))}
-              </>
+                <Search className="h-[18px] w-[18px]" />
+                Search everything
+              </button>
+            </div>
+            {others.length > 0 && (
+              <MoreHill on={1} seed={8}>
+                {others.map((item) => {
+                  const on = current === item.path && !tag;
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.to}
+                      // As with a tab: the place you're already in goes back to its top level.
+                      onClick={() => window.dispatchEvent(new Event(`navClicked:${item.path}`))}
+                      aria-label={item.label}
+                      className={cn(moreRow, on && moreOn)}
+                    >
+                      <item.icon className="h-5 w-5 opacity-80" />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {counts.byPath[item.path] > 0 && <span className={moreCount}>{counts.byPath[item.path]}</span>}
+                    </Link>
+                  );
+                })}
+              </MoreHill>
             )}
-            <div className="my-1.5 h-px bg-border-hairline" />
-            <Link to="/RecentlyDeleted" className={cn(moreRow, pathname === "/RecentlyDeleted" && "bg-selected font-medium")}>
-              <Trash2 className="h-[18px] w-[18px] text-ink-500 dark:text-ink-400" />
-              Recently deleted
-            </Link>
-            <Link
-              to="/Settings"
-              onClick={() => window.dispatchEvent(new Event("settingsNavClicked"))}
-              className={cn(moreRow, pathname === "/Settings" && "bg-selected font-medium")}
-            >
-              <Settings className="h-[18px] w-[18px] text-ink-500 dark:text-ink-400" />
-              Settings
-            </Link>
+            {showTags && counts.tags.length > 0 && (
+              <MoreHill on={3} seed={22} trees={7}>
+                <p className="px-3 pb-0.5 text-[15px] font-medium text-ink-200">Tags</p>
+                <div className="grid grid-cols-2 gap-x-2">
+                  {counts.tags.slice(0, TAGS_SHOWN).map(({ tag: name, count }) => (
+                    <Link
+                      key={name}
+                      to={taskPagePath(tagsTo, name)}
+                      aria-label={`Tag ${name}`}
+                      className={cn(moreRow, onTaskPage && tag === name && moreOn)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      {count > 0 && <span className={moreCount}>{count}</span>}
+                    </Link>
+                  ))}
+                </div>
+              </MoreHill>
+            )}
+            <MoreHill on={5} seed={13} className="pb-3">
+              <button type="button" onClick={() => { setMoreOpen(false); unfoldMap(); }} className={cn(moreRow, "w-full text-left")}>
+                <MapIcon className="h-5 w-5 opacity-80" />
+                Unfold the map
+              </button>
+              <Link to="/RecentlyDeleted" className={cn(moreRow, pathname === "/RecentlyDeleted" && moreOn)}>
+                <Trash2 className="h-5 w-5 opacity-80" />
+                Recently deleted
+              </Link>
+              <Link
+                to="/Settings"
+                onClick={() => window.dispatchEvent(new Event("settingsNavClicked"))}
+                className={cn(moreRow, pathname === "/Settings" && moreOn)}
+              >
+                <Settings className="h-5 w-5 opacity-80" />
+                Settings
+              </Link>
+            </MoreHill>
           </PopoverContent>
         </Popover>
       </div>

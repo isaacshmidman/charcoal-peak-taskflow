@@ -48,7 +48,7 @@ The rules:
 
 A page that throws while drawing used to leave a blank white screen.
 Now `components/ErrorBoundary.jsx` shows what happened and a way out
-(one round the page, inside the frame, so the sidebar stays; one round
+(one round the page, inside the frame, so the navigation stays; one round
 everything). The break is reported to this server, not to an outside
 service: `POST /api/apps/:appId/client-errors` writes one line to the log
 and stores nothing.

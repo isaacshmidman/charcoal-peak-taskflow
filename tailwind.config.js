@@ -4,7 +4,8 @@ const defaultTheme = require("tailwindcss/defaultTheme");
 module.exports = {
     darkMode: ["class"],
     content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
-    safelist: ["xs:hidden"],
+    // `land-3` and its like are written with the hill's number put in (src/index.css).
+    safelist: ["xs:hidden", "land-0", "land-1", "land-2", "land-3", "land-4", "land-5"],
   theme: {
   	extend: {
       screens: {
@@ -13,7 +14,7 @@ module.exports = {
       fontFamily: {
         // Brand typeface (self-hosted; @font-face in src/styles/zephyrly.css).
         // Preflight applies fontFamily.sans to <html>, so this restyles the app.
-        sans: ['"Hanken Grotesk"', ...defaultTheme.fontFamily.sans],
+        sans: ['"Jost"', '"Futura"', '"Century Gothic"', ...defaultTheme.fontFamily.sans],
       },
       fontSize: {
         // Zephyrly micro sizes — named forms of the text-[10px]/text-[11px]
@@ -29,36 +30,36 @@ module.exports = {
         'sun-gradient': 'var(--sun-gradient)',
       },
   		borderRadius: {
+  			// Round, like everything on a hill. A control 36px tall is a pill at `lg`.
+  			'2xl': 'var(--radius-2xl)',
+  			xl: 'var(--radius-xl)',
   			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			md: 'calc(var(--radius) - 8px)',
+  			sm: 'calc(var(--radius) - 12px)'
   		},
   		colors: {
-  			// The Zephyrly palette (src/styles/zephyrly.css). `ink` is the warm
-  			// neutral, `sun` the brand yellow, `night` the dark-mode surfaces.
-  			// Written as rgb(… / <alpha-value>) so opacity modifiers work
-  			// (bg-ink-900/5).
+  			// The Zephyrly palette (src/styles/zephyrly.css). `ink` is the deep
+  			// green of words and lines, `sun` the yellow of done and now, `night`
+  			// the dark-mode surfaces. Variables, so any part of a page can be
+  			// dark; three numbers each, so opacity works (bg-ink-900/5).
   			ink: {
-  				50: '#fafaf7', 100: '#f3f2ed', 200: '#e7e5de', 300: '#d4d1c8', 400: '#98948a',
-  				500: '#77736a', 600: '#5a564e', 700: '#423f39', 800: '#2a2824', 900: '#1a1915', 950: '#100f0d',
+  				50: 'rgb(var(--ink-50-c) / <alpha-value>)', 100: 'rgb(var(--ink-100-c) / <alpha-value>)', 200: 'rgb(var(--ink-200-c) / <alpha-value>)', 300: 'rgb(var(--ink-300-c) / <alpha-value>)', 400: 'rgb(var(--ink-400-c) / <alpha-value>)', 500: 'rgb(var(--ink-500-c) / <alpha-value>)', 600: 'rgb(var(--ink-600-c) / <alpha-value>)', 700: 'rgb(var(--ink-700-c) / <alpha-value>)', 800: 'rgb(var(--ink-800-c) / <alpha-value>)', 900: 'rgb(var(--ink-900-c) / <alpha-value>)', 950: 'rgb(var(--ink-950-c) / <alpha-value>)',
   			},
   			sun: {
-  				50: '#fffdeb', 100: '#fff9c7', 200: '#fff29a', 300: '#fbe96a', 400: '#f3e23f',
-  				500: '#e3cb1b', 600: '#bda010', 700: '#8c750c', 800: '#69580f', 900: '#493e10', 950: '#2a2409',
+  				50: 'rgb(var(--sun-50-c) / <alpha-value>)', 100: 'rgb(var(--sun-100-c) / <alpha-value>)', 200: 'rgb(var(--sun-200-c) / <alpha-value>)', 300: 'rgb(var(--sun-300-c) / <alpha-value>)', 400: 'rgb(var(--sun-400-c) / <alpha-value>)', 500: 'rgb(var(--sun-500-c) / <alpha-value>)', 600: 'rgb(var(--sun-600-c) / <alpha-value>)', 700: 'rgb(var(--sun-700-c) / <alpha-value>)', 800: 'rgb(var(--sun-800-c) / <alpha-value>)', 900: 'rgb(var(--sun-900-c) / <alpha-value>)', 950: 'rgb(var(--sun-950-c) / <alpha-value>)',
   			},
   			night: {
-  				base: '#131311', sunken: '#151513', card: '#1b1a17', raised: '#232220', high: '#2b2a26',
-  				line: '#2f2d28', 'line-strong': '#3b3933', 'line-bold': '#504d45',
-  				danger: '#2c1512', info: '#131e30', warn: '#2a240c', 'warn-line': '#4a3f12', good: '#12241a',
+  				base: 'rgb(var(--night-base-c) / <alpha-value>)', sunken: 'rgb(var(--night-sunken-c) / <alpha-value>)', card: 'rgb(var(--night-card-c) / <alpha-value>)', raised: 'rgb(var(--night-raised-c) / <alpha-value>)', high: 'rgb(var(--night-high-c) / <alpha-value>)', line: 'rgb(var(--night-line-c) / <alpha-value>)', 'line-strong': 'rgb(var(--night-line-strong-c) / <alpha-value>)', 'line-bold': 'rgb(var(--night-line-bold-c) / <alpha-value>)', danger: 'rgb(var(--night-danger-c) / <alpha-value>)', info: 'rgb(var(--night-info-c) / <alpha-value>)', warn: 'rgb(var(--night-warn-c) / <alpha-value>)', 'warn-line': 'rgb(var(--night-warn-line-c) / <alpha-value>)', good: 'rgb(var(--night-good-c) / <alpha-value>)',
   			},
   			// Surfaces and borders that swap with the theme by themselves.
   			'surface-page': 'var(--surface-page)',
   			'surface-card': 'var(--surface-card)',
-  			'surface-glass': 'var(--surface-card-glass)',
   			'surface-muted': 'var(--surface-muted)',
   			'border-strong': 'var(--border-strong)',
   			'border-hairline': 'var(--border-hairline)',
   			selected: 'var(--selected)',
+  			chosen: { DEFAULT: 'var(--chosen)', foreground: 'var(--chosen-text)' },
+  			flag: { DEFAULT: 'var(--flag)', pale: 'var(--flag-pale)' },
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {
@@ -92,23 +93,6 @@ module.exports = {
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
-  			chart: {
-  				'1': 'hsl(var(--chart-1))',
-  				'2': 'hsl(var(--chart-2))',
-  				'3': 'hsl(var(--chart-3))',
-  				'4': 'hsl(var(--chart-4))',
-  				'5': 'hsl(var(--chart-5))'
-  			},
-  			sidebar: {
-  				DEFAULT: 'hsl(var(--sidebar-background))',
-  				foreground: 'hsl(var(--sidebar-foreground))',
-  				primary: 'hsl(var(--sidebar-primary))',
-  				'primary-foreground': 'hsl(var(--sidebar-primary-foreground))',
-  				accent: 'hsl(var(--sidebar-accent))',
-  				'accent-foreground': 'hsl(var(--sidebar-accent-foreground))',
-  				border: 'hsl(var(--sidebar-border))',
-  				ring: 'hsl(var(--sidebar-ring))'
-  			}
   		},
   		keyframes: {
   			'accordion-down': {

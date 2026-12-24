@@ -5,10 +5,15 @@
  * along its bottom edge that can be dragged to change when it ends
  * (useResizeDuration). Both views render events through this, so they
  * can't drift apart.
+ *
+ * One that runs past midnight is two of these: it goes on (`goesOn`) at
+ * the foot of its own day, and the rest of it (`began`) opens the next.
+ * The rest opens the task but isn't a second thing to drag or stretch.
  */
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 import { slotLabel, timeRangeLabel } from "./useEmptySlotClick";
 import { useResizeDuration } from "./useResizeDuration";
+import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
 import { isReadOnlyTask } from "@/lib/task-filters";
 import { cn } from "@/lib/utils";
 
@@ -21,13 +26,15 @@ export default function TimedEventBlock({
   onToggleDone,
   onResize, // (task, endMinutes) => void
 }) {
-  const { task, startMin, endMin, col, cols, colSpan } = layout;
-  const canResize = Boolean(onResize) && !isReadOnlyTask(task);
+  const { task, startMin, endMin, col, cols, colSpan, goesOn, began } = layout;
+  const canResize = Boolean(onResize) && !began && !isReadOnlyTask(task);
   const { previewEnd, resizing, handleProps } = useResizeDuration({
     startMin,
     endMin,
     hourHeight,
-    onResize: (end) => onResize?.(task, end),
+    // Pulling at the foot of the day changes nothing for one that already
+    // goes on past it.
+    onResize: (end) => { if (!goesOn || end < 24 * 60 - 1) onResize?.(task, end); },
   });
   const shownEnd = previewEnd ?? endMin;
 
@@ -38,7 +45,8 @@ export default function TimedEventBlock({
 
   return (
     <div
-      data-testid={`calendar-event-${task.id}`}
+      data-testid={`calendar-event-${task.id}${began ? "-rest" : ""}`}
+      data-goes-on={goesOn ? "" : undefined}
       className={cn("group/event absolute px-0.5", resizing && "z-30")}
       style={{
         top: (startMin / 60) * hourHeight,
@@ -47,13 +55,18 @@ export default function TimedEventBlock({
         width: `${widthPct}%`,
       }}
     >
-      <MiniMiniTaskCard
-        task={task}
-        priorities={priorities}
-        onClick={onTaskClick}
-        onToggleDone={onToggleDone}
-        fillHeight
-      />
+      {/* On a solid ground: the hours behind it are a picture of the sky. */}
+      <div className={cn("h-full rounded-md bg-surface-card shadow-sm", goesOn && !resizing && "rounded-b-none", began && "rounded-t-none")}>
+        <MiniMiniTaskCard
+          task={task}
+          priorities={priorities}
+          onClick={onTaskClick}
+          onToggleDone={began ? undefined : onToggleDone}
+          fillHeight
+          goesOn={goesOn && !resizing}
+          began={began}
+        />
+      </div>
 
       {canResize && (
         <div
@@ -62,9 +75,9 @@ export default function TimedEventBlock({
           aria-orientation="horizontal"
           aria-label={`Change when ${task.title || "this task"} ends`}
           aria-valuemin={startMin + 15}
-          aria-valuemax={24 * 60 - 1}
+          aria-valuemax={goesOn ? 24 * 60 : 24 * 60 - 1}
           aria-valuenow={shownEnd}
-          aria-valuetext={`Ends ${slotLabel(shownEnd)}`}
+          aria-valuetext={goesOn && !resizing ? `Ends ${spacedTime(task.task_end_time)} the next day` : `Ends ${slotLabel(shownEnd)}`}
           tabIndex={0}
           title="Drag (or use ↑/↓) to change the end time"
           data-testid={`calendar-resize-${task.id}`}

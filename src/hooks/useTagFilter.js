@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 /**
  * The tag a task page is narrowed to: `?tag=work` in the address, which
- * is where the sidebar's tag links point. "" when the page shows
+ * is where the navigation's tag links point. "" when the page shows
  * everything.
  * @returns {string}
  */

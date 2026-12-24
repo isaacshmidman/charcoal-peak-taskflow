@@ -197,6 +197,7 @@ export function createDatabase(config = backendConfig) {
       id TEXT PRIMARY KEY,
       app_id TEXT NOT NULL,
       name TEXT NOT NULL,
+      expedition_json TEXT NOT NULL DEFAULT '',
       created_date TEXT NOT NULL,
       updated_date TEXT NOT NULL,
       created_by_id TEXT,
@@ -639,6 +640,13 @@ export function createDatabase(config = backendConfig) {
     } catch {
       // Column already exists — ignore
     }
+  }
+
+  // A tag can be an expedition (backend/lib/expedition.js); '' = an ordinary tag.
+  try {
+    db.exec(`ALTER TABLE saved_tags ADD COLUMN expedition_json TEXT NOT NULL DEFAULT ''`);
+  } catch {
+    // Column already exists — ignore
   }
 
   // Backfill: for any (app_id, user_id) that has active integrations but no

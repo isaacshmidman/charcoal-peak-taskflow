@@ -32,6 +32,11 @@ describe("timedDropTarget", () => {
     expect(timedDropTarget({ activeTop: -40, dropTop: 0, hourHeight: 48, task: task() }).start).toBe(0);
   });
 
+  it("lets a night's task keep its length into the next day", () => {
+    const night = task({ task_time: "11:00PM", task_end_time: "7:00AM" });
+    expect(timedDropTarget({ activeTop: 48 * 22, dropTop: 0, hourHeight: 48, task: night })).toEqual({ start: 22 * 60, end: 30 * 60 });
+  });
+
   it("refuses to guess when it can't measure the drop", () => {
     // The old fallback treated a missing rect as 0px — a move to midnight.
     expect(timedDropTarget({ activeTop: null, dropTop: 0, task: task() })).toBeNull();

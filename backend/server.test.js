@@ -803,6 +803,31 @@ describe("signed-in devices", () => {
   });
 });
 
+describe("a tag as an expedition", () => {
+  it("is kept as it was sent, taken off again, and refused when it isn't one", async () => {
+    const token = await login("expedition@example.com");
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const expedition = { v: 1, by: "2027-06-20", started: "2026-12-23", reached: "" };
+    const put = (id, body) => invoke(`/api/apps/test-app/entities/SavedTag/${id}`, { method: "PUT", headers, body });
+    const tag = (await invoke("/api/apps/test-app/entities/SavedTag", { method: "POST", headers, body: { name: "Run a marathon" } })).body;
+    expect(tag.expedition_json).toBe("");
+    expect(JSON.parse((await put(tag.id, { expedition_json: JSON.stringify(expedition) })).body.expedition_json)).toEqual(expedition);
+
+    for (const [value, message] of [
+      ["{not json", "expedition_json isn't an expedition."],
+      [JSON.stringify({ ...expedition, by: "someday" }), "expedition_json has a summit day that isn't a date."],
+      [JSON.stringify({ ...expedition, flag: "<b>" }), 'expedition_json has an unknown setting "flag".'],
+    ]) {
+      const refused = await put(tag.id, { expedition_json: value });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body.message).toBe(message);
+    }
+    // Renamed, it is the same expedition; given up, an ordinary tag.
+    expect(JSON.parse((await put(tag.id, { name: "Run it" })).body.expedition_json)).toEqual(expedition);
+    expect((await put(tag.id, { expedition_json: "" })).body.expedition_json).toBe("");
+  });
+});
+
 describe("a note's schedule", () => {
   it("round-trips, and a broken one is refused rather than stored", async () => {
     const token = await login("schedule@example.com");
@@ -1347,7 +1372,7 @@ describe("the built app, and the requests that never get it", () => {
     writeFileSync(join(config.distRoot, "assets", "app-4f3a9c.js"), SCRIPT);
     writeFileSync(join(config.distRoot, ".DS_Store"), "left behind by Finder");
     mkdirSync(join(config.distRoot, "fonts"), { recursive: true });
-    writeFileSync(join(config.distRoot, "fonts", "hanken-grotesk-latin.woff2"), "font");
+    writeFileSync(join(config.distRoot, "fonts", "jost-latin.woff2"), "font");
     writeFileSync(join(config.distRoot, "manifest.json"), '{"name":"Zephyrly"}\n');
     writeFileSync(join(config.distRoot, "icon.svg"), "<svg/>\n");
   });
@@ -1386,7 +1411,7 @@ describe("the built app, and the requests that never get it", () => {
     // for again within the hour; the typeface within the week.
     expect((await get("/manifest.json")).cache).toBe("public, max-age=3600");
     expect((await get("/icon.svg")).cache).toBe("public, max-age=3600");
-    expect((await get("/fonts/hanken-grotesk-latin.woff2")).cache).toBe("public, max-age=604800");
+    expect((await get("/fonts/jost-latin.woff2")).cache).toBe("public, max-age=604800");
     // A file that isn't there is a 404, as it always was — never the page.
     await expectNotFound("/package.json");
     await expectNotFound("/assets/app-000000.js");
@@ -1639,6 +1664,7 @@ describe("restore from an export", () => {
       content: [{ type: "paragraph", content: [{ type: "text", text: "Call the plumber", marks: [{ type: "taskLink", attrs: { taskId } }] }] }],
     });
 
+  const expedition = JSON.stringify({ v: 1, by: "2026-11-01", started: "2026-09-01", reached: "" });
   const tripDay = JSON.stringify(changeEnd(newSchedule(), 7, 450).schedule);
 
   /** Account A: a bit of everything. */
@@ -1647,7 +1673,7 @@ describe("restore from an export", () => {
     const as = api(a);
     const me = await as("GET", "/entities/User/me");
     const someday = await as("POST", "/entities/Priority", { name: "Someday", color: "purple", order: 9 });
-    await as("POST", "/entities/SavedTag", { name: "home" });
+    await as("POST", "/entities/SavedTag", { name: "home", expedition_json: expedition });
     const trip = await as("POST", "/entities/Task", {
       title: "Plan the trip", due_date: "2026-10-01", task_time: "9:00AM", task_end_time: "10:30AM",
       reminder: "before:60", priority_id: someday.id, tags: ["home"], status: "todo",
@@ -1715,7 +1741,7 @@ describe("restore from an export", () => {
 
     expect((await bs("GET", "/entities/DeletedTask")).map((t) => t.title)).toEqual(["Old errand"]);
     expect((await bs("GET", "/entities/DeletedNote")).map((n) => n.title)).toEqual(["Old idea"]);
-    expect((await bs("GET", "/entities/SavedTag")).map((t) => t.name)).toContain("home");
+    expect((await bs("GET", "/entities/SavedTag")).find((t) => t.name === "home")).toMatchObject({ expedition_json: expedition });
 
     // The file, byte for byte, on B's copy of the task and counted against B.
     const [attachment] = (await bs("GET", `/tasks/${restoredTrip.id}/attachments`)).attachments;

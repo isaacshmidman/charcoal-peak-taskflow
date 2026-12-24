@@ -40,11 +40,20 @@ export function useOfflineEntityMutation(entityName) {
     const optimisticId = createOptimisticId();
     const now = new Date().toISOString();
     const optimistic = { ...data, id: optimisticId, created_date: now, updated_date: now };
+    // The list may be on its way at this moment ("New note" pressed as the
+    // page opens): that answer was written before this record was, and
+    // would take it off the page again when it lands.
+    const listOnItsWay = queryClient.isFetching({ queryKey: [cacheKey] }) > 0;
     applyToCache((current) => [optimistic, ...current]);
     if (isOnline()) {
       try {
         const result = await apiClient.entities[entityName].create(data, { createKey: optimisticId });
-        applyToCache((current) => current.map((r) => (r.id === optimisticId ? { ...r, ...result } : r)));
+        applyToCache((current) =>
+          current.some((r) => r.id === optimisticId || r.id === result?.id)
+            ? current.map((r) => (r.id === optimisticId ? { ...r, ...result } : r))
+            : [{ ...optimistic, ...result }, ...current]
+        );
+        if (listOnItsWay) invalidate();
         return result;
       } catch (error) {
         if (isRecoverableConnectionError(error)) {
@@ -89,6 +98,8 @@ export function useOfflineEntityMutation(entityName) {
 
   /** @param {string} id */
   const remove = async (id) => {
+    // As in create: a list already on its way still has this record in it.
+    const listOnItsWay = queryClient.isFetching({ queryKey: [cacheKey] }) > 0;
     applyToCache((current) => current.filter((r) => r.id !== id));
     if (String(id).startsWith("offline_")) {
       handle.dequeueCreate(id);
@@ -97,6 +108,7 @@ export function useOfflineEntityMutation(entityName) {
     if (isOnline()) {
       try {
         await apiClient.entities[entityName].delete(id);
+        if (listOnItsWay) invalidate();
       } catch (error) {
         if (isRecoverableConnectionError(error)) {
           handle.queueMutation({ type: "delete", id });

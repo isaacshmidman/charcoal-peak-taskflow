@@ -17,7 +17,8 @@
 // JSX in this file to classic React.createElement calls (the app build
 // uses the automatic runtime and doesn't need it).
 import React, { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { dayTimeLabel } from "@/lib/dates";
 import {
   ArrowDown,
@@ -137,7 +138,7 @@ export default function SubtaskList({
                 rows, which would add a SECOND, slightly-out-of-step force
                 on the same sibling. One animation drives everything, so
                 the sibling's rise and the card's contraction stay locked. */}
-            <AnimatePresence
+            <RowPresence
               initial={false}
               onExitComplete={() => { if (subtasks.length === 0) setRowsMounted(false); }}
             >
@@ -204,7 +205,7 @@ export default function SubtaskList({
                   </motion.div>
                 );
               })}
-            </AnimatePresence>
+            </RowPresence>
               {onAddSubtask && (
                 <button
                   onClick={() => onAddSubtask(task)}

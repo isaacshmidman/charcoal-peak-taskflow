@@ -1,6 +1,34 @@
 import { parseTaskTime } from "@/lib/sort-helpers";
+import { addDaysTo, endsNextDay, taskEnd } from "../../backend/lib/task-times.js";
 
-const DEFAULT_DURATION_MIN = 60;
+const DAY = 24 * 60;
+
+/**
+ * Whether a task runs into the day after its own.
+ * @param {import("@/types/tasks").TaskRecord} task
+ */
+export function runsOvernight(task) {
+  const start = parseTaskTime(task.task_time);
+  const end = parseTaskTime(task.task_end_time);
+  // An end at midnight finishes its own day.
+  return start != null && Boolean(end) && endsNextDay(start, end);
+}
+
+/**
+ * The tasks with a time that show on a day: its own, and those of the
+ * night before that are still going on when it begins.
+ * @param {import("@/types/tasks").TaskRecord[]} tasks
+ * @param {string} dateStr  YYYY-MM-DD
+ * @returns {{ timed: import("@/types/tasks").TaskRecord[], fromNightBefore: import("@/types/tasks").TaskRecord[] }}
+ */
+export function timedOnDay(tasks, dateStr) {
+  const before = addDaysTo(dateStr, -1);
+  const top = tasks.filter((t) => !t.parent_id && parseTaskTime(t.task_time) != null);
+  return {
+    timed: top.filter((t) => t.due_date === dateStr),
+    fromNightBefore: top.filter((t) => t.due_date === before && runsOvernight(t)),
+  };
+}
 
 /** @typedef {import("@/types/tasks").TaskRecord} TaskRecord */
 /**
@@ -11,13 +39,19 @@ const DEFAULT_DURATION_MIN = 60;
  *   col: number,
  *   cols: number,
  *   colSpan: number,
+ *   goesOn?: boolean,
+ *   began?: boolean,
  * }} LaidOutTask
+ *   goesOn: it carries on into the next day. began: it began the day before,
+ *   and this is the rest of it.
  */
 /**
  * @typedef {{
  *   task: TaskRecord,
  *   startMin: number,
  *   endMin: number,
+ *   goesOn?: boolean,
+ *   began?: boolean,
  * }} TimedTask
  */
 
@@ -52,20 +86,20 @@ const DEFAULT_DURATION_MIN = 60;
  * width. Render code multiplies `colSpan / cols` instead of `1 / cols`.
  *
  * @param {TaskRecord[]} tasks
+ * @param {TaskRecord[]} [fromNightBefore]  tasks of the day before that run into this one
  * @returns {LaidOutTask[]}
  */
-export function layoutTimedTasks(tasks) {
-  const events = /** @type {TimedTask[]} */ (tasks
+export function layoutTimedTasks(tasks, fromNightBefore = []) {
+  const events = /** @type {TimedTask[]} */ (fromNightBefore
+    .map((t) => ({ task: t, startMin: 0, endMin: parseTaskTime(t.task_end_time) ?? 0, began: true }))
+    .concat(/** @type {any[]} */ (tasks
     .map((t) => {
       const startMin = parseTaskTime(t.task_time);
       if (startMin == null) return null;
-      const endParsed = parseTaskTime(t.task_end_time);
-      const endMin =
-        endParsed != null && endParsed > startMin
-          ? endParsed
-          : startMin + DEFAULT_DURATION_MIN;
-      return { task: t, startMin, endMin };
-    })
+      // Drawn to the bottom of its day; the rest is on the next one.
+      const endMin = Math.min(DAY, taskEnd(startMin, parseTaskTime(t.task_end_time)));
+      return { task: t, startMin, endMin, ...(runsOvernight(t) ? { goesOn: true } : {}) };
+    })))
     .filter(Boolean))
     .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
 

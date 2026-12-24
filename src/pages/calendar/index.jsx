@@ -341,7 +341,7 @@ export default function Calendar() {
   useShortcutEvent(SHORTCUT_EVENTS.calendarSync, handleSyncNow);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-1 flex-col">
       <CalendarToolbar
         view={view}
         onViewChange={handleViewChange}
@@ -419,6 +419,7 @@ export default function Calendar() {
         {view === "year" && (
           <YearView
             anchorDate={anchorDate}
+            tasks={filteredTasks}
             onDayClick={handleYearDayClick}
           />
         )}
@@ -432,7 +433,7 @@ export default function Calendar() {
         <DragOverlay>
           {activeTask ? (
             <div
-              className="relative ring-2 ring-ink-900 shadow-lg rounded transition-[width] duration-150 ease-out origin-center"
+              className="relative ring-2 ring-ink-900 dark:ring-ink-100 bg-surface-card shadow-lg rounded-md transition-[width] duration-150 ease-out origin-center"
               style={overlayWidth ? { width: overlayWidth } : undefined}
             >
               {/* Over an hour column: the time it will land at, riding on
@@ -461,7 +462,8 @@ export default function Calendar() {
       {/* Under the calendar, out of the way: the time zone, and — until a
           calendar is connected — where to connect one. That used to sit in
           the header, where it pushed the buttons around as it came and went. */}
-      <p className="mt-4 text-center text-xs text-ink-400 dark:text-ink-500">
+      <div className="mt-auto flex justify-center pt-3 max-sm:pb-[5.25rem] sm:pb-3">
+      <p className="max-w-full truncate rounded-full px-3 py-0.5 text-xs text-ink-700 [background:color-mix(in_srgb,var(--surface-page)_82%,transparent)] dark:text-ink-300">
         {timezone && <>Time zone: {timezone}</>}
         {timezone && !integrationsConnected && " · "}
         {!integrationsConnected && (
@@ -470,10 +472,11 @@ export default function Calendar() {
             state={{ scrollTo: "bottom" }}
             className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300"
           >
-            Connect Google or Apple Calendar
+            Connect <span className="max-sm:hidden">Google or Apple Calendar</span><span className="sm:hidden">a calendar</span>
           </Link>
         )}
       </p>
+      </div>
 
       <TaskForm
         open={showForm}

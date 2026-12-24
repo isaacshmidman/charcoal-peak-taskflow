@@ -14,6 +14,8 @@
  * is 1 PM, 7 over 8:00 AM stays AM. Without this, typing an evening end
  * over "12:00 AM" gave a morning time, or one before the start that was
  * quietly refused. AM/PM shows what was chosen, and flips with a click.
+ * Where times run past midnight (`resolve`), the day is chosen the same
+ * way: 1 over 11:00 PM is 1 AM the next day.
  *
  * Nothing changes the schedule until the time is finished: the minutes
  * typed in full, AM/PM flipped, Enter, or leaving the field. Only a time
@@ -38,6 +40,11 @@ const NOTHING = { part: null, digit: "" };
  * @param {{
  *   value: number,                        // minutes after midnight (1440 = end of day)
  *   end?: boolean,                        // an end time: 12:00 AM means the end of the day
+ *   resolve?: (parts: { hour: number, minute: number, pm: boolean }) => number,
+ *                                         // which day a clock time is on, for times that run past
+ *                                         // midnight; the value's own day when left out
+ *   near?: (parts: { hour: number, minute: number, pm: boolean }) => number,
+ *                                         // the same, for choosing between AM and PM (resolve when left out)
  *   label: string,                        // e.g. "Start of 7:00 AM – 8:00 AM"
  *   validate?: (minutes: number) => string | null,
  *   onCommit: (minutes: number) => string | null,   // a refusal comes back as a sentence
@@ -46,7 +53,7 @@ const NOTHING = { part: null, digit: "" };
  *   className?: string,
  * }} props
  */
-export default function TimeField({ value, end = false, label, validate, onCommit, onProblem, testId, className }) {
+export default function TimeField({ value, end = false, resolve = (parts) => partsToMinutes(parts, { end }), near = resolve, label, validate, onCommit, onProblem, testId, className }) {
   const [, rerender] = useReducer((n) => n + 1, 0);
   // The time being edited; null while showing `value`.
   const draftRef = useRef(null);
@@ -61,7 +68,7 @@ export default function TimeField({ value, end = false, label, validate, onCommi
   const draft = draftRef.current;
   const pending = pendingRef.current;
   const parts = draft || saved;
-  const problem = draft ? validate?.(partsToMinutes(draft, { end })) ?? null : null;
+  const problem = draft ? validate?.(resolve(draft)) ?? null : null;
 
   // A new value from outside (a cascade, Undo) shows unless mid-edit.
   useEffect(() => {
@@ -95,7 +102,7 @@ export default function TimeField({ value, end = false, label, validate, onCommi
   const withHour = (base, hour) => {
     const am = { ...base, hour, pm: false };
     const pm = { ...base, hour, pm: true };
-    const away = (choice) => Math.abs(partsToMinutes(choice, { end }) - value);
+    const away = (choice) => Math.abs(near(choice) - value);
     const [a, p] = [away(am), away(pm)];
     return a === p ? { ...base, hour } : a < p ? am : pm;
   };
@@ -119,7 +126,7 @@ export default function TimeField({ value, end = false, label, validate, onCommi
    * it isn't valid yet (so the edit carries on).
    */
   const commit = (next) => {
-    const at = partsToMinutes(next, { end });
+    const at = resolve(next);
     if (at !== value) {
       if (validate?.(at)) return false;
       const refused = onCommit(at);
@@ -135,7 +142,7 @@ export default function TimeField({ value, end = false, label, validate, onCommi
     const next = current();
     pendingRef.current = NOTHING;
     if (!touched) return rerender();
-    const at = partsToMinutes(next, { end });
+    const at = resolve(next);
     const bad = at === value ? null : validate?.(at);
     if (bad) {
       setDraft(null);

@@ -5,6 +5,7 @@
  * lib/shortcuts.js; keep this list in sync when adding bindings.
  */
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { climbShown } from "@/lib/climb/shown";
 import { isMacLike } from "@/lib/shortcuts";
 import { isGoToShown, readHiddenViews, readNavOrder, shownPlaces } from "@/lib/navigation";
 
@@ -17,6 +18,8 @@ const GO_TO = [
   ["c", "/Calendar", "Go to Calendar"],
   ["d", "/Completed", "Go to completed tasks"],
   ["n", "/Notes", "Go to Notes"],
+  ["m", "/Climb", "Go to the climb"],
+  ["e", "/Expeditions", "Go to your expeditions"],
   ["s", "/Settings", "Go to Settings"],
 ];
 
@@ -47,7 +50,7 @@ function Row({ keys, label }) {
 function Section({ title, children }) {
   return (
     <div>
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-500 mb-1">
+      <h3 className="text-xs font-medium text-ink-400 dark:text-ink-500 mb-1">
         {title}
       </h3>
       <div className="divide-y divide-ink-50 dark:divide-night-raised">{children}</div>
@@ -71,7 +74,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
 
         <div className="space-y-4">
           <Section title="Navigation">
-            <Row keys={["1"]} label={places > 1 ? `Jump to a place (in your sidebar order, 1–${places})` : "Jump to your one place"} />
+            <Row keys={["1"]} label={places > 1 ? `Jump to a place (in your own order, 1–${places})` : "Jump to your one place"} />
             {GO_TO.filter(([, path]) => isGoToShown(path, hidden)).map(([key, , label]) => (
               <Row key={key} keys={["g", key]} label={label} />
             ))}
@@ -80,9 +83,12 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
           <Section title="Actions">
             <Row keys={["n"]} label="New task (new note on the Notes page)" />
             <Row keys={[mod, "K"]} label="Command palette — actions, navigation, task search" />
+            <Row keys={["u"]} label="Unfold the map" />
+            {climbShown() && <Row keys={["f"]} label="Fetch: the dog brings something to do next" />}
             <Row keys={["v"]} label="Move overdue tasks to today (on Today)" />
             <Row keys={["/"]} label="Search the current page" />
             <Row keys={["z"]} label="Undo a just-deleted task (while the toast shows)" />
+            <Row keys={["←"]} label="Look along the mountain, and → (on the climb)" />
             <Row keys={["Esc"]} label="Close dialog / search" />
             <Row keys={["?"]} label="Show this cheat-sheet" />
           </Section>

@@ -9,13 +9,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Minus, Sparkles } from "lucide-react";
+import { Check, Loader2, Minus } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { BILLING_KEY, useBilling } from "@/hooks/useBilling";
 import { isStripeCheckoutUrl } from "@/lib/stripe-url";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Hills, Peak, Stars } from "@/components/sky/Scene";
 import { SettingsSection, settingsHint } from "./parts";
 
 const FEATURES = [
@@ -33,6 +34,32 @@ function Cell({ value }) {
   if (value === true) return <Check className="mx-auto h-4 w-4 text-ink-900 dark:text-ink-100" aria-label="Included" />;
   if (value === false) return <Minus className="mx-auto h-4 w-4 text-ink-300 dark:text-ink-600" aria-label="Not included" />;
   return <span className="text-xs text-ink-600 dark:text-ink-300">{value}</span>;
+}
+
+const FOOT = [
+  { on: 0, y: 214, amp: 60, seed: 31 },
+  { on: 4, y: 276, amp: 22, seed: 14, trees: 16, treeHeight: 40 },
+];
+/** What Plus is, as a view: the mountain, with the sun at its top once this account is up there. */
+function PlanScene({ plus, children }) {
+  return (
+    <section aria-label="Your plan" className="on-sky relative overflow-hidden rounded-[1.75rem]" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}>
+      <Stars />
+      {/* Beside the words, or on a phone under them. */}
+      <svg viewBox="0 0 700 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-52 w-full sm:h-full">
+        {plus && (
+          <>
+            <circle cx="612" cy="104" r="62" fill="var(--sky-glow)" opacity=".28" />
+            <circle cx="612" cy="104" r="30" fill="var(--sky-body)" />
+          </>
+        )}
+        <Peak x={650} base={300} width={150} height={150} lit="var(--edge-1)" shade="var(--hill-1)" />
+        <Peak x={545} base={300} width={170} height={196} snow />
+      </svg>
+      <Hills hills={FOOT} height={300} width={700} />
+      <div className="relative max-w-[25rem] px-5 pb-48 pt-5 sm:px-6 sm:pb-28 sm:pt-6">{children}</div>
+    </section>
+  );
 }
 
 export default function PlusSection() {
@@ -101,34 +128,20 @@ export default function PlusSection() {
 
   return (
     <div className="space-y-8" data-testid="plus-section">
-      <SettingsSection label="Your plan">
-        <div className="ds-list">
-          <div className="flex items-start gap-3 px-4 py-3.5">
-            {isPlus ? (
-              // Sun means done: this account has it.
-              <span aria-hidden className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sun-400 text-ink-950">
-                <Check className="h-3 w-3" strokeWidth={3} />
-              </span>
-            ) : (
-              <Sparkles aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-ink-400 dark:text-ink-500" />
-            )}
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-ink-900 dark:text-ink-100" data-testid="plus-plan">
-                {isPlus ? "You have Zephyrly Plus" : "You're on Basic"}
-              </p>
-              <p className="mt-0.5 text-xs leading-5 text-ink-500 dark:text-ink-400">
-                {isPlus
-                  ? source === "founding"
-                    ? `A founding member${billing?.since ? `, since ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists. Thank you for being here early.`
-                    : source === "gift"
-                      ? `A gift${billing?.since ? `, since ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists.`
-                      : `Bought${billing?.since ? ` on ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists.`
-                  : "The whole app, free. Plus connects it to your calendars and AI apps, with more room."}
-              </p>
-            </div>
-          </div>
-        </div>
-      </SettingsSection>
+      <PlanScene plus={isPlus}>
+        <p className="text-[1.6rem] font-semibold leading-tight tracking-[-0.025em] text-ink-900 dark:text-ink-50" data-testid="plus-plan">
+          {isPlus ? "You have Zephyrly Plus" : "You're on Basic"}
+        </p>
+        <p className="mt-1.5 text-[15px] leading-6 text-ink-800 dark:text-ink-200">
+          {isPlus
+            ? source === "founding"
+              ? `A founding member${billing?.since ? `, since ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists. Thank you for being here early.`
+              : source === "gift"
+                ? `A gift${billing?.since ? `, since ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists.`
+                : `Bought${billing?.since ? ` on ${dateLabel(billing.since)}` : ""}: Plus is yours for as long as this account exists.`
+            : "The whole app, free. Plus connects it to your calendars and AI apps, with more room."}
+        </p>
+      </PlanScene>
 
       {notice && (
         <p

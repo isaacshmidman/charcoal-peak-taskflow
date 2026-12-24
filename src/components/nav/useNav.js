@@ -1,6 +1,6 @@
 // @ts-nocheck
 /**
- * @file What the navigation shows, worked out once for the sidebar and
+ * @file What the navigation shows, worked out once for the top of the page and
  * the phone's tab bar: the places in the person's own order, the page
  * the app opens on, and the counts beside the links.
  */

@@ -11,13 +11,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Zephyrly" />
-    <meta name="theme-color" content="#fafaf7" />
+    <meta name="theme-color" content="#a9d6e2" />
     <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="manifest" href="/manifest.json" />
     <!-- The typeface, fetched alongside the page rather than after the
          stylesheet asks for it, so text doesn't start in a fallback and swap. -->
-    <link rel="preload" href="/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>Zephyrly</title>
     <!-- Apply the user's saved appearance BEFORE React mounts so the page
          doesn't flash light-then-dark (FOUC) on cold loads. Mirrors the
@@ -29,26 +29,32 @@
           var dark = v === "dark" ||
             (v === "system" && window.matchMedia &&
              window.matchMedia("(prefers-color-scheme: dark)").matches);
-          if (dark) {
-            document.documentElement.classList.add("dark");
-            var theme = document.querySelector('meta[name="theme-color"]');
-            if (theme) theme.setAttribute("content", "#131311");
+          if (v === "sun") {
+            // With the day: dark once the sun is down, by the times worked
+            // out on the last visit (src/hooks/useSky.js).
+            var sun = JSON.parse(localStorage.getItem("sunTimes") || "null") || { sunrise: 420, sunset: 1140 };
+            var now = new Date();
+            var minutes = now.getHours() * 60 + now.getMinutes();
+            dark = sun.always ? sun.always === "night" : minutes < sun.sunrise || minutes >= sun.sunset;
           }
+          if (dark) document.documentElement.classList.add("dark");
+          var theme = document.querySelector('meta[name="theme-color"]');
+          if (theme && dark) theme.setAttribute("content", "#04111b");
         } catch (_) {}
       })();
     </script>
     <style>
       /* Paints the page's paper before any stylesheet loads, so these
          MUST stay literal hex. The real values are --ink-50 and
-         --night-base in src/styles/zephyrly.css: change both together. */
+         --night-card in src/styles/zephyrly.css: change both together. */
       html {
         min-height: 100%;
-        background: #fafaf7;
+        background: #f1f7f0;
         color-scheme: light;
       }
 
       html.dark {
-        background: #131311;
+        background: #0c2532;
         color-scheme: dark;
       }
 
@@ -59,11 +65,11 @@
 
       body {
         margin: 0;
-        background: #fafaf7;
+        background: #f1f7f0;
       }
 
       html.dark body {
-        background: #131311;
+        background: #0c2532;
       }
     </style>
   </head>

@@ -59,17 +59,17 @@ describe("Checkbox", () => {
     const { rerender } = render(<Checkbox checked={false} size="sm" />);
     let box = screen.getByRole("checkbox");
     expect(box.className).toContain("w-4");
-    expect(box.className).not.toContain("rounded-md");
+    expect(box.className).toContain("rounded-full");
 
     rerender(<Checkbox checked={false} size="default" />);
     box = screen.getByRole("checkbox");
     expect(box.className).toContain("w-5");
-    expect(box.className).toContain("rounded-md");
+    expect(box.className).toContain("rounded-full");
 
     rerender(<Checkbox checked={false} size="task" />);
     box = screen.getByRole("checkbox");
     expect(box.className).toContain("w-6");
-    expect(box.className).toContain("rounded-md");
+    expect(box.className).toContain("rounded-full");
   });
 
   it("passes through arbitrary props (testids, pointer handlers)", () => {

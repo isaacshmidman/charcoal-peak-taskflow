@@ -10,14 +10,19 @@ import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { Button } from "@/components/ui/button";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Plus } from "lucide-react";
-import { AnimatePresence } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
+import ExpeditionDoor from "@/components/climb/expedition/ExpeditionDoor";
 import { useTagFilter } from "@/hooks/useTagFilter";
-import { hasTag } from "@/lib/task-views";
+import { hasTag, isOverdue } from "@/lib/task-views";
+import { finishedThisWeek } from "@/lib/home-blocks";
+import { useTodayStart } from "@/hooks/useTodayStart";
+import TrailPicture, { TrailBand } from "@/components/sky/TrailPicture";
+import EmptyScene from "@/components/sky/EmptyScene";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { compareTasks } from "@/lib/task-sort";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
@@ -33,7 +38,7 @@ const NO_TASKS = [];
 
 export default function Active() {
   const navigate = useNavigate();
-  // Narrowed to one tag when the sidebar's tag link brought us here.
+  // Narrowed to one tag when the navigation's tag link brought us here.
   const tag = useTagFilter();
   const [showForm, setShowForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -188,6 +193,10 @@ export default function Active() {
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(activeTasks);
 
+  // The picture beside the list: the way up, and how much is behind you.
+  const todayStart = useTodayStart();
+  const doneThisWeek = useMemo(() => finishedThisWeek(tasks, todayStart, hiddenCalendars).length, [tasks, todayStart, hiddenCalendars]);
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -196,33 +205,30 @@ export default function Active() {
         sub={isLoading ? NO_COUNT_YET : <>{activeTasks.length} task{activeTasks.length !== 1 ? "s" : ""}{tag ? " with this tag" : ""}</>}
         back={tag ? () => navigate("/Active") : undefined}
         backLabel="All tasks"
-        below={<div className="mt-3 flex"><TasksViewSwitch className="flex-1 sm:flex-none" /></div>}
+        band={isLoading || activeTasks.length ? <TrailBand /> : undefined}
+        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" />{tag && <ExpeditionDoor tag={tag} />}</div>}
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="active" />
-        <Button aria-label="New task" onClick={() => { setEditingTask(null); setAddSubtaskParent(null); setShowForm(true); }} className="hidden h-9 gap-1.5 sm:inline-flex">
-          <Plus className="w-4 h-4" />
-          New task
-        </Button>
       </PageHeader>
 
       {/* Active tasks */}
       {isLoading ? (
         <TaskRowsPlaceholder />
       ) : activeTasks.length === 0 ? (
-        <div className="py-14 text-center">
-          {tag ? (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Nothing open with this tag.</p>
-          ) : topLevelTasks.length === 0 ? (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Clear skies. Add something when you're ready.</p>
-          ) : (
-            <p className="text-xs text-ink-400 dark:text-ink-500">Everything's in flow. Enjoy the stillness.</p>
-          )}
-        </div>
+        search ? (
+          <EmptyScene kind="clouds" title="Nothing by that name">Try another word, or clear the search.</EmptyScene>
+        ) : tag ? (
+          <EmptyScene title="Nothing open with this tag">You're at the top of this one.</EmptyScene>
+        ) : topLevelTasks.length === 0 ? (
+          <EmptyScene title="Clear skies">Add something when you're ready.</EmptyScene>
+        ) : (
+          <EmptyScene title="You're at the top">Everything's in flow. Enjoy the stillness.</EmptyScene>
+        )
       ) : (
-        <div className="ds-list">
-          <AnimatePresence mode="popLayout">
-            {list.shown.map(task => (
+        <div className="ds-list max-lg:!mt-0 max-lg:!border-t-0">
+          <RowPresence mode="popLayout">
+            {list.shown.map((task, i) => (
               <TaskCard
                 key={task.id}
                 task={task}
@@ -236,12 +242,15 @@ export default function Active() {
                 onEditSubtask={handleEditSubtask}
                 onReorderSubtasks={handleReorderSubtasks}
                 hideMenu
+                trail={i}
               />
             ))}
-          </AnimatePresence>
+          </RowPresence>
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
       )}
+
+      <TrailPicture tasks={activeTasks} done={doneThisWeek} isLate={(task) => isOverdue(task, todayStart)} onOpen={handleEdit} />
 
       <TaskForm
         open={showForm}

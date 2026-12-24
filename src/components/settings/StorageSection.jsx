@@ -3,7 +3,7 @@
  * @file Storage usage sub-page (Pri 1 of deferred attachment work).
  *
  * Shows:
- *   - Big progress bar with the user's used / total bytes
+ *   - The room used, as ground rising up a strip of sky
  *   - Numeric "X MB of Y MB used" + "Z MB free"
  *   - Top 10 tasks by total attachment size — title + count + size each.
  *     A task in Recently deleted still holds its files, and is marked so.
@@ -17,6 +17,8 @@ import { Database, FileText, Loader2 } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { cn } from "@/lib/utils";
 import { SettingsSection, settingsHint } from "./parts";
+import { Hills } from "@/components/sky/Scene";
+import { hillPath, ridge, treesOn } from "@/lib/sky";
 import PlusPrompt from "@/components/PlusPrompt";
 import { useBilling } from "@/hooks/useBilling";
 
@@ -33,6 +35,35 @@ function formatBytes(bytes) {
   if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} KB`;
   if (bytes < 1_000_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
   return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+}
+
+const BEHIND = [{ on: 1, y: 86, amp: 40, seed: 31 }];
+const GROUND = ridge({ width: 640, y: 9, amp: 12, seed: 14 });
+const GROUND_BODY = hillPath(GROUND, 170);
+const GROUND_TREES = treesOn(GROUND, { count: 8, height: 26, seed: 14 });
+
+/**
+ * How much room is used, as land rising up a strip of sky: a little ground
+ * at first, no sky left once it is full. It warms past four fifths, and
+ * again when there is hardly any.
+ * @param {{ pct: number }} props
+ */
+function RoomLeft({ pct }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative h-32 overflow-hidden rounded-[1.4rem]"
+      style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}
+    >
+      <Hills hills={BEHIND} height={128} width={640} className="opacity-70" />
+      <svg viewBox="0 0 640 128" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
+        <g transform={`translate(0 ${(104 - pct * 1.04).toFixed(1)})`} className="transition-transform duration-500 motion-reduce:transition-none">
+          <path d={GROUND_TREES} fill="var(--hill-4)" />
+          <path d={GROUND_BODY} fill={pct >= 95 ? "#c43a12" : pct >= 80 ? "#d98324" : "var(--hill-4)"} />
+        </g>
+      </svg>
+    </div>
+  );
 }
 
 export default function StorageSection() {
@@ -65,48 +96,20 @@ export default function StorageSection() {
   const free = Math.max(0, max - used);
   const biggestTasks = data?.biggest_tasks ?? [];
 
-  // Colour grades by saturation, same threshold rules as iOS battery /
-  // most disk-usage UIs.
-  const barClass =
-    pct >= 95
-      ? "bg-red-500 dark:bg-red-400"
-      : pct >= 80
-        ? "bg-amber-500 dark:bg-amber-400"
-        : "bg-ink-700 dark:bg-ink-300";
-
   return (
     <div className="space-y-8">
       {isBasic && pct >= 80 && <PlusPrompt feature="More room for files" detail="Plus has 1 GB." />}
       <SettingsSection label="Storage">
-      <div className="rounded-xl border border-border-hairline bg-surface-card px-4 py-4 space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
-              {formatBytes(used)} of {formatBytes(max)} used
-            </p>
-            <p className="text-xs text-ink-500 dark:text-ink-400 mt-0.5">
-              {formatBytes(free)} free
-            </p>
-          </div>
-          <p className="text-xs font-medium text-ink-500 dark:text-ink-400 shrink-0">
-            {pct.toFixed(pct >= 10 ? 0 : 1)}%
-          </p>
-        </div>
-
-        <div className="h-2 w-full rounded-full bg-ink-100 dark:bg-night-sunken overflow-hidden">
-          <div
-            className={cn("h-full rounded-full transition-all duration-500", barClass)}
-            style={{ width: `${pct}%` }}
-            aria-hidden
-          />
-        </div>
-
-        <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">
+        <RoomLeft pct={pct} />
+        <p className="mt-3 px-1 text-sm text-ink-600 dark:text-ink-300">
+          <span className="font-medium text-ink-900 dark:text-ink-100">{formatBytes(used)} of {formatBytes(max)} used</span>
+          , {formatBytes(free)} free. The ground fills up as you add files.
+        </p>
+        <p className={cn(settingsHint, "mt-1")}>
           Removing a file frees its space straight away. A deleted task
           keeps its files in Recently deleted, where they still count,
           until it's restored or deleted for good.
         </p>
-      </div>
       </SettingsSection>
 
       <SettingsSection label="Largest tasks">

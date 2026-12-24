@@ -88,6 +88,28 @@ test("New note gives you a real blank note straight away", async ({ page }) => {
   await expect(page.locator('[data-testid^="note-row-"]')).toHaveCount(1);
 });
 
+test("Today's page begins once, with what was climbed, and is gone back to after that", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T15:20:00"));
+  const api = await installMockBackend(page, {
+    tasks: [
+      { id: "t", title: "Send the invoice", description: "", priority_id: "priority-1", status: "done", task_type: "one_time", recurrence: "none", due_date: "2026-12-16", task_time: "", task_end_time: "", tags: [], completed_at: new Date("2026-12-16T10:00:00").toISOString() },
+    ],
+    notes: [note({ id: "groceries", created_date: "2026-12-10T12:00:00.000Z", updated_date: "2026-12-10T12:00:00.000Z" })],
+    priorities: [defaultPriority],
+  });
+  await page.goto("/Notes");
+  await page.getByTestId("todays-page").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Wednesday, December 16");
+  await expect(editorBody(page)).toContainText("Send the invoice");
+  await expect(page.getByTestId("page-head")).toContainText("Dec 16");
+
+  await page.getByTestId("note-row-groceries").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Groceries");
+  await page.getByTestId("todays-page").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Wednesday, December 16");
+  expect((await api.getState()).notes).toHaveLength(2);
+});
+
 test("selected note text becomes a task, and the span tracks that task", async ({ page }) => {
   const api = await installMockBackend(page, {
     tasks: [],
@@ -161,6 +183,69 @@ test("swiping a note away deletes it, and Undo brings it back", async ({ page })
   await toast.release();
   await expect.poll(async () => (await api.getState()).notes.map((n) => n.title).sort()).toEqual(["Delete me", "Keep me"]);
   await expect.poll(async () => (await api.getState()).deletedNotes).toHaveLength(0);
+});
+
+/** Three notes, newest first: One, Two, Three. */
+const threeNotes = () =>
+  ["one", "two", "three"].map((id, i) =>
+    note({ id, title: id[0].toUpperCase() + id.slice(1), updated_date: new Date(Date.now() - (i + 1) * 60_000).toISOString() }));
+
+test("a deleted note leaves the list at once, however slow the server, and only one copy is kept", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  await page.evaluate(() => { (window as any).__TASKFLOW_E2E_SAVE_DELAY__ = 2000; });
+
+  // Two presses on the same button, as an impatient hand does.
+  await page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => { button.click(); button.click(); });
+  await expect(page.getByTestId("note-row-two")).toHaveCount(0, { timeout: 1000 });
+  expect((await api.getState()).deletedNotes).toHaveLength(0); // the server hasn't answered yet
+
+  await expect.poll(async () => (await api.getState()).notes.map((n) => n.id)).toEqual(["one", "three"]);
+  expect((await api.getState()).deletedNotes).toHaveLength(1);
+});
+
+test("deleting another note leaves the one you're reading open", async ({ page }) => {
+  await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await page.getByTestId("note-row-two").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+
+  await page.getByTestId("note-row-one").focus();
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("note-row-one")).toHaveCount(0);
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+});
+
+test("deleting the open note keeps the last words typed, opens the next one, and Undo reopens it", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await page.getByTestId("note-row-two").click();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+
+  const toast = await holdToast(page);
+  await editorBody(page).click();
+  await page.keyboard.type("the last words");
+  // Straight away, before the typing has been saved.
+  await page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => button.click());
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Three");
+  await expect.poll(async () => (await api.getState()).deletedNotes.map((n) => n.content_text)).toEqual(["the last words"]);
+
+  await page.getByTestId("delete-toast-undo").click();
+  await toast.release();
+  await expect(page.getByTestId("note-title-input")).toHaveValue("Two");
+  await expect(editorBody(page)).toContainText("the last words");
+});
+
+test("a note that couldn't be deleted comes back, and says so", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: threeNotes() });
+  await page.goto("/Notes");
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  await page.evaluate(() => { (window as any).__TASKFLOW_E2E_SAVE_FAILS__ = "deletedNotes"; });
+  await toastSays(page, "couldn't be deleted", () =>
+    page.getByTestId("delete-note-two").evaluate((button: HTMLElement) => button.click()));
+  await expect(page.getByTestId("note-row-two")).toBeVisible();
+  expect((await api.getState()).notes).toHaveLength(3);
 });
 
 test("search finds a note by what's in it, not just its title", async ({ page }) => {
@@ -310,6 +395,40 @@ test("the day's start and end in Advanced settings change how many slots there a
   await page.keyboard.press("Enter");
   await expect(slots(page)).toHaveCount(6);
   expect((await slotRanges(page)).at(-1)).toBe("12:00 PM – 1:00 PM");
+});
+
+test("a schedule runs past midnight, over several days, and onto the calendar", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: [note({ id: "trip", title: "Trip" })] });
+  await page.goto("/Notes");
+  await page.getByRole("switch", { name: "Schedule builder" }).click();
+
+  // 11 PM to midnight becomes 11 PM to 1:30 AM the next day.
+  await page.getByRole("textbox", { name: "What’s happening 11:00 PM – 12:00 AM" }).fill("Night train");
+  await page.getByRole("textbox", { name: "End of 11:00 PM – 12:00 AM, hour" }).click();
+  await page.keyboard.type("0130");
+  await expect(page.getByTestId("slot-next-day")).toHaveText("+1");
+  await expect.poll(async () => (await savedSchedule(api, "trip"))?.slots.at(-1)).toMatchObject({ start: 23 * 60, end: 25 * 60 + 30 });
+
+  // Another day: it gets a heading, and what's on it is its own.
+  await page.getByTestId("schedule-add-day").click();
+  await expect(page.getByTestId("schedule-day")).toHaveCount(3);
+  await page.getByRole("textbox", { name: "What’s happening Day 2, 9:00 AM – 10:00 AM" }).fill("Museum");
+
+  // The first day gets a date, and the headings say which days they are.
+  await page.getByTestId("schedule-date").click();
+  await page.getByRole("gridcell", { name: "15", exact: true }).click();
+  await expect(page.getByTestId("schedule-day").nth(1)).toContainText(/, \w{3} 16/);
+  await expect.poll(async () => (await savedSchedule(api, "trip"))?.date).toMatch(/-15$/);
+
+  // The last day comes off; one with something on it stays.
+  await page.getByRole("button", { name: /^Remove / }).click();
+  await expect(page.getByTestId("schedule-day")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  await page.getByTestId("add-to-calendar-confirm").click();
+  await expect
+    .poll(async () => (await api.getState()).tasks.map((t: any) => `${t.title} ${t.due_date.slice(-2)} ${t.task_time}-${t.task_end_time}`).sort())
+    .toEqual(["Museum 16 9:00AM-10:00AM", "Night train 15 11:00PM-1:30AM"]);
 });
 
 test("a pinned setting is where every new schedule starts", async ({ page }) => {

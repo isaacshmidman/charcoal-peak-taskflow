@@ -1,8 +1,9 @@
 // @ts-nocheck
 /**
- * @file Right pane of /Notes — the note itself and nothing else: a
- * slim strip of controls, then the title and the body as one page that
- * scrolls together, then the formatting bar.
+ * @file The right page of the journal: a note. A slim strip of controls,
+ * then the page, which scrolls as one: when it was begun and where the
+ * climb was then, with its stamp, the title, the body, and a drawing at
+ * its foot. Then the formatting bar.
  *
  * Mounted with key={note.id} by the page, so switching notes gives a
  * fresh editor and a fresh autosave baseline. It is deliberately NOT
@@ -46,6 +47,8 @@ import {
 import ScheduleBuilder from "./schedule/ScheduleBuilder";
 import ScheduleSettings from "./schedule/ScheduleSettings";
 import AddToCalendar from "./schedule/AddToCalendar";
+import PageHead from "./journal/PageHead";
+import Sketch from "./journal/Sketch";
 import { useScheduleEditor } from "./schedule/useScheduleEditor";
 import { useScheduleDefaults } from "./schedule/useScheduleDefaults";
 
@@ -64,6 +67,8 @@ export default function NoteCanvas({
   className,
   onBack,
   onDelete,
+  takeDraftRef,
+  metresOn,
 }) {
   // The formatting bar is this pane's, along its bottom edge — so the
   // editor hands its focus state up instead of docking a bar of its own.
@@ -134,6 +139,15 @@ export default function NoteCanvas({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id]);
 
+  // Deleting takes the note as it reads now, half-typed words and all, and
+  // ends its autosave: what is deleted must not be saved a moment later.
+  useEffect(() => {
+    if (!takeDraftRef) return undefined;
+    const take = () => { reset(payload); return payload; };
+    takeDraftRef.current = take;
+    return () => { if (takeDraftRef.current === take) takeDraftRef.current = null; };
+  }, [takeDraftRef, payload, reset]);
+
   // Commit anything still debounced when the note unmounts (switching
   // notes, leaving the page) so no keystroke is lost.
   const flushRef = useRef(flush);
@@ -143,11 +157,22 @@ export default function NoteCanvas({
   // The title wraps: it grows a line at a time instead of running off the
   // edge of the pane, which is what a one-line field did to a long one.
   const titleRef = useRef(null);
+  // Fitted again when its width changes: the divider is dragged, or on a
+  // phone the page is shown, having had no size at all until then.
   useLayoutEffect(() => {
     const el = titleRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    if (!el) return undefined;
+    const fit = () => {
+      if (!el.clientWidth) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fit(); } });
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [form.title, scheduleOn]);
 
   // A brand-new note opens with the caret in its title, ready to be named.
@@ -168,7 +193,7 @@ export default function NoteCanvas({
       {/* A slim strip for what the note is and can do — when it was last
           changed, and the schedule controls — kept off the title's line so
           the title has the full width to itself. */}
-      <div className="flex h-11 shrink-0 items-center gap-1 pl-3 pr-3 sm:pl-5 sm:pr-4">
+      <div className="relative z-10 flex h-11 shrink-0 items-center gap-1 pl-3 pr-3 sm:pl-14 sm:pr-4">
         {/* Back to the list — only reachable below sm, where the two
             panes swap instead of sitting side by side. */}
         {onBack && (
@@ -213,8 +238,9 @@ export default function NoteCanvas({
 
       {/* The note: title and body in one column that scrolls together, like
           a page. The column keeps a readable width however wide the pane. */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" data-testid="note-scroll">
-        <div className="mx-auto w-full max-w-3xl px-5 pb-10 pt-3 sm:px-8 sm:pt-5">
+      <div ref={scrollRef} className="journal-dots relative min-h-0 flex-1 overflow-y-auto" data-testid="note-scroll">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 pb-6 pt-2 sm:px-12 sm:pt-3">
+          <PageHead note={note} metresOn={metresOn} />
           <textarea
             ref={titleRef}
             rows={1}
@@ -234,10 +260,10 @@ export default function NoteCanvas({
               scrollRef.current?.querySelector(".tiptap-prose")?.focus();
               editor?.commands.setTextSelection(0);
             }}
-            className="block w-full resize-none overflow-hidden bg-transparent text-[1.625rem] font-semibold leading-tight tracking-tight text-ink-900 outline-none placeholder:text-ink-300 dark:text-ink-100 dark:placeholder:text-ink-600 sm:text-[1.75rem]"
+            className="by-hand mt-4 block w-full resize-none overflow-hidden bg-transparent pt-1 text-[1.9rem] font-bold leading-[1.2] text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-300 dark:text-ink-100 dark:placeholder:text-ink-600 sm:text-[2.2rem]"
           />
 
-          <div className="mt-3">
+          <div className="mt-2">
             {scheduleOn ? (
               <ScheduleBuilder schedule={schedule} editor={scheduleEditor} noteHasText={!!form.content_text.trim()} />
             ) : (
@@ -259,7 +285,7 @@ export default function NoteCanvas({
                     plainFallback={form.content_text}
                     wordLimit={NOTE_WORD_LIMIT}
                     chromeless
-                    minHeight="50vh"
+                    minHeight="30vh"
                     placeholder="Write anything"
                     toolbar="external"
                     onFocusChange={setFocused}
@@ -272,6 +298,7 @@ export default function NoteCanvas({
               </EditorLoadBoundary>
             )}
           </div>
+          <Sketch of={note.id} className="ml-auto mt-auto h-[5.6rem] shrink-0 translate-y-1 pt-3 text-ink-500 opacity-55 dark:text-ink-400" />
         </div>
       </div>
 
@@ -283,7 +310,7 @@ export default function NoteCanvas({
         <div
           data-richtext-toolbar
           className={cn(
-            "shrink-0 border-t border-border-hairline transition-opacity",
+            "relative z-10 shrink-0 border-t border-border-hairline transition-opacity",
             focused || pickerOpen ? "opacity-100" : "opacity-60 hover:opacity-100"
           )}
         >

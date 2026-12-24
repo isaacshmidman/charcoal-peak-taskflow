@@ -1,14 +1,20 @@
 // @ts-nocheck
+/**
+ * @file Recently deleted: what was deleted, drifting off into the mist. A
+ * hill for each day something will be gone for good, the soonest farthest
+ * away and palest; what was only just deleted is nearest and easiest to
+ * reach.
+ */
 import { forwardRef, useState, useMemo, useEffect } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { Trash2, RotateCcw, Check, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { RowPresence } from "@/components/ui/row-presence";
 import { format } from "date-fns/format";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -26,7 +32,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
-import { colorCheck } from "@/lib/colors";
+import { FlaggedTitle } from "@/components/tasks/Flag";
+import HillSection from "@/components/sky/HillSection";
+import { Ridge } from "@/components/sky/Scene";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { mistHills } from "@/lib/mist";
 import { compareDeletedNote, compareDeletedTask, sortTrash } from "@/lib/trash-sort";
 import { activeSchedule, schedulePreview, scheduleSearchText } from "@/lib/schedule";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
@@ -40,7 +50,7 @@ const RETENTION_OPTIONS = [
   { value: "365", label: "1 year" },
 ];
 
-export default function RecentlyDeleted({ onBack } = {}) {
+export default function RecentlyDeleted() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { appPublicSettings } = useAuth();
@@ -144,6 +154,12 @@ export default function RecentlyDeleted({ onBack } = {}) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawDeletedNotes, search, sorts, priorityMap]);
 
+  const isPhone = useIsMobile();
+  const hills = useMemo(
+    () => mistHills(displayedTasks, displayedNotes, Date.now(), parseInt(retentionDays, 10)),
+    [displayedTasks, displayedNotes, retentionDays]
+  );
+
   const handleRestoreNote = async (record) => {
     await noteMutation.create({
       title: record.title, content_json: record.content_json, content_text: record.content_text,
@@ -230,16 +246,12 @@ export default function RecentlyDeleted({ onBack } = {}) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]">
       <PageHeader
         title="Recently deleted"
         sub={isLoading && displayedTasks.length + displayedNotes.length === 0 ? NO_COUNT_YET : <>{displayedTasks.length + displayedNotes.length} item{displayedTasks.length + displayedNotes.length !== 1 ? "s" : ""}</>}
         backLabel="Back"
         back={() => {
-          if (onBack) {
-            onBack();
-            return;
-          }
           if (window.history.length > 1) navigate(-1);
           else navigate("/Settings");
         }}
@@ -251,7 +263,8 @@ export default function RecentlyDeleted({ onBack } = {}) {
             <Button aria-label="Empty recently deleted"
               variant="ghost"
               size="icon"
-              className="h-9 w-9 text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-night-danger"
+              // Quiet until it is reached for: red is for trouble, not for a button at rest.
+              className="h-9 w-9 text-ink-500 hover:bg-red-50 hover:text-red-600 dark:text-ink-400 dark:hover:bg-night-danger dark:hover:text-red-300"
               title="Empty recently deleted"
               onClick={() => setShowEmptyDialog(true)}
             >
@@ -282,35 +295,47 @@ export default function RecentlyDeleted({ onBack } = {}) {
         )}
       </PageHeader>
 
-      {/* Retention setting */}
-      <Card className="flex items-center gap-3 px-4 py-3">
-        <span className="text-xs font-medium text-ink-500 dark:text-ink-400 flex-1">Keep deleted items for</span>
+      <div className="on-sky relative z-10 flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-[15px] text-ink-800 dark:text-ink-200 sm:text-[17px]">
+        <span id="kept-for">Things drift into the mist and are gone after</span>
         <Select value={retentionDays} onValueChange={handleRetentionChange}>
-          <SelectTrigger className="w-32 h-8 text-xs">
+          <SelectTrigger className="h-9 w-auto gap-1.5 px-3 text-[15px]" aria-label="Keep deleted items for">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {RETENTION_OPTIONS.map(o => (
-              <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </Card>
+      </div>
 
-      {displayedTasks.length === 0 && displayedNotes.length === 0 && isLoading ? (
-        <TaskRowsPlaceholder rows={4} />
-      ) : displayedTasks.length === 0 && displayedNotes.length === 0 ? (
-        <div className="py-14 text-center">
-          <p className="text-xs text-ink-400 dark:text-ink-500">Nothing in Recently deleted.</p>
-        </div>
-      ) : (
-        <>
-          {/* Sections mirror the Notes page: heading only when non-empty. */}
-          {displayedTasks.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-xs font-medium text-ink-500 dark:text-ink-400">Tasks</h2>
-              <AnimatePresence mode="popLayout">
-                {displayedTasks.map(record => (
+      <div className="relative -mx-[var(--gutter)] mt-32 flex flex-1 flex-col sm:mt-36">
+        <Ridge behind on={0} seed={11} height={isPhone ? 64 : 110} className="opacity-60" />
+        {isLoading && hills.length === 0 ? (
+          <HillSection title="Recently deleted" on={0} seed={24} last>
+            <TaskRowsPlaceholder rows={4} />
+          </HillSection>
+        ) : hills.length === 0 ? (
+          <HillSection title={search ? "Nothing by that name" : "Only mist"} on={1} seed={24} trees={14} doing="mist" last>
+            <p className="max-w-md text-[17px] text-ink-700 dark:text-ink-200">
+              {search ? "Try another word, or clear the search." : "Nothing in Recently deleted. What you delete waits here for a while, in case you want it back."}
+            </p>
+          </HillSection>
+        ) : (
+          hills.map((hill, i) => (
+            <HillSection
+              key={hill.key}
+              title={hill.title}
+              count={hill.tasks.length + hill.notes.length}
+              on={hills.length === 1 ? 1 : Math.round((i * 2) / (hills.length - 1))}
+              seed={[24, 9, 31, 14, 5, 41, 17, 29, 8, 22, 13, 6][i % 12]}
+              trees={i === hills.length - 1 ? 14 : 0}
+              doing={i === 0 ? "mist" : undefined}
+              last={i === hills.length - 1}
+              data-testid={`mist-${hill.key}`}
+            >
+              <RowPresence mode="popLayout">
+                {hill.tasks.map(record => (
                   <DeletedTaskCard
                     key={record.id}
                     record={record}
@@ -319,45 +344,30 @@ export default function RecentlyDeleted({ onBack } = {}) {
                     onDelete={() => handlePermanentDelete(record)}
                   />
                 ))}
-              </AnimatePresence>
-            </div>
-          )}
-          {displayedNotes.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-xs font-medium text-ink-500 dark:text-ink-400">Notes</h2>
-              <div className="grid gap-2 sm:grid-cols-2">
-              <AnimatePresence mode="popLayout">
-                {displayedNotes.map(record => (
+                {hill.notes.map(record => (
                   <DeletedNoteCard
                     key={record.id}
                     record={record}
-                    priorityMap={priorityMap}
                     onRestore={() => handleRestoreNote(record)}
                     onDelete={() => handlePermanentDeleteNote(record)}
                   />
                 ))}
-              </AnimatePresence>
-              </div>
-            </div>
-          )}
-        </>
-      )}
+              </RowPresence>
+            </HillSection>
+          ))
+        )}
+      </div>
     </div>
   );
 }
 
-/** Trash row for a deleted note — DeletedTaskCard's chrome with a note
- * glyph instead of the completion square and a one-line text preview. */
+const said = "text-[13px] text-ink-600 dark:text-ink-300";
+
 // Both row components forward a ref: they render inside
 // <AnimatePresence mode="popLayout">, which measures an exiting child
 // through a ref to hold its box while it animates out — see TaskCard.
-const DeletedNoteCard = forwardRef(function DeletedNoteCard(
-  { record, onRestore, onDelete },
-  ref
-) {
-  const cardBg = "bg-surface-card border-border-hairline";
-  const deletedDate = record.deleted_at ? format(new Date(record.deleted_at), "MMM d, yyyy") : "";
-
+/** What every row here is: what it was on the left, bringing it back or letting it go on the right. */
+const DeletedRow = forwardRef(function DeletedRow({ mark, title, details, onRestore, onDelete, testid }, ref) {
   return (
     <motion.div
       layout
@@ -367,148 +377,101 @@ const DeletedNoteCard = forwardRef(function DeletedNoteCard(
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.1 }}
+      className="flex items-start gap-3 py-2"
     >
-      <div className={cn("rounded-xl border flex overflow-hidden", cardBg)}>
-        <div className="flex-1 min-w-0 px-3 py-2.5">
-          <div className="flex items-start gap-2">
-            <NotebookPen className="shrink-0 w-6 h-6 text-ink-400 dark:text-ink-500" />
-
-            <div className="flex-1 min-w-0">
-              <p className={cn(
-                "text-sm font-medium truncate",
-                "text-ink-900 dark:text-ink-100",
-                !record.title && "text-ink-400 dark:text-ink-500"
-              )}>
-                {record.title || "Untitled"}
-              </p>
-              {activeSchedule(record) ? (
-                <p className="text-xs text-ink-500 dark:text-ink-400 truncate mt-0.5">
-                  {schedulePreview(activeSchedule(record))}
-                </p>
-              ) : record.content_text?.trim() && (
-                <p className="text-xs text-ink-500 dark:text-ink-400 truncate mt-0.5">
-                  {record.content_text}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                <span className="text-[11px] font-medium text-red-600 dark:text-red-400">
-                  Deleted {deletedDate}
-                </span>
-                {record.tags?.length > 0 && record.tags.slice(0, 2).map(tag => (
-                  <span key={tag} className="text-[11px] text-ink-500 dark:text-ink-400">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button aria-label="Restore"
-                onClick={onRestore}
-                className="p-1.5 rounded-lg text-ink-400 dark:text-ink-500 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-night-good transition-colors"
-                title="Restore"
-                data-testid={`restore-note-${record.id}`}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button aria-label="Delete permanently"
-                onClick={onDelete}
-                className="p-1.5 rounded-lg text-ink-400 dark:text-ink-500 hover:text-red-500 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-night-danger transition-colors"
-                title="Delete permanently"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+      <span className="mt-0.5 shrink-0">{mark}</span>
+      <div className="min-w-0 flex-1">
+        {title}
+        {details}
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={onRestore}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-current px-3.5 text-sm font-medium text-ink-900 outline-none transition-colors hover:bg-ink-900 hover:text-ink-50 focus-visible:ring-2 focus-visible:ring-sun-500 dark:text-ink-50 dark:hover:bg-ink-50 dark:hover:text-ink-900"
+          title="Restore"
+          data-testid={testid}
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Restore
+        </button>
+        <button
+          type="button"
+          aria-label="Delete permanently"
+          onClick={onDelete}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-700 outline-none transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-sun-500 dark:text-ink-200 dark:hover:bg-night-danger dark:hover:text-red-300"
+          title="Delete permanently"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
       </div>
     </motion.div>
   );
 });
 
-const DeletedTaskCard = forwardRef(function DeletedTaskCard(
-  { record, priorityMap, onRestore, onDelete },
-  ref
-) {
-  const priority = priorityMap[record.priority_id];
-  const colorKey = priority?.color || record.priority_color || "slate";
-  const cardBg = "bg-surface-card border-border-hairline";
-  const isDone = record.was_completed;
+const titleLook = "text-[17px] font-medium leading-6 text-ink-900 dark:text-ink-50 [overflow-wrap:anywhere] line-clamp-2";
+/** A day, with its year only when that isn't this one. */
+const dayOf = (date) => format(date, date.getFullYear() === new Date().getFullYear() ? "MMM d" : "MMM d, yyyy");
+const deletedOn = (record) => (record.deleted_at ? `deleted ${dayOf(new Date(record.deleted_at))}` : "deleted");
+/** Facts in a row, with a comma between: "Was done, deleted Dec 13, 2026, due Dec 16". */
+const sentence = (facts) => {
+  const line = facts.filter(Boolean).join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
+};
 
-  const deletedDate = record.deleted_at ? format(new Date(record.deleted_at), "MMM d, yyyy") : "";
-
+const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, onRestore, onDelete }, ref) {
+  const preview = activeSchedule(record) ? schedulePreview(activeSchedule(record)) : record.content_text?.trim();
   return (
-    <motion.div
-      layout
+    <DeletedRow
       ref={ref}
-      // No mount animation — rows render in place. `exit` still plays.
-      initial={false}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.1 }}
-    >
-      <div className={cn("rounded-xl border flex overflow-hidden", cardBg, isDone && "opacity-60")}>
-        <div className="flex-1 min-w-0 px-3 py-2.5">
-          <div className="flex items-start gap-2">
-            {/* Status indicator */}
-            <div className={cn(
-              "shrink-0 w-6 h-6 rounded-md border-[1.5px] flex items-center justify-center",
-              isDone ? "bg-sun-400 border-sun-500 text-ink-900 dark:border-sun-400" : colorCheck[colorKey] || colorCheck.slate
-            )}>
-              {isDone && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-            </div>
+      mark={<NotebookPen className="h-5 w-5 text-ink-600 dark:text-ink-300" aria-hidden="true" />}
+      title={<p className={titleLook}>{record.title || "Untitled"}</p>}
+      details={
+        <>
+          {preview && <p className={cn(said, "truncate")}>{preview}</p>}
+          <p className={said}>{sentence(["a note", deletedOn(record), ...(record.tags || []).slice(0, 2)])}</p>
+        </>
+      }
+      onRestore={onRestore}
+      onDelete={onDelete}
+      testid={`restore-note-${record.id}`}
+    />
+  );
+});
 
-            <div className="flex-1 min-w-0">
-              <p className={cn(
-                "text-sm font-medium truncate",
-                "text-ink-900 dark:text-ink-100",
-                isDone && "line-through text-ink-400 dark:text-ink-500"
-              )}>
-                {record.title}
-              </p>
-
-              {/* Deleted-at badge */}
-              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                <span className="text-[11px] font-medium text-red-600 dark:text-red-400">
-                  Deleted {deletedDate}
-                </span>
-                {record.due_date && (
-                  <span className="text-[10px] text-ink-400 dark:text-ink-500">
-                    Due {format(new Date(record.due_date + "T00:00:00"), "MMM d")}
-                  </span>
-                )}
-                {record.tags?.length > 0 && record.tags.slice(0, 2).map(tag => (
-                  <span key={tag} className="text-[11px] text-ink-500 dark:text-ink-400">
-                    {tag}
-                  </span>
-                ))}
-                {record.subtasks?.length > 0 && (
-                  <span className="text-[10px] text-ink-400 dark:text-ink-500">{record.subtasks.length} subtask{record.subtasks.length !== 1 ? "s" : ""}</span>
-                )}
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center gap-1 shrink-0">
-              <button aria-label="Restore"
-                onClick={onRestore}
-                className="p-1.5 rounded-lg text-ink-400 dark:text-ink-500 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-night-good transition-colors"
-                title="Restore"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button aria-label="Delete permanently"
-                onClick={onDelete}
-                className="p-1.5 rounded-lg text-ink-400 dark:text-ink-500 hover:text-red-500 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-night-danger transition-colors"
-                title="Delete permanently"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </motion.div>
+const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMap, onRestore, onDelete }, ref) {
+  const priority = priorityMap[record.priority_id];
+  const isDone = record.was_completed;
+  const steps = record.subtasks?.length || 0;
+  return (
+    <DeletedRow
+      ref={ref}
+      mark={
+        <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border-2", isDone ? "border-sun-400 bg-sun-400 text-ink-900" : "border-ink-500 dark:border-ink-300")}>
+          {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
+        </span>
+      }
+      title={
+        <p className={titleLook}>
+          <FlaggedTitle
+            title={record.title || ""}
+            priority={(priority || record.priority_color) && { name: priority?.name, color: priority?.color || record.priority_color || "slate" }}
+          />
+        </p>
+      }
+      details={
+        <p className={said}>
+          {sentence([
+            isDone && "was done",
+            deletedOn(record),
+            record.due_date && `due ${dayOf(new Date(record.due_date + "T00:00:00"))}`,
+            steps > 0 && `${steps} subtask${steps === 1 ? "" : "s"}`,
+            ...(record.tags || []).slice(0, 2),
+          ])}
+        </p>
+      }
+      onRestore={onRestore}
+      onDelete={onDelete}
+    />
   );
 });

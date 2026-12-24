@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { DAY, formatClock } from "@/lib/schedule";
+import { DAY, formatClock, nearestTime } from "@/lib/schedule";
 import TimeField from "./TimeField";
 
 /** An end time for a slot starting at `start`, the way a schedule row uses it. */
@@ -179,5 +179,35 @@ describe("TimeField", () => {
     fireEvent.change(part("minutes"), { target: { value: "1" } });
     fireEvent.change(part("minutes"), { target: { value: "15" } });
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(8 * 60 + 15);
+  });
+});
+
+describe("a time that can be on the next day", () => {
+  function Late({ onCommit }) {
+    const [value, setValue] = useState(23 * 60);
+    const start = 20 * 60;
+    return (
+      <TimeField
+        end
+        value={value}
+        label="End"
+        resolve={(parts) => nearestTime(parts, value)}
+        validate={(m) => (m <= start ? "too early" : null)}
+        onCommit={(m) => { onCommit(m); setValue(m); return null; }}
+      />
+    );
+  }
+
+  it("1 typed over 11 PM is 1 AM the next day, and 11 over that is back on the first", () => {
+    const onCommit = vi.fn();
+    render(<Late onCommit={onCommit} />);
+    act(() => part("hour").focus());
+    type(part("hour"), ["1", "Enter"]);
+    expect(onCommit).toHaveBeenLastCalledWith(DAY + 60);
+    expect(shown()).toBe("1:00 AM");
+    act(() => part("hour").focus());
+    type(part("hour"), ["1", "1", "Enter"]);
+    expect(onCommit).toHaveBeenLastCalledWith(23 * 60);
+    expect(shown()).toBe("11:00 PM");
   });
 });

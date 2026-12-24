@@ -12,6 +12,7 @@ import {
 } from "./attachments.js";
 import { ARRAY_LIMITS, DEFAULT_FIELD_MAX_CHARS, FIELD_MAX_CHARS } from "./limits.js";
 import { scheduleProblem } from "./lib/schedule.js";
+import { expeditionProblem } from "./lib/expedition.js";
 
 const ENTITY_DEFINITIONS = {
   Task: {
@@ -150,9 +151,11 @@ const ENTITY_DEFINITIONS = {
     booleanColumns: ["is_sample"],
     fieldMap: {},
     defaults: {
+      // The tag as an expedition (backend/lib/expedition.js), '' if it isn't one.
+      expedition_json: "",
       is_sample: false,
     },
-    mutableFields: ["name", "is_sample"],
+    mutableFields: ["name", "expedition_json", "is_sample"],
   },
   DeletedNote: {
     table: "deleted_notes",
@@ -614,6 +617,7 @@ export function validateClientInput(entityName, input) {
         throw new HttpError(400, `${field} is longer than ${max} characters.`, "field_too_long", { field });
       }
       if (field === "schedule_json" && value) checkSchedule(value);
+      if (field === "expedition_json" && value) checkExpedition(value);
     }
   }
 }
@@ -633,6 +637,21 @@ function checkSchedule(value) {
   }
   const problem = scheduleProblem(parsed);
   if (problem) throw fieldError("schedule_json", problem);
+}
+
+/**
+ * The same for a tag that is an expedition.
+ * @param {string} value
+ */
+function checkExpedition(value) {
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw fieldError("expedition_json", "isn't an expedition");
+  }
+  const problem = expeditionProblem(parsed);
+  if (problem) throw fieldError("expedition_json", problem);
 }
 
 function buildInsertRow(entityName, input, { appId, user, config, allowSystemFields = false }) {
