@@ -9,7 +9,12 @@ import { wednesday, week } from "./utils/mountainData";
  * the top can be had instead. (Drawn, it is in mountain-3d.spec.ts.)
  */
 
-test.use({ timezoneId: "America/New_York", viewport: { width: 1440, height: 900 } });
+// Said outright, because some machines' browsers draw it in software unasked.
+test.use({
+  timezoneId: "America/New_York",
+  viewport: { width: 1440, height: 900 },
+  launchOptions: { args: ["--disable-3d-apis"] },
+});
 
 test("the app opens on it, with every place, what is there, and what is next", async ({ page }) => {
   await wednesday(page);
