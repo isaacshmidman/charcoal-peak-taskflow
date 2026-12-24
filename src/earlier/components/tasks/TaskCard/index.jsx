@@ -1,0 +1,297 @@
+// @ts-nocheck
+/**
+ * @file Main TaskCard component — frame, swipe handlers, completion
+ * button, date popover, recurrence badge, edit/delete. Two children
+ * sub-components: TagsRow (desktop tag chips) and SubtaskList
+ * (expandable subtask checklist with its own state).
+ */
+import React, { forwardRef, useEffect, useRef, useState } from "react";
+import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
+import { motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { AlignLeft, Calendar, Paperclip, Repeat, Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { colorCheck } from "@/lib/colors";
+import { dayTimeLabel, fromDateStr, toDateStr } from "@/lib/dates";
+import TagsRow from "./TagsRow.jsx";
+import SubtaskList from "./SubtaskList.jsx";
+
+const parseDateLocal = (str) => new Date(str + "T00:00:00");
+
+/** The description as one short line for a hover preview. Calendar
+ *  imports can carry HTML, so tags are flattened to spaces first. */
+function descriptionPreview(description) {
+  const flat = String(description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  return flat.length > 140 ? flat.slice(0, 139) + "…" : flat;
+}
+const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function buildRecurrenceShortLabel(task) {
+  if (task.task_type !== "recurring" || !task.recurrence || task.recurrence === "none") return null;
+  if (task.recurrence === "custom_days" && task.recurrence_days?.length) {
+    return task.recurrence_days.map((d) => DAY_LABELS[d]).join(", ");
+  }
+  const labels = {
+    daily: "Daily",
+    weekdays: "Weekdays",
+    weekly: "Weekly",
+    biweekly: "Biweekly",
+    monthly: "Monthly",
+    quarterly: "Quarterly",
+    yearly: "Yearly",
+  };
+  return labels[task.recurrence] || "Repeat";
+}
+
+// forwardRef is required, not decorative: the task lists render these
+// inside <AnimatePresence mode="popLayout">, and popLayout measures an
+// exiting child through a ref so it can hold the child's box while it
+// animates out. Without a forwarded ref React warns and framer measures
+// nothing, so a removed card collapses instantly and the rest of the list
+// jumps up rather than sliding.
+/** @type {import("react").ForwardRefExoticComponent<any>} */
+const TaskCard = forwardRef(function TaskCard({
+  task, priorities, subtasks = [],
+  onToggleDone, onEdit, onDelete, onAddSubtask,
+  onUpdate, onEditSubtask, onReorderSubtasks,
+}, ref) {
+  const [dateOpen, setDateOpen] = useState(false);
+  const [optimisticDone, setOptimisticDone] = useState(false);
+  const [optimisticUndone, setOptimisticUndone] = useState(false);
+  // Swipe-to-delete lives in useSwipeToDelete so the note rows use the
+  // very same gesture — direction lock, thresholds and all — rather than
+  // a second copy of it.
+  const {
+    ref: cardRef,
+    swipeX,
+    swiping,
+    willDelete,
+    didSwipeRef: didSwipe,
+  } = useSwipeToDelete({ onDelete: () => onDelete(task) });
+
+  // Reset optimistic state whenever the server/cache status changes
+  useEffect(() => {
+    setOptimisticDone(false);
+    setOptimisticUndone(false);
+  }, [task.id, task.status, task.due_date, task.completed_at]);
+
+  const isDone = (task.status === "done" || optimisticDone) && !optimisticUndone;
+  const priority = priorities.find((p) => p.id === task.priority_id);
+  const preview = descriptionPreview(task.description);
+
+  const handleToggle = () => {
+    if (task.status !== "done") setOptimisticDone(true);
+    else setOptimisticUndone(true);
+    onToggleDone(task);
+  };
+
+  const recurrenceLabel = buildRecurrenceShortLabel(task);
+
+  // Priority is the colour of the tick box; the row itself stays plain.
+  const checkTone = priority ? colorCheck[priority.color] || colorCheck.slate : undefined;
+
+  // Overdue: has a due_date, not done, and date is in the past (before today)
+  const isOverdue = !isDone && task.due_date && parseDateLocal(task.due_date) < new Date(new Date().setHours(0,0,0,0));
+
+  // Date display: show time if task has task_time
+  // The day as a person would say it (Today, Tomorrow, Wed, Nov 23), then the time.
+  const dateDisplay = dayTimeLabel(task.due_date, task.task_time) || null;
+
+  return (
+    <motion.div
+      // layout="position", NOT bare `layout`: position-only FLIP keeps
+      // the nice slide-into-place when the list reflows, but never
+      // scale-animates the card's own SIZE changes. Bare `layout`
+      // implements size animation with scaleY transforms, which
+      // visibly squashes/stretches the card's text whenever its height
+      // changes at a render boundary (e.g. the subtask section
+      // unmounting). Size changes now come from CSS transitions inside
+      // SubtaskList, so they're smooth without framer's involvement.
+      layout="position"
+      ref={ref}
+      // No mount animation: rows render where they belong instead of
+      // sliding up as a list loads. `exit` still plays on delete.
+      initial={false}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ duration: 0.1 }}
+      className="relative"
+      data-testid={`task-card-${task.id}`}
+      data-task-title={task.title || ""}
+    >
+      {/* Swipe delete background */}
+      {swiping && Math.abs(swipeX) > 20 && (() => {
+        return (
+          <div className={cn(
+            "absolute inset-0 flex items-center px-5 pointer-events-none z-0 transition-colors duration-100",
+            willDelete ? "bg-red-500" : "bg-red-100 dark:bg-night-danger",
+            swipeX > 0 ? "justify-start" : "justify-end"
+          )}>
+            <Trash2 className={cn("w-5 h-5 transition-colors duration-100", willDelete ? "text-white" : "text-red-400")} />
+          </div>
+        );
+      })()}
+      <div
+        ref={cardRef}
+        className={cn(
+          // A row in a .ds-list: the list draws the frame and the dividers.
+          "group bg-surface-card transition-colors hover:bg-ink-50 dark:hover:bg-night-raised flex overflow-hidden relative z-10 select-none",
+          isDone && "opacity-60",
+          swiping ? "cursor-grabbing" : "cursor-grab"
+        )}
+        style={swiping ? { transform: `translateX(${swipeX}px)`, transition: "none" } : { transform: "translateX(0)", transition: "transform 0.2s ease" }}
+      >
+        {/* Overdue left bar — always reserve 4px so non-overdue and overdue rows align */}
+        <div className={cn("w-[3px] shrink-0", isOverdue ? "bg-[var(--destructive-soft)]" : "bg-transparent")} />
+
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 px-3 py-2 sm:py-1.5">
+            {/* Completion button — the origin of the DS ink-fill Checkbox,
+                now rendered through it. onClick's stopPropagation +
+                preventDefault run BEFORE the toggle (swipe-row hygiene,
+                composed by the primitive, never suppresses the check). */}
+            <Checkbox
+              size="task"
+              tone={checkTone}
+              checked={isDone && !optimisticUndone}
+              onPointerDown={(e) => { e.stopPropagation(); }}
+              onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+              onCheckedChange={handleToggle}
+              data-testid={`task-toggle-${task.id}`}
+            />
+
+            {/* Title — clickable to edit */}
+            <div
+              className="flex-1 min-w-0 cursor-pointer py-1"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); if (didSwipe.current) return; onEdit(task); }}
+            >
+              <h3 className={cn(
+                "text-[15px] sm:text-sm font-medium truncate text-ink-900 dark:text-ink-100",
+                isDone && "line-through opacity-50"
+              )}>
+                {task.title}
+              </h3>
+            </div>
+
+            {/* Right side meta */}
+            <div className="flex items-center gap-2 shrink-0 ml-1">
+              {/* Tags — desktop only */}
+              <TagsRow tags={task.tags} />
+
+              {/* Recurrence badge/dot */}
+              {recurrenceLabel && (
+                <RecurrenceBadge label={recurrenceLabel} />
+              )}
+
+              {/* Description indicator. A description is otherwise
+                  invisible until the task is opened; hovering shows the
+                  start of it. */}
+              {preview && (
+                <span
+                  className="inline-flex items-center text-ink-400 dark:text-ink-500 px-1 py-0.5"
+                  title={preview}
+                  aria-label="Has a description"
+                  data-testid={`task-has-description-${task.id}`}
+                >
+                  <AlignLeft className="w-3 h-3" />
+                </span>
+              )}
+
+              {/* Attachment indicator — visible when the task has any
+                  files. Reads the denormalized count maintained by
+                  backend/attachments.js. Tapping the card opens the
+                  form where the attachments live. */}
+              {task.attachment_count > 0 && (
+                <span
+                  className="inline-flex items-center gap-0.5 text-[11px] text-ink-400 dark:text-ink-500 px-1.5 py-0.5 rounded"
+                  title={`${task.attachment_count} attachment${task.attachment_count === 1 ? "" : "s"}`}
+                >
+                  <Paperclip className="w-3 h-3" />
+                  {task.attachment_count}
+                </span>
+              )}
+
+              {/* Due date — inline popover */}
+              <Popover open={dateOpen} onOpenChange={setDateOpen}>
+                <PopoverTrigger asChild>
+                  {task.due_date ? (
+                    <button
+                      onClick={(e) => e.stopPropagation()}
+                      className={cn(
+                        "text-xs tabular-nums flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors hover:bg-selected",
+                        isOverdue ? "text-red-600 dark:text-red-400 font-medium" : "text-ink-500 dark:text-ink-400"
+                      )}
+                    >
+                      {dateDisplay}
+                    </button>
+                  ) : (
+                    <button aria-label="Set a date"
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-xs text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-300 hover:bg-selected px-1.5 py-0.5 rounded-md transition-colors"
+                    >
+                      <Calendar className="w-3 h-3" />
+                    </button>
+                  )}
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end" onClick={(e) => e.stopPropagation()}>
+                  <CalendarPicker
+                    mode="single"
+                    selected={task.due_date ? fromDateStr(task.due_date) : undefined}
+                    onSelect={(date) => {
+                      onUpdate && onUpdate(task, { due_date: date ? toDateStr(date) : "" });
+                      setDateOpen(false);
+                    }}
+                    showOutsideDays fixedWeeks
+                  />
+                  {task.due_date && (
+                    <div className="p-2 border-t">
+                      <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => {
+                        onUpdate && onUpdate(task, { due_date: "" });
+                        setDateOpen(false);
+                      }}>
+                        Clear date
+                      </Button>
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
+
+
+            </div>
+          </div>
+
+          {/* Subtasks (toggle + list + add) */}
+          <SubtaskList
+            task={task}
+            subtasks={subtasks}
+            didSwipeRef={didSwipe}
+            onToggleDone={onToggleDone}
+            onEdit={onEdit}
+            onEditSubtask={onEditSubtask}
+            onDelete={onDelete}
+            onReorderSubtasks={onReorderSubtasks}
+            onAddSubtask={onAddSubtask}
+          />
+        </div>
+      </div>
+    </motion.div>
+  );
+});
+
+export default TaskCard;
+
+// A repeating task says how often in plain small text, behind a repeat
+// mark. On the narrowest phones only the mark shows.
+function RecurrenceBadge({ label }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-ink-500 dark:text-ink-400 shrink-0 max-w-[240px]" title={label}>
+      <Repeat className="w-3 h-3 shrink-0" />
+      <span className="hidden xs:inline truncate">{label}</span>
+    </span>
+  );
+}

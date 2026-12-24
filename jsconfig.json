@@ -29,6 +29,7 @@
     "node_modules",
     "dist",
     "src/vite-plugins",
+    "src/earlier",
     "src/components/ui/accordion.jsx",
     "src/components/ui/aspect-ratio.jsx",
     "src/components/ui/avatar.jsx",

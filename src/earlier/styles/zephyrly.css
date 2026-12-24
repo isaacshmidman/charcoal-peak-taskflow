@@ -1,0 +1,176 @@
+/* ─────────────────────────────────────────────────────────────────
+   Zephyrly design system — "Daylight" (2026-11).
+
+   Two colours carry the brand: ink and sun. Everything else is a
+   quiet step of one or the other.
+
+     ink   warm near-black and its greys. The neutral for text, lines
+           and surfaces. Deliberately NOT a blue-grey: it shares the
+           yellow's warmth, so the two sit together.
+     sun   the brand lemon, as a full scale. The pale end tints
+           "today"; 400 is the accent (ticks, the dark-mode primary
+           button, "today"); the deep end is text on a yellow tint.
+
+   The page is flat paper. No gradients behind it, no blobs, no glows.
+
+   Tailwind exposes these as `ink-*`, `sun-*`, `night-*` and the
+   surface/border names (tailwind.config.js). The shadcn names
+   (--background, --primary, --border …) live in index.css as HSL
+   triplets, because tailwind.config.js reads them as hsl(var(--x)).
+   ───────────────────────────────────────────────────────────────── */
+
+/* ── Typeface: Hanken Grotesk (variable, self-hosted, SIL OFL —
+   licence beside the files in public/fonts). One file covers every
+   weight from 100 to 900. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* ── Ink: the warm neutral ────────────────────────────────── */
+  --ink-50: #fafaf7;  /* paper — the page */
+  --ink-100: #f3f2ed; /* quiet fill, hover */
+  --ink-200: #e7e5de; /* hairline */
+  --ink-300: #d4d1c8; /* control border */
+  --ink-400: #98948a; /* captions, icons at rest */
+  --ink-500: #77736a; /* secondary text */
+  --ink-600: #5a564e;
+  --ink-700: #423f39;
+  --ink-800: #2a2824;
+  --ink-900: #1a1915; /* ink — text, primary button */
+  --ink-950: #100f0d;
+
+  /* ── Sun: the brand lemon ─────────────────────────────────── */
+  --sun-50: #fffdeb;
+  --sun-100: #fff9c7;
+  --sun-200: #fff29a;
+  --sun-300: #fbe96a;
+  --sun-400: #f3e23f; /* THE yellow */
+  --sun-500: #e3cb1b;
+  --sun-600: #bda010;
+  --sun-700: #8c750c; /* text on a sun tint */
+  --sun-800: #69580f;
+  --sun-900: #493e10;
+  --sun-950: #2a2409;
+
+  /* ── Night: dark-mode surfaces, warm like the ink ─────────── */
+  --night-base: #131311;        /* the page */
+  --night-sunken: #151513;      /* fields set into a card */
+  --night-card: #1b1a17;
+  --night-raised: #232220;      /* hover, quiet fill */
+  --night-high: #2b2a26;        /* pressed, code */
+  --night-line: #2f2d28;        /* hairline */
+  --night-line-strong: #3b3933; /* control border */
+  --night-line-bold: #504d45;
+  --night-danger: #2c1512;      /* red tint */
+  --night-info: #131e30;        /* blue tint */
+  --night-warn: #2a240c;        /* amber tint */
+  --night-warn-line: #4a3f12;
+  --night-good: #12241a;        /* green tint */
+
+  /* Kept under their old names for the note↔task link styles. */
+  --brand-yellow: var(--sun-400);
+  --brand-ink: var(--ink-900);
+
+  /* The page is flat paper. (Until November 2026 a wash of sun faded
+     down from the top of every page; it went when the sidebar arrived.)
+     index.html keeps a literal copy of the paper colours for the moment
+     before this file loads: change both together. */
+  /* For the logo mark and the rare badge: yellow, corner to corner. */
+  --sun-gradient: linear-gradient(135deg, var(--sun-100) 0%, var(--sun-400) 100%);
+
+  /* ── Surfaces & borders (light) ───────────────────────────── */
+  --surface-page: var(--ink-50);
+  --surface-card: #ffffff;
+  --surface-card-glass: rgba(255, 247, 184, 0.82); /* the bar over the wash */
+  --surface-muted: var(--ink-100);
+  --border-hairline: var(--ink-200);
+  --border-strong: var(--ink-300);
+
+  /* ── Text roles (light) ───────────────────────────────────── */
+  --text-body: var(--ink-900);
+  --text-secondary: var(--ink-500);
+  --text-muted: var(--ink-400);
+  --text-faint: var(--ink-300);
+
+  /* ── Action & status ──────────────────────────────────────── */
+  --primary-hover: var(--ink-700);
+  --selected: rgba(26, 25, 21, 0.07); /* the page you're on, the row you picked */
+  --destructive-soft: #e5604c; /* overdue bar, swipe peel */
+  --destructive-bg: #fdf1ee;
+  --accent-recurring: var(--ink-500);
+  --accent-recurring-bg: var(--ink-100);
+
+  /* ── Typography ───────────────────────────────────────────── */
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-logo: var(--font-sans);
+  --weight-logo: 700;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --text-2xs: 10px;  /* date chips, tiny meta */
+  --text-xs2: 11px;  /* counts, captions */
+  --tracking-tight: -0.02em;
+
+  /* ── Layout / control metrics ─────────────────────────────── */
+  --container-max: 72rem;
+  /* Nothing sits above a page any more (the navigation is a sidebar, or
+     a bar along the bottom of a phone), so a page starts at the top. */
+  --header-height: 0px;
+  --control-height: 36px;
+  --control-height-lg: 44px;
+
+  /* ── Radii beyond the shadcn base (--radius stays in index.css) ── */
+  --radius-xl: 12px;  /* lists, panels */
+  --radius-2xl: 14px; /* dialogs */
+  --radius-3xl: 20px; /* the sign-in card */
+
+  /* ── Shadows — only where something really floats ─────────── */
+  --shadow-xs: 0 1px 1px rgba(26, 25, 21, 0.04);
+  --shadow-sm: 0 1px 2px rgba(26, 25, 21, 0.06);
+  --shadow-md: 0 4px 14px rgba(26, 25, 21, 0.08);
+  --shadow-pop: 0 10px 30px rgba(26, 25, 21, 0.12), 0 1px 2px rgba(26, 25, 21, 0.06);
+  --shadow-hero: 0 24px 60px rgba(73, 62, 16, 0.1);
+
+  /* ── Motion — quick and gentle, no bounce ─────────────────── */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 100ms;
+  --duration-base: 200ms;
+}
+
+.dark {
+  --surface-page: var(--night-base);
+  --surface-card: var(--night-card);
+  --surface-card-glass: rgba(38, 35, 14, 0.82);
+  --surface-muted: var(--night-raised);
+  --border-hairline: var(--night-line);
+  --border-strong: var(--night-line-strong);
+
+  --text-body: #f1efe8;
+  --text-secondary: var(--ink-400);
+  --text-muted: var(--ink-500);
+  --text-faint: var(--ink-600);
+
+  --primary-hover: var(--sun-300); /* primary is sun in dark */
+  --selected: rgba(255, 253, 235, 0.09);
+  --destructive-bg: var(--night-danger);
+  --accent-recurring: var(--ink-400);
+  --accent-recurring-bg: var(--night-raised);
+
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 253, 235, 0.04);
+  --shadow-hero: 0 24px 60px rgba(0, 0, 0, 0.45);
+}

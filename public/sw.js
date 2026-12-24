@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zephyrly-v33';
+const CACHE_NAME = 'zephyrly-v34';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -117,8 +117,11 @@ if (isLocalhost) {
   // and anything that loads on first use, like the task form's text
   // editor. Each file's name carries a fingerprint of its content, so one
   // that is already here never needs fetching again.
-  const keepWholeBuild = async () => {
-    const listed = await fetch('/asset-list.json', { cache: 'no-store' });
+  //
+  // The files only the earlier design uses are a list of their own, kept
+  // when a page showing that design asks (src/start.jsx).
+  const keepWholeBuild = async (list = '/asset-list.json') => {
+    const listed = await fetch(list, { cache: 'no-store' });
     if (!listed.ok) return;
     const files = await listed.json();
     if (!Array.isArray(files)) return;
@@ -133,6 +136,18 @@ if (isLocalhost) {
         })
     );
   };
+
+  self.addEventListener('message', (event) => {
+    if (event.data?.type !== 'keep-earlier-design') return;
+    event.waitUntil(Promise.all([
+      keepWholeBuild('/asset-list-earlier.json').catch(() => {}),
+      // Its typeface.
+      ...['/fonts/hanken-grotesk-latin.woff2', '/fonts/hanken-grotesk-latin-ext.woff2'].map(async (font) => {
+        if (await kept(font)) return;
+        await cacheResponse(font, await fetch(font));
+      }),
+    ]).catch(() => {}));
+  });
 
   self.addEventListener('install', (event) => {
     event.waitUntil(

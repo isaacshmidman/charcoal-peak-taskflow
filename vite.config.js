@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { designPreloadPlugin, earlierDesignPlugin, splitBundle } from "./vite.earlier.js";
 import { createViteConfig } from "./vite.shared.js";
 
 function createEmbeddedBackendPlugin({ appId }) {
@@ -58,17 +59,21 @@ function createEmbeddedBackendPlugin({ appId }) {
  * visit — including the parts that only load when they're first used,
  * like the text editor in the task form. Without it those parts were
  * kept only once someone had happened to open them while online.
+ *
+ * `asset-list-earlier.json` is the files only the earlier design uses
+ * (vite.earlier.js), which are kept on the devices that have chosen it.
  */
 function assetListPlugin() {
   return {
     name: "taskflow-asset-list",
+    // Last, once Vite has settled which files there are.
+    enforce: "post",
     apply: "build",
     generateBundle(_options, bundle) {
-      const files = Object.keys(bundle)
-        .filter((file) => /^assets\/.+\.(?:js|css|woff2?)$/.test(file))
-        .sort()
-        .map((file) => `/${file}`);
-      this.emitFile({ type: "asset", fileName: "asset-list.json", source: JSON.stringify(files) });
+      const { present, earlier } = splitBundle(bundle);
+      const list = (files) => JSON.stringify(files.filter((file) => /^assets\/.+\.(?:js|css|woff2?)$/.test(file)).map((file) => `/${file}`));
+      this.emitFile({ type: "asset", fileName: "asset-list.json", source: list(present) });
+      this.emitFile({ type: "asset", fileName: "asset-list-earlier.json", source: list(earlier) });
     },
   };
 }
@@ -122,7 +127,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
+      earlierDesignPlugin(),
       react(),
+      designPreloadPlugin(),
       assetListPlugin(),
       ...(useEmbeddedApi ? [createEmbeddedBackendPlugin({ appId: env.VITE_APP_ID })] : []),
     ],

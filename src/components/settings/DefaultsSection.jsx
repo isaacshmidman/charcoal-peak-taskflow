@@ -3,6 +3,7 @@
  * @file The Appearance page: how Zephyrly looks, how it opens, and the
  * order of its places.
  *
+ *   Design                today's Zephyrly, or the one before the mountain
  *   Theme                 four views of the hills (ThemeCards.jsx)
  *   Getting around        by the mountain, or by links along the top
  *   When Zephyrly opens   the page it starts on, and the view each place
@@ -36,6 +37,7 @@ import {
   shownPlaces,
   shownTaskViews,
 } from "@/lib/navigation";
+import DesignSection from "./DesignSection";
 import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
@@ -129,6 +131,8 @@ export default function DefaultsSection() {
 
   return (
     <>
+      <DesignSection />
+
       <SettingsSection label="Theme" footnote={sunSays(sun)}>
         <ThemeCards />
       </SettingsSection>
