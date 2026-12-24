@@ -566,13 +566,14 @@ export class MountainScene {
   /** Go from here to wherever `change` puts the eye, in one flight. @returns {Promise<void>} */
   fly(change, { ms = 1100, lift = 0, path = null } = {}) {
     this.travel?.done();
+    const fromAir = !this.stand;
     const from = this.current ? { ...this.current } : this.pose();
     change();
     Object.assign(this.orbit, { turn: this.want.turn, tilt: this.want.tilt, far: this.want.far });
     this.orbit.at.copy(this.want.at);
     if (this.still) { this.wake(200); return Promise.resolve(); }
     return new Promise((resolve) => {
-      this.travel = { from, began: 0, ms, lift, path, done: () => { this.travel = null; resolve(); } };
+      this.travel = { from, began: 0, ms, lift, path, fromAir, done: () => { this.travel = null; resolve(); } };
       this.wake(ms + 400);
     });
   }
@@ -841,7 +842,8 @@ export class MountainScene {
       moving = true;
     }
 
-    const standing = Boolean(this.stand) && !(this.travel && now - this.travel.began < this.travel.ms * 0.6);
+    // The climber is you: seen from the air, and not while you are the one standing there.
+    const standing = Boolean(this.stand) && !(this.travel?.fromAir && now - this.travel.began < this.travel.ms * 0.6);
     this.party?.forEach((mesh) => { mesh.visible = !this.alone && !standing; });
     const lamp = this.stand && !this.leaving ? 0.42 : 1;
     if (Math.abs(lamp - this.lamp) > 0.002) { this.lamp += (lamp - this.lamp) * (this.still ? 1 : 1 - Math.exp(-dt * 5)); this.sizeLamps(); moving = true; }
