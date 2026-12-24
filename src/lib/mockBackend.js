@@ -263,6 +263,17 @@ export function createE2EApiClient() {
         return Array.isArray(state.homeLayout) ? clone(state.homeLayout) : null;
       },
     },
+    worldLayout: {
+      async get() {
+        return clone(/** @type {any} */ (backend.state).worldLayout ?? null);
+      },
+      async set(layout) {
+        const state = /** @type {any} */ (backend.state);
+        state.worldLayout = layout ? clone(layout) : null;
+        persistBackend(backend);
+        return clone(state.worldLayout);
+      },
+    },
     scheduleDefaults: {
       async get() {
         return clone(/** @type {any} */ (backend.state).scheduleDefaults || {});

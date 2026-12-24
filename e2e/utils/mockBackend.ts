@@ -17,6 +17,10 @@ export interface MockState {
   aiConnectRequests?: Record<string, EntityRecord>;
   /** How Home is arranged: [{ id, size }]. Left out = never arranged. */
   homeLayout?: EntityRecord[] | null;
+  /** How the mountain is arranged: { tags, spots }. Left out = never arranged. */
+  worldLayout?: EntityRecord | null;
+  /** How this person gets around. The links along the top when left out, which is what most of these tests press. */
+  gettingAround?: "mountain" | "links";
   /** The account's plan, as GET /billing says it; Plus (founding) when left out. */
   billing?: EntityRecord;
   currentUser?: EntityRecord | null;
@@ -34,6 +38,7 @@ export interface MockController {
     deletedNotes: EntityRecord[];
     attachments: EntityRecord[];
     homeLayout: EntityRecord[] | null;
+    worldLayout: EntityRecord | null;
     currentUser: EntityRecord | null;
   }>;
   getMeta: () => Promise<{
@@ -94,6 +99,7 @@ export async function installMockBackend(page: Page, initialState: MockState = {
             aiActivity: state.aiActivity ?? [],
             aiConnectRequests: state.aiConnectRequests ?? {},
             homeLayout: state.homeLayout ?? null,
+            worldLayout: state.worldLayout ?? null,
             billing: state.billing,
             serverStatus: state.serverStatus,
             currentUser: state.currentUser === undefined ? defaultUser : state.currentUser,
@@ -111,6 +117,7 @@ export async function installMockBackend(page: Page, initialState: MockState = {
 
     window.__TASKFLOW_E2E_BACKEND__ = backend;
     window.localStorage.setItem(storageKey, JSON.stringify(backend));
+    if (!window.localStorage.getItem("gettingAround")) window.localStorage.setItem("gettingAround", state.gettingAround ?? "links");
   }, { state: initialState, storageKey: STORAGE_KEY });
 
   return {

@@ -349,6 +349,9 @@ test("offline task creation is replayed and survives a reload when connectivity 
 
   await page.goto("/Today");
   await expect(page.getByText("Add something when you're ready.")).toBeVisible();
+  // The rest of the app is fetched once the page is up; on a slow machine that is after this.
+  await page.waitForFunction(() => performance.getEntriesByType("resource").some((entry) => /TaskForm/.test(entry.name)));
+  await page.waitForLoadState("networkidle");
 
   await context.setOffline(true);
 

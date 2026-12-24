@@ -14,13 +14,14 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Hash, Map as MapIcon, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
+import { Hash, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
 import Logo from "@/components/Logo";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/lib/AuthContext";
-import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
+import { MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
+import { placeOf } from "@/lib/climb/map";
 import { isMacLike } from "@/lib/shortcuts";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
@@ -131,7 +132,23 @@ function YouMenu() {
   );
 }
 
-export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, paper, clear, night }) {
+/** For someone who gets around by the mountain: back out to it, beside the place you are in. */
+function ToMountain() {
+  const { pathname, search } = useLocation();
+  if (pathname === MOUNTAIN) return null;
+  return (
+    <Link
+      to={`${MOUNTAIN}?at=${encodeURIComponent(placeOf(pathname, search))}`}
+      title="The mountain (g then o)"
+      className="flex h-10 shrink-0 items-center gap-2 rounded-full px-3 text-[15px] font-medium text-ink-800 outline-none transition-colors hover:bg-selected hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-ink-200 dark:hover:text-ink-50 xl:px-3.5"
+    >
+      <MountainSnow className="h-[18px] w-[18px] shrink-0" />
+      The mountain
+    </Link>
+  );
+}
+
+export default function TopNav({ mountain = false, items, counts, defaultNav, tagsTo = "/Active", showTags = true, onSearch, onAdd, addLabel, online, paper, clear, night }) {
   const { pathname } = useLocation();
   const tag = useTagFilter();
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
@@ -156,7 +173,8 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
         </Link>
 
         <nav aria-label="Main" className="flex min-w-0 flex-1 items-center lg:-ml-3">
-          {items.map((item) => {
+          {mountain && <ToMountain />}
+          {!mountain && items.map((item) => {
             const active = !activeTag && navRouteFor(pathname) === item.path;
             const count = counts.byPath[item.path] || 0;
             return (
@@ -201,10 +219,10 @@ export default function TopNav({ items, counts, defaultNav, tagsTo = "/Active", 
           >
             <Search className="h-[18px] w-[18px]" />
           </button>
-          <button type="button" onClick={unfoldMap} aria-label="Unfold the map" title="Unfold the map (u)" className={cn(round, "hidden min-[1080px]:inline-flex")}>
+          <button type="button" onClick={unfoldMap} aria-label="Unfold the map" title="Unfold the map (u)" className={cn(round, !mountain && "hidden min-[1080px]:inline-flex")}>
             <MapIcon className="h-[18px] w-[18px]" />
           </button>
-          {tags.length > 0 && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}
+          {!mountain && tags.length > 0 && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}
           <YouMenu />
           <Button aria-label={addLabel} data-testid={addLabel === "New note" ? "new-note-button" : undefined} onClick={onAdd} className="ml-1 h-10 gap-1.5 px-4 text-[15px] max-md:w-10 max-md:px-0">
             <Plus className="h-4 w-4" />

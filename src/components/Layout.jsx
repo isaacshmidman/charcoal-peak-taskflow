@@ -61,7 +61,7 @@ const PAGE_WIDTH = {
 };
 
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
-const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb", "/Expeditions"]);
+const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb", "/Expeditions", "/Mountain"]);
 
 export default function Layout() {
   const { pathname, search } = useLocation();
@@ -78,7 +78,8 @@ export default function Layout() {
     travel(wayFrom(cameFrom.current, pathname));
     cameFrom.current = pathname;
   }, [pathname]);
-  const { items, defaultNav, tagsTo, showTags } = useNavItems();
+  const { items, defaultNav, tagsTo, showTags, way } = useNavItems();
+  const mountain = way === "mountain";
   const counts = useNavCounts();
   const online = useOnlineStatus();
   useOfflineData();
@@ -104,7 +105,7 @@ export default function Layout() {
 
   const whole = WHOLE.has(pathname);
   // The climb and the expeditions are a world of their own: the page draws the whole window.
-  const climb = pathname === "/Climb" || pathname === "/Expeditions";
+  const climb = pathname === "/Climb" || pathname === "/Expeditions" || pathname === "/Mountain";
   // On the wall there is one task and nothing else, the navigation included.
   const part = climb ? new URLSearchParams(search).get("view") : "";
   const alone = part === "wall";
@@ -116,6 +117,7 @@ export default function Layout() {
     <div className="min-h-screen" data-frame={frame} data-page={pathname.slice(1)}>
       {!climb && <Scenery whole={whole || frame === "book"} bare={pathname === "/Home"} book={frame === "book"} />}
       {!alone && <TopNav
+        mountain={mountain}
         items={items}
         counts={counts}
         defaultNav={defaultNav}
@@ -130,7 +132,7 @@ export default function Layout() {
         // At camp it is always night.
         night={part === "camp"}
       />}
-      {!alone && <PhoneTabs items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />}
+      {!alone && <PhoneTabs mountain={mountain} items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />}
       {!online && (
         <OfflineStatus
           side="top"

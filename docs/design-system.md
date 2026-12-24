@@ -45,6 +45,10 @@ nothing is said only by the picture: the same thing is always in words too.
 | A mountain in the range | A day, as tall as what was finished on it. |
 | A mountain taller than the window, or alone on Home's horizon | An expedition: a big goal. A camp every few steps, lanterns lit at the ones reached. |
 | A mountain on the map | A tag, as big as all that was ever finished on it. |
+| A side of the 3D mountain | A day of the week ahead: today in front, tomorrow to its right, and so on round. |
+| A lantern on the mountain | A task on its day. Lit gold when it is finished, red when it is late. |
+| Cloud on the 3D mountain, or over a tag's | What is late there. |
+| Light standing in the magnifying glass | A count for each day: gold for finished, blue for still ahead. A ring round a mountain's foot is how much of it is done. |
 | Handwriting (`.by-hand`) | On paper you carry, and yours: a note's title, the names on a card or a plan. |
 | A stamp | The hour and the sky a page was begun in, and how far up that day got. |
 | Orange-red (`flag`) | The main thing to press, and the line at now. |
@@ -153,8 +157,17 @@ Rules:
 
 ## Getting around
 
-One map, in `src/lib/navigation.js`: Home, Today, Calendar, Tasks, Notes.
-The app opens on Home unless the person chose another page. The board and
+**By the mountain** (see "The mountain"), or **by links**: Settings →
+Appearance → Getting around, `gettingAround()` in `src/lib/navigation.js`,
+kept per device. The mountain is how it is until someone chooses the links.
+With it, the app opens on the mountain unless another page was chosen, a
+page's top bar has one way back ("The mountain") where the links would be,
+and the phone's bar is Mountain, Map, adding, Search and Settings. The rest of
+this part is the links, and what both have.
+
+One list of places, in `src/lib/navigation.js`: Home, Today, Calendar,
+Tasks, Notes. By links the app opens on Home unless the person chose
+another page. The board and
 Completed are views of Tasks (a switch at the top of each,
 `tasks/TasksViewSwitch.jsx`), not places of their own, though each keeps
 its address so links and Back land where they meant.
@@ -320,6 +333,40 @@ weeks, as a mountain of its own.
   and reaching a camp is told on whatever page the task was finished
   (`ExpeditionNews`). All of it goes when the climb is turned off, and
   the tag and its tasks stay.
+
+## The mountain
+
+`pages/Mountain.jsx`, `components/world/`: the app as one place in three
+dimensions. Pages are places at its foot, tags are mountains round it, and
+going round it is going through the week.
+
+- **Looking is not going.** The magnifying glass follows the pointer (on a
+  phone it is dragged, or sent with a tap) and settles on what is under it:
+  a few numbers over the place, light on the ground, one sentence
+  (`lib/world/glance.js`). Pressing goes in. Every number is counted by the
+  same functions as the page it stands for.
+- **The glass really enlarges**: the land is drawn a second time through a
+  narrower eye (`engine/scene.js`), so it is sharp, and it can have things
+  in it that aren't outside it.
+- **Down on it** ("Stand here", `i`): the same land from a person's height.
+  Each task on that day has its lantern and a board with its tick box;
+  finishing one lights it and walks you on to the next. The paper map (`u`)
+  sends you to other places without leaving the ground.
+- **It is the person's to arrange**: which tags are mountains, and where
+  everything stands. Kept with the account (`backend/world-layout.js`). The
+  summit stays put. What nobody moved keeps its own spot.
+- **What is next is words, at once.** The heading, the next task with its
+  tick box and the days are ordinary HTML that is there before the land is.
+- **Every place is a link** in one list, "Places", for the keyboard and a
+  screen reader. Reaching one brings it round and shows its glance.
+- **It rests.** Nothing is drawn a few seconds after the last touch, and a
+  slow machine gets a coarser picture sooner than a jerky one. Where there
+  is no 3D, or only a slow one, the same places and numbers are a plain list
+  (`Plain.jsx`), with the offer to draw it anyway if it can be.
+- `three` is only ever imported by `engine/`, which is only ever fetched by
+  the mountain. Don't import either from anywhere else.
+- To look at it in a test, see `e2e/mountain-3d.spec.ts`: the browser is told
+  to draw in software.
 
 ## The map
 

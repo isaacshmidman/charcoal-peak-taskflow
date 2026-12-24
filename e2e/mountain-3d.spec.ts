@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installMockBackend, type MockState } from "./utils/mockBackend";
+import { wednesday, week } from "./utils/mountainData";
+
+/**
+ * The mountain drawn: the glass, standing on it, arranging it. There is no
+ * graphics chip where these run, so the browser is told to draw in software
+ * and the app to do it anyway; the window is small, and motion is off, to
+ * keep that quick.
+ */
+
+test.use({
+  timezoneId: "America/New_York",
+  viewport: { width: 900, height: 600 },
+  launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+  contextOptions: { reducedMotion: "reduce" },
+});
+test.setTimeout(150_000);
+const soon = expect.configure({ timeout: 30_000 });
+
+async function climb(page: Page, state: MockState = {}, path = "/Mountain") {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await wednesday(page);
+  await page.addInitScript(() => { localStorage.setItem("mountainAnyway", "true"); localStorage.setItem("mountainLearned", "true"); });
+  const backend = await installMockBackend(page, { ...week, gettingAround: "mountain", ...state });
+  await page.goto(path);
+  await expect(page.locator("[data-testid=world][data-ready]")).toBeVisible({ timeout: 90_000 });
+  return { backend, errors };
+}
+const place = (page: Page, name: RegExp) => page.getByRole("list", { name: "Places" }).getByRole("link", { name });
+const glance = (page: Page) => page.getByTestId("glance");
+
+test("the glass settles on a place and shows what is there; pressing goes in, and the way back comes out beside it", async ({ page }) => {
+  const { errors } = await climb(page);
+  const box = await place(page, /^Today/).boundingBox();
+  if (!box) throw new Error("Today isn't on the mountain");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height + 14, { steps: 3 });
+  await soon(glance(page).getByRole("heading", { name: "Today" })).toBeVisible();
+  await soon(glance(page)).toContainText("First, Chase the last one.");
+  await page.mouse.down();
+  await page.mouse.up();
+  await soon(page).toHaveURL(/\/Today$/);
+  await page.getByRole("link", { name: "The mountain" }).click();
+  await soon(page).toHaveURL(/\/Mountain\?at=today$/);
+  await soon(page.locator("[data-testid=world][data-ready]")).toBeVisible({ timeout: 90_000 });
+  expect(errors).toEqual([]);
+});
+
+test("it works from the keyboard: along the places, into one, and round the week", async ({ page }) => {
+  await climb(page);
+  const days = page.getByRole("navigation", { name: "The week, round the mountain" });
+  await soon(days.locator("[aria-current]")).toHaveAccessibleName("Today, 2 to do");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await soon(days.locator("[aria-current]")).toHaveAccessibleName("Friday, 1 to do");
+
+  // Each place, as it is reached, is brought round and looked at.
+  await place(page, /^Notes/).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await soon(glance(page).getByRole("heading", { name: "Notes" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await soon(glance(page)).toHaveCount(0);
+  await place(page, /^Notes/).focus();
+  await page.keyboard.press("Enter");
+  await soon(page).toHaveURL(/\/Notes/);
+});
+
+test("standing on today, finishing a task lights its lantern and walks on to the next", async ({ page }) => {
+  const { backend } = await climb(page);
+  await page.keyboard.press("i");
+  await soon(page.getByRole("button", { name: "Back up", exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Finish Chase the last one" }).click();
+  await soon(page.getByRole("checkbox", { name: "Finish Send the invoice" })).toBeVisible();
+  await soon.poll(async () => (await backend.getState()).tasks.find((t) => t.id === "b")?.status).toBe("done");
+  // The paper map, unfolded there, walks you to somewhere else on it.
+  await page.keyboard.press("u");
+  await page.getByTestId("trail-map").getByRole("link", { name: /^Notes/ }).click();
+  await soon(page.getByRole("heading", { name: "Notes" })).toBeVisible();
+  await soon(page).toHaveURL(/\/Mountain$/);
+  await page.keyboard.press("Escape");
+  await soon(page.getByRole("button", { name: "Stand on the mountain" })).toBeVisible();
+});
+
+test("tags go on and off it and things go where they are put, and stay there", async ({ page }) => {
+  const { backend } = await climb(page);
+  await page.getByRole("button", { name: "Arrange the mountain" }).click();
+  await soon(place(page, /^garden/)).toHaveCount(1);
+  await page.getByRole("switch", { name: "garden on the mountain" }).click();
+  await soon(place(page, /^garden/)).toHaveCount(0);
+
+  const tasks = place(page, /^Tasks/);
+  const box = await tasks.boundingBox();
+  if (!box) throw new Error("Tasks isn't on the mountain");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 60, box.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await soon.poll(async () => Object.keys((await backend.getState()).worldLayout?.spots ?? {})).toEqual(["tasks"]);
+  expect((await backend.getState()).worldLayout?.tags.sort()).toEqual(["home", "work"]);
+
+  await page.reload();
+  await soon(page.locator("[data-testid=world][data-ready]")).toBeVisible({ timeout: 90_000 });
+  await soon(place(page, /^garden/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Arrange the mountain" }).click();
+  await page.getByRole("button", { name: "Put it all back" }).click();
+  await soon(place(page, /^garden/)).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await soon(place(page, /^garden/)).toHaveCount(0);
+});
+
+test.describe("by finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("a tap shows a place in the glass, and going in is the next one", async ({ page }) => {
+    await climb(page);
+    await place(page, /^Today/).tap();
+    await soon(glance(page).getByRole("heading", { name: "Today" })).toBeVisible();
+    await soon(page).toHaveURL(/\/Mountain$/);
+    await glance(page).getByRole("button", { name: "Open Today" }).tap();
+    await soon(page).toHaveURL(/\/Today$/);
+  });
+});

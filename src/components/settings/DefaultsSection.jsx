@@ -4,6 +4,7 @@
  * order of its places.
  *
  *   Theme                 four views of the hills (ThemeCards.jsx)
+ *   Getting around        by the mountain, or by links along the top
  *   When Zephyrly opens   the page it starts on, and the view each place
  *                         with more than one view (Tasks, Calendar) opens in
  *   Places and views      which pages are on, and the navigation's
@@ -23,10 +24,13 @@ import {
   NAV_LABELS,
   TASKS_VIEW_OPTIONS,
   TASK_VIEWS,
+  gettingAround,
   isPlaceShown,
+  MOUNTAIN,
   readHiddenViews,
   readNavOrder,
   readStartSettings,
+  saveGettingAround,
   saveHiddenViews,
   saveStartSettings,
   shownPlaces,
@@ -82,6 +86,8 @@ export default function DefaultsSection() {
   const [navOrder, setNavOrder] = useState(readNavOrder);
   const [hidden, setHidden] = useState(readHiddenViews);
   const [start, setStart] = useState(readStartSettings);
+  const [around, setAround] = useState(gettingAround);
+  const byMountain = around === "mountain";
 
   // Pages turned on or off. A change that would leave nothing on isn't
   // offered (its switch is disabled), and saveHiddenViews refuses it too.
@@ -128,6 +134,25 @@ export default function DefaultsSection() {
       </SettingsSection>
 
       <SettingsSection
+        label="Getting around"
+        footnote={byMountain ? "Every page is a place on the mountain, and a button on each page takes you back out to it. Search and the go-to keys work from anywhere." : "The places are links along the top of the page, and tabs along the bottom on a phone. The mountain is still there, in search."}
+      >
+        <div className="ds-list">
+          <SettingRow label="Get around by">
+            <Select value={around} onValueChange={(value) => { if (!value) return; saveGettingAround(value); setAround(value); setStart(readStartSettings()); }}>
+              <SelectTrigger className="w-36" aria-label="Get around by">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mountain">The mountain</SelectItem>
+                <SelectItem value="links">Links</SelectItem>
+              </SelectContent>
+            </Select>
+          </SettingRow>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
         label="When Zephyrly opens"
         footnote="Tasks and Calendar open in the view chosen here from the top of the page, the phone's tabs and the keyboard. The switch at the top of each page still changes the view."
       >
@@ -138,7 +163,7 @@ export default function DefaultsSection() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {places.map((path) => (
+                {[...(byMountain ? [MOUNTAIN] : []), ...places].map((path) => (
                   <SelectItem key={path} value={path}>{NAV_LABELS[path]}</SelectItem>
                 ))}
               </SelectContent>

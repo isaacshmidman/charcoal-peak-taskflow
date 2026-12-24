@@ -23,7 +23,25 @@ export const NAV_LABELS = {
   "/Completed": "Tasks: completed",
   "/Climb": "The climb",
   "/Expeditions": "Expeditions",
+  "/Mountain": "The mountain",
 };
+
+/**
+ * How a person gets around (Settings → Appearance): from the mountain
+ * (pages/Mountain.jsx), which has every page on it, or by the links along
+ * the top of the page and the phone's tabs.
+ */
+export const GETTING_AROUND_KEY = "gettingAround";
+export const MOUNTAIN = "/Mountain";
+
+/** @returns {"mountain" | "links"} */
+export const gettingAround = () => (read(GETTING_AROUND_KEY) === "links" ? "links" : "mountain");
+
+/** @param {"mountain" | "links"} how */
+export function saveGettingAround(how) {
+  try { window.localStorage.setItem(GETTING_AROUND_KEY, how); } catch { /* storage refused: it stays as it was */ }
+  window.dispatchEvent(new Event("navOrderChanged"));
+}
 
 /** The three views of Tasks, in the order the switch shows them. */
 export const TASK_VIEWS = [
@@ -133,6 +151,7 @@ export function shownTaskViews(hidden = readHiddenViews()) {
  */
 export function isPlaceShown(path, hidden = readHiddenViews()) {
   if (path === "/Active") return shownTaskViews(hidden).length > 0;
+  if (path === MOUNTAIN) return gettingAround() === "mountain";
   return isViewShown(path, hidden);
 }
 
@@ -179,7 +198,9 @@ export function shownPlaces(order = readNavOrder(), hidden = readHiddenViews()) 
  * @returns {{ start: string, tasksView: "list" | "board" | "completed" }}
  */
 export function readStartSettings() {
-  const saved = sanitizeNavRoute(read("defaultNav"));
+  const kept = read("defaultNav");
+  // Never chosen: the mountain, for someone who gets around by it.
+  const saved = sanitizeNavRoute(kept || (gettingAround() === "mountain" ? MOUNTAIN : null));
   const start = navRouteFor(saved);
   const chosen = read(TASKS_VIEW_KEY);
   const fromOld = TASKS_VIEW_OPTIONS.find((option) => option.path === saved)?.value;
@@ -260,7 +281,7 @@ export function startPath() {
 }
 
 /** Pages the app may open on: every place, and the two other task views. */
-export const VALID_DEFAULT_ROUTES = [...VALID_NAV_ROUTES, "/Groupings", "/Completed"];
+export const VALID_DEFAULT_ROUTES = [MOUNTAIN, ...VALID_NAV_ROUTES, "/Groupings", "/Completed"];
 
 /**
  * The navigation entry a page belongs to: the board and Completed light up

@@ -11,6 +11,7 @@ import { isGoToShown, readHiddenViews, readNavOrder, shownPlaces } from "@/lib/n
 
 /** The g-keys, each shown only while its page is on (Settings → Appearance). */
 const GO_TO = [
+  ["o", "/Mountain", "Go to the mountain"],
   ["h", "/Home", "Go to Home"],
   ["t", "/Today", "Go to Today"],
   ["a", "/Active", "Go to Tasks"],
@@ -84,6 +85,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
             <Row keys={["n"]} label="New task (new note on the Notes page)" />
             <Row keys={[mod, "K"]} label="Command palette — actions, navigation, task search" />
             <Row keys={["u"]} label="Unfold the map" />
+            <Row keys={["i"]} label="Stand on the mountain, and back up (on the mountain)" />
             {climbShown() && <Row keys={["f"]} label="Fetch: the dog brings something to do next" />}
             <Row keys={["v"]} label="Move overdue tasks to today (on Today)" />
             <Row keys={["/"]} label="Search the current page" />
