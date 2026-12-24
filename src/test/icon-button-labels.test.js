@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 const files = execFileSync("git", ["ls-files", "src/**/*.jsx"], { encoding: "utf8" })
   .trim()
   .split("\n")
-  .filter((file) => file && !file.includes(".test.") && !file.startsWith("src/components/ui/"));
+  .filter((file) => file && !file.includes(".test.") && !/^src\/(earlier\/)?components\/ui\//.test(file));
 
 /** Names imported from lucide-react in a file. */
 function lucideImports(source) {
