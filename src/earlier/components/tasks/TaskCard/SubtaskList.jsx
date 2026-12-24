@@ -1,0 +1,222 @@
+// @ts-nocheck
+/**
+ * @file Expandable subtask checklist within a TaskCard. Owns the
+ * chevron toggle, the auto-expand-on-add behavior, the animated
+ * open/close, per-subtask row (checkbox + title + due date + reorder +
+ * delete), and the "Add subtask" trigger.
+ *
+ * State that moved here from TaskCard.jsx:
+ *   - `subtasksExpanded` (was line 51 of original)
+ *   - `prevSubtaskCount` ref + auto-expand effect (was lines 77–83)
+ *
+ * The parent's `didSwipeRef` is passed in so subtask click handlers
+ * can still guard against accidental clicks during a horizontal swipe
+ * on the parent card.
+ */
+// React default import is required: vitest's esbuild transform compiles
+// JSX in this file to classic React.createElement calls (the app build
+// uses the automatic runtime and doesn't need it).
+import React, { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { dayTimeLabel } from "@/lib/dates";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  X,
+} from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
+
+export default function SubtaskList({
+  task,
+  subtasks,
+  didSwipeRef,
+  onToggleDone,
+  onEdit,
+  onEditSubtask,
+  onDelete,
+  onReorderSubtasks,
+  onAddSubtask,
+}) {
+  const [subtasksExpanded, setSubtasksExpanded] = useState(false);
+  const prevSubtaskCount = useRef(subtasks.length);
+
+  useEffect(() => {
+    if (subtasks.length > prevSubtaskCount.current) {
+      setSubtasksExpanded(true);
+    }
+    prevSubtaskCount.current = subtasks.length;
+  }, [subtasks.length]);
+
+  const hasSubtasks = subtasks.length > 0;
+  // Whether any row is still MOUNTED, which outlasts `hasSubtasks` for as
+  // long as a removed row is animating out. The section collapses on
+  // hasSubtasks (that visual contraction is deliberate), but it must not
+  // go inert/aria-hidden until the exit has finished — hiding the subtree
+  // out from under a row mid-exit is what stranded it there, still
+  // present when undo added the restored row.
+  const [rowsMounted, setRowsMounted] = useState(subtasks.length > 0);
+  useEffect(() => {
+    if (subtasks.length > 0) setRowsMounted(true);
+  }, [subtasks.length]);
+  const rowsPresent = hasSubtasks || rowsMounted;
+  // Deliberately NOT `&& hasSubtasks`. Removing the last subtask used to
+  // flip this false, which collapsed the container to grid-rows-[0fr] and
+  // marked it inert WHILE the row was still animating out — so the row's
+  // exit stalled inside a hidden subtree and never unmounted. It was then
+  // still sitting there when undo added the restored row, which is what
+  // made the reappearance judder. The row's own exit drives the removal
+  // now; this only reflects the user's expand/collapse.
+  const showRows = subtasksExpanded;
+  const doneSubtasks = subtasks.filter((s) => s.status === "done").length;
+  const wasSwipe = () => !!didSwipeRef?.current;
+
+  // OUTER collapse — the whole section (chevron row + subtask rows)
+  // animates closed when the LAST subtask is deleted, instead of
+  // unmounting at a render boundary. The early
+  // `if (!subtasks.length) return null` we used to have made
+  // TaskCard's root `motion.div layout` see a discrete height drop
+  // at that boundary and scale-animate the card — squashing the
+  // card's text during the contraction. With a CSS grid collapse the
+  // height change happens gradually BETWEEN framer snapshots, so the
+  // projection tree never sees a jump and the text never distorts.
+  return (
+    <div
+      className={cn(
+        "grid transition-[grid-template-rows] duration-200 ease-out",
+        hasSubtasks ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+      )}
+      inert={rowsPresent ? undefined : ""}
+      aria-hidden={!rowsPresent}
+    >
+      <div className="overflow-hidden min-h-0">
+        <div className="px-3 pb-2">
+          <button
+            onClick={() => setSubtasksExpanded(!subtasksExpanded)}
+            className="text-[10px] text-ink-400 dark:text-ink-500 flex items-center gap-0.5"
+          >
+            {subtasksExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+            {doneSubtasks}/{subtasks.length} subtasks
+          </button>
+        </div>
+
+        {/* INNER collapse — the user-driven expand/collapse. Pure CSS
+            grid-rows transition (0fr ↔ 1fr, the Radix-accordion trick)
+            instead of a framer height tween, for the same reason as
+            above: CSS changes height between framer snapshots, so the
+            root card's layout projection never contests it and the
+            cards below reflow natively every frame. Content stays
+            mounted; `inert` keeps it out of the tab order. */}
+        <div
+          className={cn(
+            "grid transition-[grid-template-rows] duration-200 ease-out",
+            showRows ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          )}
+          inert={showRows ? undefined : ""}
+          aria-hidden={!showRows}
+        >
+          <div className="overflow-hidden min-h-0">
+            <div
+              className={cn(
+                // NB: no `space-y-*` here. space-y is a `* + *` top-margin,
+                // so deleting the FIRST row makes the new-first row lose
+                // its margin in one CSS recalc → a ~6px instant jump that
+                // desyncs from the smooth collapse. The per-row spacing is
+                // now `pb-1.5` ON each row, so it collapses WITH the row.
+                "px-3 pb-1.5 ml-10 transition-opacity duration-200",
+                showRows ? "opacity-100" : "opacity-0"
+              )}
+            >
+            {/* Per-item AnimatePresence collapses a deleted row's height
+                (+ its own bottom padding) to 0 over 150ms. Siblings rise
+                and the card contracts via pure document FLOW tracking that
+                single collapsing height — no framer `layout` FLIP on the
+                rows, which would add a SECOND, slightly-out-of-step force
+                on the same sibling. One animation drives everything, so
+                the sibling's rise and the card's contraction stay locked. */}
+            <AnimatePresence
+              initial={false}
+              onExitComplete={() => { if (subtasks.length === 0) setRowsMounted(false); }}
+            >
+              {subtasks.map((sub, subIdx) => {
+                const subOverdue = sub.due_date && new Date(sub.due_date + "T00:00:00") < new Date(new Date().setHours(0,0,0,0)) && sub.status !== "done";
+                const moveSubtask = (dir) => {
+                  if (!onReorderSubtasks) return;
+                  const reordered = [...subtasks];
+                  const newIdx = subIdx + dir;
+                  if (newIdx < 0 || newIdx >= reordered.length) return;
+                  [reordered[subIdx], reordered[newIdx]] = [reordered[newIdx], reordered[subIdx]];
+                  onReorderSubtasks(reordered);
+                };
+                return (
+                  <motion.div
+                    key={sub.id}
+                    // No `layout` — the row's height collapse on exit is
+                    // the single source of motion; siblings + the card
+                    // follow via flow.
+                    //
+                    // paddingBottom is ANIMATED rather than left to a
+                    // `pb-1.5` class. A class-based padding isn't part of
+                    // the exit, so a removed row collapsed its height to 0
+                    // but kept 6px of padding — leaving a permanent ghost
+                    // gap, and a second visible jump when the row came
+                    // back. Animating it means the row really does reach 0.
+                    initial={{ opacity: 0, height: 0, paddingBottom: 0 }}
+                    animate={{ opacity: 1, height: "auto", paddingBottom: 6 }}
+                    exit={{ opacity: 0, height: 0, paddingBottom: 0 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    className="flex items-center gap-2 group/sub cursor-pointer overflow-hidden"
+                    onClick={() => { if (wasSwipe()) return; onEditSubtask ? onEditSubtask(sub) : onEdit(sub); }}
+                  >
+                    {onReorderSubtasks && (
+                      <div className="flex flex-col gap-0.5 opacity-0 group-hover/sub:opacity-100 transition-opacity">
+                        <button aria-label={`Move ${sub.title} up`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(-1); }} disabled={subIdx === 0} className="disabled:opacity-20 text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-400 transition-colors">
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button aria-label={`Move ${sub.title} down`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(1); }} disabled={subIdx === subtasks.length - 1} className="disabled:opacity-20 text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-400 transition-colors">
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                    {subOverdue && <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />}
+                    <Checkbox
+                      checked={sub.status === "done"}
+                      onClick={(e) => e.stopPropagation()}
+                      onCheckedChange={() => onToggleDone(sub)}
+                    />
+                    <span className={cn("text-xs font-medium text-ink-900 dark:text-ink-100 flex-1 truncate", sub.status === "done" && "line-through text-ink-400 dark:text-ink-500")}>
+                      {sub.title}
+                    </span>
+                    {sub.due_date && (
+                      <span className={cn("text-[10px] shrink-0", subOverdue ? "text-red-400" : "text-ink-400 dark:text-ink-500")}>
+                        {dayTimeLabel(sub.due_date, sub.task_time)}
+                      </span>
+                    )}
+                    <button aria-label={`Delete subtask ${sub.title}`}
+                      className="opacity-0 group-hover/sub:opacity-100 text-ink-400 dark:text-ink-500 hover:text-red-400 dark:hover:text-red-300 transition-colors"
+                      onClick={(e) => { e.stopPropagation(); if (wasSwipe()) return; onDelete(sub); }}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+              {onAddSubtask && (
+                <button
+                  onClick={() => onAddSubtask(task)}
+                  className="text-[10px] text-ink-400 dark:text-ink-500 hover:text-ink-600 dark:hover:text-ink-300 flex items-center gap-1 mt-1 transition-colors"
+                >
+                  <Plus className="w-3 h-3" /> Add subtask
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

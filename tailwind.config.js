@@ -3,7 +3,8 @@ const defaultTheme = require("tailwindcss/defaultTheme");
 /** @type {import('tailwindcss').Config} */
 module.exports = {
     darkMode: ["class"],
-    content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
+    // The earlier design has a stylesheet of its own (tailwind.earlier.config.js).
+    content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}", "!./src/earlier/**"],
     // `land-3` and its like are written with the hill's number put in (src/index.css).
     safelist: ["xs:hidden", "land-0", "land-1", "land-2", "land-3", "land-4", "land-5"],
   theme: {

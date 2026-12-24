@@ -26,6 +26,13 @@
       (function () {
         try {
           var v = localStorage.getItem("appearance") || "system";
+          // Someone who went back to the design before the mountain
+          // (src/lib/design.js). It has its own paper, and no "sun" theme.
+          var earlier = localStorage.getItem("design") === "earlier";
+          if (earlier) {
+            document.documentElement.setAttribute("data-design", "earlier");
+            if (v === "sun") v = "system";
+          }
           var dark = v === "dark" ||
             (v === "system" && window.matchMedia &&
              window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -39,7 +46,7 @@
           }
           if (dark) document.documentElement.classList.add("dark");
           var theme = document.querySelector('meta[name="theme-color"]');
-          if (theme && dark) theme.setAttribute("content", "#04111b");
+          if (theme && (dark || earlier)) theme.setAttribute("content", earlier ? (dark ? "#131311" : "#fafaf7") : "#04111b");
         } catch (_) {}
       })();
     </script>
@@ -70,6 +77,18 @@
 
       html.dark body {
         background: #0c2532;
+      }
+
+      /* The earlier design's paper. :where() adds no weight, so its own
+         stylesheet still has the last word, as it always did. */
+      html:where([data-design="earlier"]),
+      :where(html[data-design="earlier"]) body {
+        background: #fafaf7;
+      }
+
+      html.dark:where([data-design="earlier"]),
+      html.dark:where([data-design="earlier"]) body {
+        background: #131311;
       }
     </style>
   </head>

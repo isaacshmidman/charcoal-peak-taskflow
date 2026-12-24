@@ -582,3 +582,27 @@ down for a moment; Playwright's own `click()` is too quick to catch this.
   be seen (`useStage`), and dragging the sun must stay smooth on a slow
   phone: a component that says the hour is its own small component, so the
   page around it isn't drawn again for each minute passed.
+
+## The design from before the mountain
+
+Settings → Appearance → Design brings back Zephyrly as it was before the
+Horizon and the mountain: the sidebar, the plain pages, Hanken Grotesk. It is
+kept on the device (`localStorage.design`, `src/lib/design.js`).
+
+- It is the old pages themselves, not a theme over today's. `src/earlier`
+  mirrors `src` and holds only the files that have changed since. Every other
+  file is shared, and so are the whole server and how tasks are saved, sent
+  and kept offline (`vite.earlier.js` says how an import finds its file).
+- It is the app of commit `f894ece`: the old look, with tasks and schedules
+  that run past midnight, so nothing made in one design is lost in the other.
+- `src/main.jsx` loads one design or the other, never both. The offline copy
+  holds the earlier one only on devices that use it.
+- **Before changing a shared file's look** (anything under `components` that
+  has no copy in `src/earlier`), copy the file as it is into the same place
+  in `src/earlier`, so the earlier design keeps its own. A fix to how
+  something works needs no copy: both get it. A build fails if a shared file
+  asks an earlier one for something it doesn't export.
+- A page only the present design has must also be sent to the start page in
+  `src/earlier/App.jsx`.
+- `src/earlier` is linted but not type-checked. `e2e/earlier.spec.ts` opens
+  every page of it.
