@@ -63,12 +63,18 @@ const deleted = (id, title, when, extra = {}) => ({
 });
 
 export const sampleState = {
+  // As it is until someone chooses the links.
+  gettingAround: "mountain",
   priorities: [
     { id: "high", name: "High", order: 0, color: "red" },
     { id: "medium", name: "Medium", order: 1, color: "blue" },
     { id: "low", name: "Low", order: 2, color: "slate" },
   ],
-  savedTags: ["errands", "home", "reading", "work"].map((name) => ({ id: `tag-${name}`, name })),
+  savedTags: ["errands", "home", "kitchen", "reading", "work"].map((name) => ({
+    id: `tag-${name}`, name, created_date: at(-90, "15:00"),
+    // A big goal, partway up.
+    ...(name === "kitchen" ? { expedition_json: JSON.stringify({ v: 1, by: day(34), started: day(-18), reached: "" }) } : {}),
+  })),
   tasks: [
     task("Send the invoice", -2, { priority_id: "high", tags: ["work"] }),
     task("Return the library books", -1, { tags: ["errands"] }),
@@ -84,6 +90,14 @@ export const sampleState = {
     task("Renew the car insurance", 9, { priority_id: "high", tags: ["home"] }),
     task("Sort the garage", null, { tags: ["home"] }),
     task("Read the last three chapters", null, { tags: ["reading"] }),
+    task("Order the worktop", 6, { tags: ["kitchen"] }),
+    task("Book the electrician", 12, { tags: ["kitchen"] }),
+    task("Paint the walls", 20, { tags: ["kitchen"] }),
+    task("Put up the shelves", 27, { tags: ["kitchen"] }),
+    task("Cook the first dinner in it", 33, { tags: ["kitchen"] }),
+    done("Measure the room", -17, { tags: ["kitchen"] }),
+    done("Choose the cupboards", -12, { tags: ["kitchen"] }),
+    done("Get three quotes", -4, { tags: ["kitchen"] }),
     done("File the expenses", -1, { tags: ["work"] }),
     done("Order new filters", -2, { tags: ["home"] }),
     done("Reply to the school", -2),
