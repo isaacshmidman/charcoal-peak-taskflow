@@ -68,6 +68,7 @@
     "sharp": "^0.35.5",
     "tailwind-merge": "^3.0.2",
     "tailwindcss-animate": "^1.0.7",
+    "three": "^0.188.0",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

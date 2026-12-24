@@ -19,18 +19,19 @@ import { format } from "date-fns/format";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { HikerMark } from "@/components/climb/Profile";
 import { expeditionPath } from "@/components/climb/expedition/paths";
-import { useHiddenViews, useNavCounts, useNavItems } from "@/components/nav/useNav";
+import { useNavItems } from "@/components/nav/useNav";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSize } from "@/hooks/useSize";
 import { taskPagePath } from "@/hooks/useTagFilter";
 import { calendarKeyForTask } from "@/lib/calendar-order";
-import { isPlaceShown, isViewShown, NAV_LABELS, placePath } from "@/lib/navigation";
 import { bend, mapFor, placeOf, tagsOnMap, wayBetween } from "@/lib/climb/map";
 import * as sound from "@/lib/climb/sound";
 import { cn } from "@/lib/utils";
 import Glyph, { Storm } from "./Glyph";
 import { cut, fold } from "./folding";
 import { drawLand } from "./land";
+import { usePages } from "./usePages";
+import { sendOnMountain, whereOnMountain } from "@/lib/world/errand";
 import "./map.css";
 
 /** The last sheet drawn, to be unfolded again without drawing it again. */
@@ -40,33 +41,6 @@ const PIXELS = 2_600_000;
 const SHUT = 84;
 
 const n = (count) => count.toLocaleString("en-US");
-
-/** What stands at each place on the map, and what it is called there. */
-function usePages({ route, shown, tasks }) {
-  const hidden = useHiddenViews();
-  const counts = useNavCounts();
-  const { all } = useExpeditions();
-  return useMemo(() => {
-    const done = tasks.filter((t) => t.status === "done" && !t.parent_id).length;
-    const under = all.filter((way) => !way.stored.reached).length;
-    const left = route.stops.length - route.at;
-    return [
-      { id: "home", name: NAV_LABELS["/Home"], sub: "base camp", to: "/Home", on: isPlaceShown("/Home", hidden) },
-      { id: "today", name: NAV_LABELS["/Today"], sub: counts.byPath["/Today"] ? `${n(counts.byPath["/Today"])} to go` : "all clear", to: "/Today", on: isPlaceShown("/Today", hidden) },
-      { id: "climb", name: route.name, sub: !route.stops.length ? "today's mountain" : left ? `${route.at} of ${route.stops.length} climbed` : "you were up here today", to: "/Climb", on: shown },
-      { id: "tasks", name: NAV_LABELS["/Active"], sub: `the crossroads${counts.byPath["/Active"] ? `, ${n(counts.byPath["/Active"])} open` : ""}`, to: placePath("/Active"), on: isPlaceShown("/Active", hidden) },
-      { id: "completed", name: "Completed", sub: done ? `the cairns, ${n(done)} stones` : "the cairns", to: "/Completed", on: isViewShown("/Completed", hidden) },
-      { id: "calendar", name: NAV_LABELS["/Calendar"], sub: "the bridge", to: "/Calendar", on: isPlaceShown("/Calendar", hidden) },
-      { id: "notes", name: NAV_LABELS["/Notes"], sub: "the hut by the lake", to: "/Notes", on: isPlaceShown("/Notes", hidden) },
-      { id: "camp", name: "Evening camp", sub: "the fire", to: "/Climb?view=camp", on: shown },
-      { id: "expeditions", name: "Expeditions", sub: under ? `the guides' board, ${under} under way` : "the guides' board", to: "/Expeditions", on: shown },
-      { id: "range", name: "Your range", sub: "the lookout", to: "/Climb?view=range", on: shown },
-      { id: "settings", name: "Settings", sub: "your pack", to: "/Settings", on: true },
-      { id: "deleted", name: "Recently deleted", sub: "the crevasse", to: "/RecentlyDeleted", on: true },
-      { id: "unclimbed", name: "Unclimbed", sub: "plan an expedition", to: "/Expeditions?new=", on: shown },
-    ].filter((page) => page.on);
-  }, [hidden, counts, all, route, shown, tasks]);
-}
 
 /** One place: a drawing, a mountain's top or a flag, with its name under it. */
 function Place({ place, here, delay, onGo, onLook }) {
@@ -126,7 +100,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
     };
   }, [width, height, pages, saved, tasks, today, shown, ways, route, tagsTo, showTags]);
   const places = useMemo(() => new Map((sheet?.places || []).map((p) => [p.id, p])), [sheet]);
-  const hereId = placeOf(pathname, search);
+  const hereId = whereOnMountain() || placeOf(pathname, search);
   // A tag past the edge of the map is found from base camp.
   const here = places.get(hereId) || places.get("home") || sheet?.places[0];
 
@@ -228,7 +202,8 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   const line = (points) => (points.length ? `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}` : "");
 
   const go = (place) => {
-    const arrive = () => { navigate(place.to); close(); };
+    // On the mountain itself the map is for finding your way: you go there, and the page is yours to open.
+    const arrive = () => { if (!sendOnMountain(place.id)) navigate(place.to); close(); };
     if (going.current) { if (going.current === "walking") { stop.current(); arrive(); } return; }
     if (place.id === hereId) { close(); return; }
     const points = wayTo(place);

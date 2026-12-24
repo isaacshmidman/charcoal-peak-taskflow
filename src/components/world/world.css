@@ -1,0 +1,170 @@
+/* ── The mountain (components/world/) ─────────────────────────────────────
+   The land is a canvas. Over it lie the names of the places, the glass, the
+   signs on a day's path, and a few controls at the edges. */
+
+.world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(var(--sky-top), var(--sky-mid) 45%, var(--sky-low));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.world:active { cursor: grabbing; }
+.world-plain { overflow-y: auto; touch-action: auto; user-select: auto; -webkit-user-select: auto; cursor: auto; }
+.world-land { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.5s; }
+.world-land.is-there { opacity: 1; }
+.world::after { content: ""; position: absolute; inset: 0; z-index: 30; background: var(--sky-mid); opacity: 0; pointer-events: none; }
+.world[data-leaving]::after { animation: world-in 0.62s ease-in forwards; }
+.world[data-leaving] :is(.world-mark, .world-head, .world-week, .world-tools, .world-next, .world-hint) { opacity: 0; transition: opacity 0.2s; }
+@keyframes world-in { 45% { opacity: 0; } to { opacity: 1; } }
+
+/* ── Names ── */
+.world-mark { position: absolute; left: 0; top: 0; z-index: 2; width: max-content; transition: opacity 0.22s; }
+.world-mark[data-away], .world-mark[data-quiet] { opacity: 0; pointer-events: none; }
+.world-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 999px;
+  color: #06222a;
+  font-size: 14px;
+  line-height: 1.1;
+  outline: none;
+  text-shadow: 0 0 4px #fff, 0 0 9px #fff, 0 0 2px #fff;
+  -webkit-user-drag: none;
+}
+.world-name b { font-weight: 600; white-space: nowrap; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+.world-name i { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.world-name.is-late i { color: #a32608; font-weight: 600; }
+.dark .world-name { color: #f4f8f3; text-shadow: 0 0 4px #03141b, 0 0 9px #03141b, 0 1px 2px #03141b; }
+.dark .world-name.is-late i { color: #ffb199; }
+.world-name:focus-visible { background: #ffc02e; color: #06222a; text-shadow: none; }
+.is-arranging .world-name { background: rgb(255 255 255 / 0.92); color: #06222a; text-shadow: none; cursor: grab; box-shadow: 0 0 0 1.5px #06222a; }
+.is-arranging .world-name[data-kind="climb"] { opacity: 0.5; cursor: default; }
+.is-arranging .world-name:focus-visible { background: #ffc02e; }
+
+/* ── The glass ── */
+.world-glass { position: absolute; left: 0; top: 0; z-index: 5; opacity: 0; pointer-events: none; --r: 0px; }
+.world-glass[data-on] { opacity: 1; }
+@media (pointer: coarse) {
+  .world-glass[data-on]::before { content: ""; position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%; pointer-events: auto; }
+}
+.glass-frame { position: absolute; overflow: visible; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); filter: drop-shadow(0 10px 14px rgb(3 27 33 / 0.32)); }
+.glass-inside { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); overflow: hidden; border-radius: 50%; color: #06222a; }
+:is(.glass-lines, .glass-fact, .glass-value, .glass-day, .glass-slip, .glass-name) { position: absolute; left: 50%; top: 50%; white-space: nowrap; }
+.glass-lines { width: 1px; height: 1px; overflow: visible; }
+.glass-lines path { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; opacity: 0; transition: opacity 0.25s 0.1s; filter: drop-shadow(0 0 2px rgb(3 27 33 / 0.6)); }
+[data-full] .glass-lines path { opacity: 0.95; }
+.glass-fact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.3rem 0.7rem 0.38rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.9);
+  color: #06222a;
+  font-size: 11.5px;
+  line-height: 1.1;
+}
+.world-glass:not([data-full]) .glass-fact, .world-glass:not([data-full]) .glass-slip { opacity: 0 !important; }
+.glass-fact b { font-size: 22px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.glass-fact[data-tone="done"] { background: #ffc02e; }
+.glass-fact[data-tone="late"] { background: #b3300c; color: #fff; }
+.glass-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 0 4px #fff, 0 0 7px #fff, 0 0 2px #fff; transition: opacity 0.2s; }
+.glass-day { font-style: normal; font-size: 11px; font-weight: 600; text-shadow: 0 0 4px #fff, 0 0 6px #fff, 0 0 2px #fff; transition: opacity 0.2s; }
+.dark :is(.glass-value, .glass-day) { color: #fff; text-shadow: 0 0 4px #03141b, 0 0 7px #03141b, 0 0 2px #03141b; }
+.glass-slip { max-width: 11.5rem; overflow: hidden; text-overflow: ellipsis; padding: 0.18rem 0.75rem; border-radius: 3px; background: #fbf5e4; color: #33291a; font-size: 14.5px; box-shadow: 0 3px 8px rgb(3 27 33 / 0.25); }
+.glass-name { max-width: 7.6rem; overflow: hidden; text-overflow: ellipsis; padding: 0.1rem 0.45rem; border-radius: 999px; background: rgb(255 255 255 / 0.9); color: #06222a; font-size: 11.5px; font-weight: 500; opacity: 0; }
+.glass-name[data-tone="done"] { background: #ffc02e; }
+.glass-name[data-tone="late"] { background: #b3300c; color: #fff; }
+
+.world-caption, .world-next, .world-tools, .world-foot > .world-steps, .world-map-button, .world-hint {
+  background: rgb(6 34 42 / 0.94);
+  color: #f4f8f3;
+}
+.world-caption { position: absolute; left: 0; top: 0; z-index: 6; width: 17rem; padding: 0.85rem 1rem 0.9rem; border-radius: 1.4rem; cursor: default; animation: world-pop 0.2s ease-out; }
+.world-caption.is-phone { left: 0.75rem; right: 0.75rem; top: auto; bottom: calc(73px + 0.75rem); width: auto; transform: none !important; }
+@keyframes world-pop { from { opacity: 0; } }
+
+/* ── Edges ── */
+.world-head { position: absolute; left: 0; top: var(--header-height); z-index: 3; max-width: min(30rem, 100%); padding: 0.5rem var(--gutter) 0; pointer-events: none; }
+.world-head button { pointer-events: auto; }
+.world-head :is(h1, p) { text-shadow: 0 0 14px var(--sky-top), 0 0 5px var(--sky-top); }
+.world-back { display: inline-flex; align-items: center; gap: 0.4rem; height: 2.5rem; margin-bottom: 0.35rem; padding: 0 1rem 0 0.75rem; border-radius: 999px; background: rgb(6 34 42 / 0.94); color: #f4f8f3; font-size: 15px; font-weight: 500; }
+
+/* The week as a compass: it slides past as the mountain turns. */
+.world-week { position: absolute; left: 50%; bottom: 1.5rem; z-index: 4; width: min(30rem, 42vw); height: 3rem; margin-left: calc(min(30rem, 42vw) / -2); overflow: hidden; border-radius: 999px; background: rgb(6 34 42 / 0.94); color: #f4f8f3; cursor: default; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.world-week button {
+  /* How far this day is from the one in front, in days, the short way round. */
+  --off: calc(mod(var(--day) - var(--turn) / 0.8975979 + 3.5, 7) - 3.5);
+  position: absolute;
+  left: 50%;
+  top: 0;
+  display: flex;
+  width: 5.6rem;
+  height: 100%;
+  margin-left: -2.8rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  transform: translateX(calc(var(--off) * 5.8rem));
+  font-size: 15px;
+  opacity: 0.72;
+  outline: none;
+}
+.world-week button[aria-current] { opacity: 1; font-weight: 600; }
+.world-week button:focus-visible span { text-decoration: underline; text-decoration-color: #ffc02e; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.world-week i { min-width: 0; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.world-week button[aria-current] i:not(:empty) { padding: 0 0.42rem; border-radius: 999px; background: #ffc02e; color: #06222a; }
+.world-week::after { content: ""; position: absolute; left: 50%; bottom: 0; border: 5px solid transparent; border-bottom-color: #ffc02e; transform: translateX(-50%); pointer-events: none; }
+
+.world-tools { position: absolute; right: var(--gutter); bottom: 1.5rem; z-index: 4; display: flex; flex-direction: column; padding: 0.25rem; border-radius: 999px; cursor: default; }
+.world-tools button { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border-radius: 999px; outline: none; }
+.world-tools button:hover { background: rgb(255 255 255 / 0.14); }
+.world-tools button[aria-pressed="true"] { background: #ffc02e; color: #06222a; }
+:is(.world-tools button, .world-steps button, .world-back, .world-map-button, .world-hint button):focus-visible { box-shadow: 0 0 0 3px #ffc02e; }
+
+.world-next { position: absolute; left: var(--gutter); bottom: 1.5rem; z-index: 4; display: flex; width: min(21rem, calc(100% - 2 * var(--gutter))); align-items: center; gap: 0.8rem; padding: 0.7rem 1.2rem 0.75rem 1rem; border-radius: 1.4rem; cursor: default; }
+.world-foot { position: absolute; left: 50%; bottom: 5.25rem; z-index: 4; display: flex; align-items: center; gap: 0.5rem; transform: translateX(-50%); cursor: default; }
+.world-steps { display: flex; height: 2.75rem; align-items: center; gap: 0.35rem; padding: 0 0.3rem; border-radius: 999px; }
+.world-steps button { height: 2.2rem; padding: 0 0.9rem; border-radius: 999px; outline: none; }
+.world-steps button:disabled { opacity: 0.45; }
+.world-map-button { display: inline-flex; height: 2.75rem; align-items: center; gap: 0.5rem; padding: 0 1.1rem; border-radius: 999px; white-space: nowrap; outline: none; }
+
+.world-hint { position: absolute; left: 50%; bottom: 5.5rem; z-index: 4; display: flex; width: min(27rem, calc(100% - 2rem)); align-items: center; gap: 1rem; padding: 0.9rem 1rem 0.95rem 1.25rem; border-radius: 1.4rem; font-size: 14.5px; line-height: 1.4; transform: translateX(-50%); cursor: default; animation: world-pop 0.4s ease-out 1.4s backwards; }
+.world-hint button { flex: none; height: 2.5rem; padding: 0 1rem; border-radius: 999px; background: #ffc02e; color: #06222a; font-weight: 600; outline: none; }
+
+.world-panel { position: absolute; right: var(--gutter); top: calc(var(--header-height) + 0.75rem); bottom: 1.5rem; z-index: 6; display: flex; width: 20.5rem; height: max-content; max-height: calc(100% - var(--header-height) - 2.25rem); flex-direction: column; padding: 1.1rem 1.25rem 1.1rem; border-radius: 1.6rem; background: var(--surface-card, #fff); color: inherit; cursor: default; box-shadow: 0 18px 50px rgb(3 27 33 / 0.28); }
+.world-tags { min-height: 0; overflow-y: auto; }
+.is-arranging .world-tools { display: none; }
+
+/* ── On the ground ── */
+.world-sign { position: absolute; left: 0; top: 0; z-index: 3; padding: 0.3rem 0.7rem; border-radius: 0.55rem; background: #ffd35a; color: #06222a; font-size: 13px; font-weight: 500; transition: opacity 0.25s; }
+.world-sign.is-mine { z-index: 4; display: flex; width: max-content; max-width: min(21rem, 84vw); align-items: flex-start; gap: 0.7rem; padding: 0.8rem 1rem; border-radius: 0.8rem; background: #ffc02e; font-size: 17px; font-weight: 400; cursor: default; }
+.world-sign.is-done:not(.is-mine) { opacity: 0.8; }
+.world-sign[data-away] { opacity: 0; pointer-events: none; }
+
+@media (max-width: 639px) {
+  .world-head { padding-top: 0.9rem; }
+  .world-week { bottom: auto; top: 6.1rem; width: calc(100% - 1.5rem); margin-left: calc((100% - 1.5rem) / -2); }
+  .is-stood .world-week { display: none; }
+  .world-tools { top: 10rem; bottom: auto; right: 0.75rem; }
+  .world-tools button:nth-child(-n + 2) { display: none; }
+  .world-next { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); }
+  .world-foot { bottom: calc(73px + 1rem); }
+  .world-hint { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); transform: none; }
+  .world-panel { left: 0.5rem; right: 0.5rem; top: auto; bottom: calc(73px + 0.5rem); width: auto; max-height: 42dvh; }
+  .is-arranging .world-head { display: none; }
+}
+@media (min-width: 640px) and (max-width: 1100px) {
+  .world-week { width: 19rem; margin-left: -4rem; }
+  .world-next { width: 15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world *, .world::after { animation: none !important; transition: none !important; }
+}

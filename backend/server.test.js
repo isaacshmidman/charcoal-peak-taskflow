@@ -904,6 +904,38 @@ describe("pinned schedule settings", () => {
   });
 });
 
+describe("how the mountain is arranged", () => {
+  it("is kept per person, cleaned, forgotten on request, and exported", async () => {
+    const token = await login("mountain@example.com");
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const at = "/api/apps/test-app/world-layout";
+    expect((await invoke(at, { headers })).body).toEqual({ layout: null });
+    const saved = await invoke(at, {
+      method: "PUT",
+      headers,
+      body: { layout: { tags: ["work", "work", "", 4, "x".repeat(400), "home"], spots: { notes: [60.123, -20], "tag:work": [1, 2, 3], home: ["1", 2], far: [9000, 0] }, more: true } },
+    });
+    expect(saved.statusCode).toBe(200);
+    const kept = { tags: ["work", "home"], spots: { notes: [60.1, -20] } };
+    expect(saved.body).toEqual({ layout: kept });
+    expect((await invoke(at, { headers })).body).toEqual({ layout: kept });
+
+    const other = await login("mountain-other@example.com");
+    expect((await invoke(at, { headers: { Authorization: `Bearer ${other}` } })).body.layout).toBeNull();
+    expect((await invoke(at, {})).statusCode).toBe(401);
+
+    const zip = await invokeRaw("/api/apps/test-app/export", { headers: { Authorization: `Bearer ${token}` } });
+    const files = readZip(zip.body);
+    const data = JSON.parse(files.get([...files.keys()].find((n) => n.endsWith("/data.json"))).toString("utf8"));
+    expect(data.world_layout).toEqual(kept);
+
+    // No tags on it at all is a choice, not "never arranged".
+    expect((await invoke(at, { method: "PUT", headers, body: { layout: { tags: [], spots: {} } } })).body).toEqual({ layout: { tags: [], spots: {} } });
+    expect((await invoke(at, { method: "PUT", headers, body: { layout: null } })).body).toEqual({ layout: null });
+    expect((await invoke("/api/apps/test-app/home-layout", { headers })).body).toEqual({ layout: null });
+  });
+});
+
 describe("the Home page's layout", () => {
   it("is kept per person, cleaned, forgotten on request, and exported", async () => {
     const token = await login("home@example.com");

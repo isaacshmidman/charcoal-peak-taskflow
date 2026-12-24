@@ -39,10 +39,10 @@ function createEmbeddedBackendPlugin({ appId }) {
         }
 
         try {
+          // It answers everything it is given, an address it doesn't know
+          // included. A long answer is still being compressed when this
+          // returns, so not having ended yet doesn't mean there isn't one.
           await handler(request, response);
-          if (!response.writableEnded) {
-            next();
-          }
         } catch (error) {
           next(error);
         }

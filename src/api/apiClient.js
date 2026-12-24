@@ -50,6 +50,11 @@ import { loadFromCache, saveSnapshot, saveToCache } from "@/lib/offlineCache";
  *     get: () => Promise<{ id: string, size: string }[] | null>,
  *     set: (layout: { id: string, size: string }[] | null) => Promise<{ id: string, size: string }[] | null>,
  *   },
+ *   worldLayout: {
+ *     kept?: () => { layout: import("@/lib/world/world").Arrangement | null } | null,
+ *     get: () => Promise<any>,
+ *     set: (layout: any) => Promise<any>,
+ *   },
  *   notifications: {
  *     getSettings: () => Promise<any>,
  *     updateSettings: (settings: any) => Promise<any>,
@@ -127,6 +132,7 @@ const NOTIFICATION_SETTINGS_CACHE_KEY = "notificationSettings";
 const SCHEDULE_DEFAULTS_CACHE_KEY = "scheduleDefaults";
 const SCHEDULE_SIMILAR_CACHE_KEY = "scheduleSimilarTasks";
 const HOME_LAYOUT_CACHE_KEY = "homeLayout";
+const WORLD_LAYOUT_CACHE_KEY = "worldLayout";
 const ENTITY_CACHE_KEYS = {
   Task: "tasks",
   Priority: "priorities",
@@ -673,6 +679,31 @@ const liveApiClient = {
       const saved = Array.isArray(result.layout) ? result.layout : null;
       saveToCache(HOME_LAYOUT_CACHE_KEY, { layout: saved });
       return saved;
+    },
+  },
+  // What is where on the mountain (backend/world-layout.js), kept the same way.
+  worldLayout: {
+    kept() {
+      const cached = loadFromCache(WORLD_LAYOUT_CACHE_KEY);
+      return cached && typeof cached === "object" ? { layout: cached.layout ?? null } : null;
+    },
+    async get() {
+      try {
+        const result = await apiRequest(`/apps/${appConfig.appId}/world-layout`);
+        saveToCache(WORLD_LAYOUT_CACHE_KEY, { layout: result.layout ?? null });
+        return result.layout ?? null;
+      } catch (error) {
+        if (isRecoverableReadError(error)) {
+          const cached = loadFromCache(WORLD_LAYOUT_CACHE_KEY);
+          if (cached) return cached.layout ?? null;
+        }
+        throw error;
+      }
+    },
+    async set(layout) {
+      const result = await apiRequest(`/apps/${appConfig.appId}/world-layout`, { method: "PUT", body: { layout } });
+      saveToCache(WORLD_LAYOUT_CACHE_KEY, { layout: result.layout ?? null });
+      return result.layout ?? null;
     },
   },
   notifications: {

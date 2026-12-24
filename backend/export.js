@@ -21,6 +21,7 @@ import { listEntityRecords } from "./store.js";
 import { attachmentsRoot } from "./attachments.js";
 import { activeSchedule, cleanDefaults, formatRange } from "./lib/schedule.js";
 import { cleanHomeLayout } from "./home-layout.js";
+import { cleanWorldLayout } from "./world-layout.js";
 
 export const EXPORT_FORMAT = "zephyrly-export";
 export const EXPORT_VERSION = 1;
@@ -319,6 +320,8 @@ export async function buildExport(db, config, { appId, user, now = new Date() })
     schedule_defaults: cleanDefaults(preferences.scheduleDefaults),
     // How they arranged their Home page; null when they never did.
     home_layout: cleanHomeLayout(preferences.homeLayout),
+    // What they put where on the mountain; null when they never moved anything.
+    world_layout: cleanWorldLayout(preferences.worldLayout),
     tasks,
     notes,
     priorities,

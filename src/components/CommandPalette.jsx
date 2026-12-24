@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 const RECENTS_KEY = "commandPaletteRecents";
 
 const NAV_COMMANDS = [
+  { key: "nav:/Mountain", label: "Go to the mountain", icon: MountainSnow, path: "/Mountain" },
   { key: "nav:/Home", label: "Go to Home", icon: House, path: "/Home" },
   { key: "nav:/Today", label: "Go to Today", icon: Sun, path: "/Today" },
   { key: "nav:/Active", label: "Go to Tasks", icon: ListTodo, path: "/Active" },

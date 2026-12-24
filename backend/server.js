@@ -22,6 +22,7 @@ import { handleIntegrationsRoute } from "./routes/integrations.js";
 import { handleNotificationsRoute } from "./routes/notifications.js";
 import { handleScheduleDefaultsRoute } from "./routes/schedule-defaults.js";
 import { handleHomeLayoutRoute } from "./routes/home-layout.js";
+import { handleWorldLayoutRoute } from "./routes/world-layout.js";
 import { handleClientErrorsRoute } from "./routes/client-errors.js";
 import { handleSessionsRoute } from "./routes/sessions.js";
 import { handleBillingRoute } from "./routes/billing.js";
@@ -384,6 +385,7 @@ export function createRequestHandler(config = backendConfig, db = getDatabase(co
       if (await handleNotificationsRoute(request, response, ctx)) return;
       if (await handleScheduleDefaultsRoute(request, response, ctx)) return;
       if (await handleHomeLayoutRoute(request, response, ctx)) return;
+      if (await handleWorldLayoutRoute(request, response, ctx)) return;
       if (await handleSessionsRoute(request, response, ctx)) return;
       if (await handleBillingRoute(request, response, ctx)) return;
       if (await handleServerStatusRoute(request, response, ctx)) return;

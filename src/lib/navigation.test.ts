@@ -14,6 +14,8 @@ import {
   isPlaceShown,
   readHiddenViews,
   sanitizeHiddenViews,
+  gettingAround,
+  saveGettingAround,
   saveHiddenViews,
   shownPlaces,
   shownTaskViews,
@@ -72,7 +74,7 @@ describe("navigation helpers", () => {
 });
 
 describe("how the app and Tasks open", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => { window.localStorage.clear(); saveGettingAround("links"); });
 
   it("opens on Home with Tasks as the list for someone who chose nothing", () => {
     expect(readStartSettings()).toEqual({ start: "/Home", tasksView: "list" });
@@ -130,8 +132,41 @@ describe("how the app and Tasks open", () => {
   });
 });
 
-describe("turning pages off", () => {
+describe("getting around by the mountain", () => {
   beforeEach(() => window.localStorage.clear());
+
+  it("is how it is until someone says otherwise, and where the app opens", () => {
+    expect(gettingAround()).toBe("mountain");
+    expect(startPath()).toBe("/Mountain");
+    expect(isGoToShown("/Mountain")).toBe(true);
+    // Every page off, even: it is not one of the ones that can be.
+    saveHiddenViews(["/Home"]);
+    expect(startPath()).toBe("/Mountain");
+  });
+
+  it("keeps a start page chosen before there was a mountain", () => {
+    saveStartSettings({ start: "/Today" });
+    expect(startPath()).toBe("/Today");
+  });
+
+  it("goes back to Home for someone who has the links instead, and says so to the navigation", () => {
+    let told = 0;
+    const hear = () => { told += 1; };
+    window.addEventListener("navOrderChanged", hear);
+    saveStartSettings({ start: "/Mountain" });
+    told = 0;
+    saveGettingAround("links");
+    window.removeEventListener("navOrderChanged", hear);
+    expect(told).toBe(1);
+    expect(gettingAround()).toBe("links");
+    expect(startPath()).toBe("/Home");
+    saveGettingAround("mountain");
+    expect(startPath()).toBe("/Mountain");
+  });
+});
+
+describe("turning pages off", () => {
+  beforeEach(() => { window.localStorage.clear(); saveGettingAround("links"); });
   const off = (...paths: string[]) => saveHiddenViews(paths);
 
   it("has everything on until something is turned off", () => {

@@ -12,10 +12,11 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, Map as MapIcon, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { navRouteFor, TASK_VIEWS } from "@/lib/navigation";
+import { MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
+import { placeOf } from "@/lib/climb/map";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { TabRidge } from "@/components/climb/MiniClimb";
@@ -43,7 +44,31 @@ function MoreHill({ on, seed, trees = 0, className, children }) {
   );
 }
 
-export default function PhoneTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel, onSearch }) {
+/** The bar for someone who gets around by the mountain: it, the paper map, adding, search and Settings. */
+function MountainTabs({ onAdd, addLabel, onSearch }) {
+  const { pathname, search } = useLocation();
+  const there = pathname === MOUNTAIN;
+  return (
+    <nav aria-label="Main" className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden">
+      {!there && <TabRidge />}
+      <div data-testid="phone-tabs" className="grid grid-cols-5 items-center">
+        <Link to={there ? MOUNTAIN : `${MOUNTAIN}?at=${encodeURIComponent(placeOf(pathname, search))}`} aria-current={there ? "page" : undefined} className={cn(tab, there ? tabOn : tabOff)}>
+          <MountainSnow className="h-5 w-5" /><span>Mountain</span>
+        </Link>
+        <button type="button" onClick={unfoldMap} aria-label="Unfold the map" className={cn(tab, tabOff)}><MapIcon className="h-5 w-5" /><span>Map</span></button>
+        <button type="button" onClick={onAdd} aria-label={addLabel} className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform active:scale-95"><Plus className="h-5 w-5" /></button>
+        <button type="button" onClick={onSearch} aria-label="Search everything" className={cn(tab, tabOff)}><Search className="h-5 w-5" /><span>Search</span></button>
+        <Link to="/Settings" onClick={() => window.dispatchEvent(new Event("settingsNavClicked"))} aria-current={pathname === "/Settings" ? "page" : undefined} className={cn(tab, pathname === "/Settings" ? tabOn : tabOff)}><Settings className="h-5 w-5" /><span>Settings</span></Link>
+      </div>
+    </nav>
+  );
+}
+
+export default function PhoneTabs(props) {
+  return props.mountain ? <MountainTabs {...props} /> : <PlaceTabs {...props} />;
+}
+
+function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel, onSearch }) {
   const { pathname, search } = useLocation();
   const tag = useTagFilter();
   const [moreOpen, setMoreOpen] = useState(false);

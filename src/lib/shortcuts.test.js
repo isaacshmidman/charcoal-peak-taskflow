@@ -107,6 +107,7 @@ describe("shortcuts core", () => {
         s: "/Settings",
         m: "/Climb",
         e: "/Expeditions",
+        o: "/Mountain",
       });
     });
   });

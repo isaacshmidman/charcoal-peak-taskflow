@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, House, ListTodo, NotebookPen, Sun } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
-import { NAV_LABELS, readHiddenViews, readNavOrder, shownPlaces, startPath, tagsPath, tagsShown, tasksPath } from "@/lib/navigation";
+import { gettingAround, NAV_LABELS, readHiddenViews, readNavOrder, shownPlaces, startPath, tagsPath, tagsShown, tasksPath } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { isDueByToday, openTasks, tagCounts } from "@/lib/task-views";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
@@ -48,7 +48,7 @@ export function useHiddenViews() {
  * tag leads from outside Tasks, and whether tags belong in it at all.
  */
 export function useNavItems() {
-  const read = () => ({ order: shownPlaces(readNavOrder()), defaultNav: startPath(), tasksTo: tasksPath(), tagsTo: tagsPath(), showTags: tagsShown() });
+  const read = () => ({ order: shownPlaces(readNavOrder()), defaultNav: startPath(), tasksTo: tasksPath(), tagsTo: tagsPath(), showTags: tagsShown(), way: gettingAround() });
   const [nav, setNav] = useState(read);
 
   useEffect(() => {
@@ -68,7 +68,7 @@ export function useNavItems() {
         .filter((item) => item.icon),
     [nav.order, nav.tasksTo],
   );
-  return { items, defaultNav: nav.defaultNav, tagsTo: nav.tagsTo, showTags: nav.showTags };
+  return { items, defaultNav: nav.defaultNav, tagsTo: nav.tagsTo, showTags: nav.showTags, way: nav.way };
 }
 
 /**
