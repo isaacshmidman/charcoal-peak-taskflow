@@ -57,7 +57,8 @@ test("on a phone the bar is the mountain, the map, adding, search and Settings",
   const tabs = page.getByTestId("phone-tabs");
   await expect(tabs.getByRole("link")).toHaveText(["Mountain", "Settings"]);
   await tabs.getByRole("button", { name: "Unfold the map" }).click();
-  await expect(page.getByRole("dialog", { name: "The map" })).toBeVisible();
+  // It can be put away once it is unfolded.
+  await expect(page.getByRole("dialog", { name: "The map" })).toHaveAttribute("data-phase", "open", { timeout: 20_000 });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "The map" })).toHaveCount(0);
   await tabs.getByRole("link", { name: "Mountain" }).click();

@@ -76,6 +76,7 @@ test("standing on today, finishing a task lights its lantern and walks on to the
   await soon.poll(async () => (await backend.getState()).tasks.find((t) => t.id === "b")?.status).toBe("done");
   // The paper map, unfolded there, walks you to somewhere else on it.
   await page.keyboard.press("u");
+  await soon(page.getByRole("dialog", { name: "The map" })).toHaveAttribute("data-phase", "open");
   await page.getByTestId("trail-map").getByRole("link", { name: /^Notes/ }).click();
   await soon(page.getByRole("heading", { name: "Notes" })).toBeVisible();
   await soon(page).toHaveURL(/\/Mountain$/);
