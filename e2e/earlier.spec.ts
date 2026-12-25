@@ -8,7 +8,12 @@ import { wednesday, week } from "./utils/mountainData";
  * same tasks, and that the mountain is nowhere in it.
  */
 
-test.use({ timezoneId: "America/New_York", viewport: { width: 1280, height: 800 } });
+// Back on the mountain, its places are read as the plain list (as in mountain.spec.ts).
+test.use({
+  timezoneId: "America/New_York",
+  viewport: { width: 1280, height: 800 },
+  launchOptions: { args: ["--disable-3d-apis"] },
+});
 
 const choose = async (page: Page, name: string) => {
   await page.goto("/Settings");

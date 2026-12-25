@@ -4,9 +4,10 @@ The app's real pages, on a canvas where anything can be changed, with a way
 back into the code.
 
 - [The canvas](https://claude.ai/artifact/V5T4qW6GMwaf6FMrJUDaJD): every page of
-  the app, on a computer and on a phone, light and dark. It has three parts:
-  the main pages, Settings with each of its sections, and the pages outside the
-  app (sign in, connecting an AI app, terms, privacy, page not found).
+  the app, on a computer and on a phone, light and dark. It has four parts:
+  the main pages, the mountain with the climb and the expeditions, Settings
+  with each of its sections, and the pages outside the app (sign in, connecting
+  an AI app, terms, privacy, page not found).
 - [The design system](https://claude.ai/artifact/AN9onQEoymEMAKynR9P21i): the
   colours, type and shared components those pages are made of. Read-only
   there, because it is made from the code.
@@ -25,6 +26,10 @@ Both are private to Isaac. Their addresses are in
 4. When something is worth having, ask Claude in this project: "bring over the
    new Today page".
 
+What the app paints rather than lays out (the 3D mountain, the climber and the
+dog, the camp at night) is a picture there. It can be moved, resized or swapped
+for another, but not taken apart: say in words what should change in it.
+
 Nothing on the canvas touches the app. It changes when Claude writes the code
 and the pull request is merged.
 
@@ -41,8 +46,9 @@ The code is the only source. Nothing is redrawn by hand:
   page in a browser, and saves what it drew. Every element is marked with the
   file and line that drew it (`data-src`) and, for a shared component, the line
   that used it (`data-used`). It then draws each saved page without the app and
-  compares the two pictures, and fails if they differ. The result is in
-  `.design/`, which git ignores.
+  compares the two pictures, and fails if they differ. What the app paints on a
+  `<canvas>` comes along as pictures, in `pictures/`, each named after what it
+  holds. The result is in `.design/`, which git ignores.
 - `npm run design:changes -- <folder>` compares **Play** with **Site today** and
   lists every difference with the line of code that draws it.
 
@@ -76,7 +82,8 @@ The app itself knows nothing about any of this. All of it is in
    where the person moved things, and any notes and artboards they added. The
    canvas saves that file whenever it is open, so expect it to differ from the
    last one sent even when nobody changed anything.
-4. Look at the result.
+4. Take away the pictures and fonts that no page left on the canvas uses.
+5. Look at the result.
 
 ## Adding a page
 

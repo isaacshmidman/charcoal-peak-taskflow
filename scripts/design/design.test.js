@@ -1,6 +1,7 @@
 /* @vitest-environment node */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { artboard, layout } from "./canvas.mjs";
 import { changesBetween } from "./changes.mjs";
 import { tokensFrom } from "./system.mjs";
 
@@ -36,6 +37,19 @@ describe("what changed on the canvas", () => {
     expect(between(before, list(row("One"), "<hr>", row("Two"), row("Three")))).toEqual([
       { what: "added, after <li> “One”", where: "inside src/pages/Today.jsx:8", times: 1 },
     ]);
+  });
+});
+
+describe("links on the canvas", () => {
+  it("go to the artboard of the view they open, or else of its page, in the same set and size", () => {
+    const [desktop, phone] = [{ name: "Desktop", width: 1440 }, { name: "Phone", width: 390 }];
+    const html = '<a href="/Climb?view=camp&amp;from=today">Camp</a><a href="/Climb?view=wall">Wall</a><a href="/Notes?note=1">Notes</a><a href="/help">Help</a>';
+    const boards = layout([desktop, phone].flatMap((screen) => [
+      { name: "Climb", path: "/Climb" }, { name: "Camp", path: "/Climb?view=camp&from=today" }, { name: "Notes", path: "/Notes" },
+    ].map((page) => ({ page, screen, html, rules: "", height: 844 }))));
+    const linksOn = (name) => [...artboard(boards.find((board) => board.name === name), { namespace: "z", boards }).matchAll(/<a href="([^"]*)"/g)].map(([, href]) => href);
+    expect(linksOn("NotesDesktop")).toEqual(["CampDesktop.dc.html", "ClimbDesktop.dc.html", "NotesDesktop.dc.html", "#"]);
+    expect(linksOn("NowNotesPhone")).toEqual(["NowCampPhone.dc.html", "NowClimbPhone.dc.html", "NowNotesPhone.dc.html", "#"]);
   });
 });
 

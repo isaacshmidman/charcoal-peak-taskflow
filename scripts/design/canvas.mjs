@@ -10,7 +10,7 @@
 const GAP = 80;
 const SETS = [{ id: "play", name: "Play", prefix: "" }, { id: "today", name: "Site today", prefix: "Now" }];
 /** Each set is a few pages of the canvas, so none is too big to move around in. */
-const AREAS = [{ id: "", name: "" }, { id: "settings", name: "Settings" }, { id: "outside", name: "Signed out and other" }];
+const AREAS = [{ id: "", name: "" }, { id: "climb", name: "The mountain" }, { id: "settings", name: "Settings" }, { id: "outside", name: "Signed out and other" }];
 const PAGES = SETS.flatMap((set) => AREAS.map((area) => ({
   id: area.id ? `${set.id}-${area.id}` : set.id, name: area.id ? `${set.name}: ${area.name}` : set.name, set, area: area.id,
 })));
@@ -85,9 +85,10 @@ ${script}
 
 /** Links between exported pages work when the canvas is played; the rest go nowhere. */
 function links(html, board, boards) {
+  const near = boards.filter((other) => !other.dark && other.set === board.set && other.screen.name === board.screen.name);
   return html.replaceAll(/ href="([^"]*)"/g, (_, href) => {
-    const target = boards.find((other) =>
-      !other.dark && other.set === board.set && other.screen.name === board.screen.name && other.page.path === href.split(/[?#]/)[0]);
+    const to = href.replaceAll("&amp;", "&");
+    const target = near.find((other) => other.page.path === to) ?? near.find((other) => other.page.path === to.split(/[?#]/)[0]);
     return ` href="${target ? `${target.name}.dc.html` : "#"}"`;
   });
 }

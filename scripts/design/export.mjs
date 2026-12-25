@@ -15,6 +15,7 @@
  * CHROMIUM_PATH picks the browser, when it isn't Playwright's own.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,7 @@ const setting = (name, ...open) => ({ name, title: `Settings: ${open.at(-1)}`, a
  *   area    which part of the canvas it goes on (SETS in canvas.mjs)
  *   open    the rows to press, in order, to get there from its address
  *   fills   as tall as the screen, never taller
+ *   settles how long it goes on changing by itself after that, in milliseconds
  *   screens only these screens
  *   user    who is signed in, when not the sample account
  */
@@ -54,6 +56,14 @@ export const PAGES = [
   { name: "Note", title: "A note, open", path: "/Notes?note=note-1", ready: ".tiptap-prose", fills: true, screens: ["Phone"] },
   { name: "Schedule", title: "A note as a schedule", path: "/Notes?note=note-4", ready: '[data-testid="schedule-add-day"]', fills: true },
   { name: "RecentlyDeleted", title: "Recently deleted", path: "/RecentlyDeleted", ready: "text=Print the tickets" },
+
+  { name: "Mountain", title: "The mountain", area: "climb", path: "/Mountain", ready: '[data-testid="world"][data-ready]', settles: 2500, fills: true },
+  { name: "Climb", title: "The climb", area: "climb", path: "/Climb", ready: '[data-testid="climb-canvas"]', fills: true },
+  { name: "Wall", title: "On the wall", area: "climb", path: "/Climb?view=wall&task=task-3", ready: "text=How long do you want to climb?", fills: true },
+  { name: "Camp", title: "Camp", area: "climb", path: "/Climb?view=camp", ready: '[data-testid="camp"]', fills: true },
+  { name: "Range", title: "Every day so far", area: "climb", path: "/Climb?view=range", ready: '[data-testid="range"]', fills: true },
+  { name: "Expeditions", area: "climb", path: "/Expeditions", ready: '[data-testid="expeditions"]', fills: true },
+  { name: "Expedition", title: "One expedition", area: "climb", path: "/Expeditions?to=kitchen", ready: '[data-testid="expedition"]', fills: true },
 
   { name: "Settings", area: "settings", path: "/Settings", ready: '[data-testid="settings-legal-links"]' },
   setting("SettingsAppearance", "Appearance"),
@@ -73,6 +83,8 @@ export const PAGES = [
   { name: "Privacy", area: "outside", path: "/privacy", ready: "h1" },
   { name: "NotFound", title: "Page not found", area: "outside", path: "/nothing-here", ready: "h1, h2", user: { ...sampleState.currentUser, role: "user" } },
 ];
+/** Pictures of what is painted are taken at twice the size, so they stay sharp when the canvas is zoomed in. */
+const SHARP = 2;
 const SCREENS = [
   { name: "Desktop", width: 1440, height: 900 },
   { name: "Phone", width: 390, height: 844 },
@@ -80,7 +92,9 @@ const SCREENS = [
 
 /**
  * Runs in the page: the drawn page as plain markup, each element marked
- * with where it came from.
+ * with where it came from. What the app paints on a canvas (the climber,
+ * the mountain) isn't markup, so it comes along as pictures: `picture:0`
+ * in the markup is the first of `pictures`.
  */
 function takePage(root) {
   const source = document.getElementById("root");
@@ -131,7 +145,34 @@ function takePage(root) {
     if (out.getAttribute("style") === "") out.removeAttribute("style");
   });
   copy.querySelectorAll("script, style").forEach((element) => element.remove());
-  return copy.innerHTML;
+
+  const pictures = [];
+  originals.forEach((element, index) => {
+    if (element.tagName !== "CANVAS") return;
+    const flat = document.createElement("canvas");
+    Object.assign(flat, { width: element.width, height: element.height });
+    const paint = flat.getContext("2d", { willReadFrequently: true });
+    if (element.width && element.height) paint.drawImage(element, 0, 0);
+    const painted = element.width && element.height && paint.getImageData(0, 0, flat.width, flat.height).data.some((value, at) => at % 4 === 3 && value > 0);
+    if (!painted) { copies[index].remove(); return; }
+    const picture = document.createElement("img");
+    for (const { name, value } of copies[index].attributes) if (name !== "width" && name !== "height") picture.setAttribute(name, value);
+    picture.setAttribute("alt", "");
+    picture.setAttribute("src", `picture:${pictures.length}`);
+    pictures.push(flat.toDataURL("image/webp", 0.92).split(",")[1]);
+    copies[index].replaceWith(picture);
+    // A browser without a window loses a strip of a 3D canvas that has something solid over its other end. A flat copy of it is photographed right.
+    if (!element.getContext("2d")) {
+      flat.className = element.className;
+      element.replaceWith(flat);
+    }
+  });
+
+  // What the app writes on <html> as it runs, such as the sky's colours at this hour. Not what it only moves things by.
+  const page = document.documentElement.style;
+  const vars = Object.fromEntries([...page].filter((name) => name.startsWith("--") && !["--picture", "--travel"].includes(name)).map((name) => [name, page.getPropertyValue(name).trim()]));
+  const sheets = [...document.querySelectorAll("style[data-vite-dev-id]")].map((sheet) => [sheet.dataset.viteDevId, sheet.textContent]);
+  return { html: copy.innerHTML, pictures, vars, sheets };
 }
 
 /**
@@ -139,7 +180,9 @@ function takePage(root) {
  * the same markup, with two exceptions. Where the app works a colour out
  * itself (a calendar's own colour, tinted for the theme), it becomes a
  * rule per theme. Where it draws something else (Settings shows a sun or
- * a moon), both are kept and each theme hides the other's.
+ * a moon, and a picture is painted for the light it is in), both are kept
+ * and each theme hides the other's. The theme is the artboard's own: a
+ * light page has hills on it that are `.dark`.
  */
 function joinThemes({ light, dark }) {
   const parse = (html) => {
@@ -152,7 +195,7 @@ function joinThemes({ light, dark }) {
   let kept = false;
   const classOf = (element) => element.getAttribute("class") || "";
   const join = (element, other) => {
-    const alike = element.tagName === other.tagName && classOf(element) === classOf(other) && element.childElementCount === other.childElementCount;
+    const alike = element.tagName === other.tagName && classOf(element) === classOf(other) && element.childElementCount === other.childElementCount && element.getAttribute("src") === other.getAttribute("src");
     if (!alike) {
       // Something small is a difference in the design. Something big is a page that hadn't finished loading.
       const size = Math.max(...[element, other].map((one) => one.querySelectorAll("*").length));
@@ -161,7 +204,7 @@ function joinThemes({ light, dark }) {
       element.classList.add("only-light");
       second.classList.add("only-dark");
       element.after(second);
-      if (!kept) rules.push(".dark .only-light,.light .only-dark{display:none!important}");
+      if (!kept) rules.push('[class="dark"] .only-light,[class="light"] .only-dark{display:none!important}');
       kept = true;
       return;
     }
@@ -171,7 +214,7 @@ function joinThemes({ light, dark }) {
       const name = `theme-${(themed += 1)}`;
       element.classList.add(name);
       element.removeAttribute("style");
-      rules.push(`.${name}{${lightStyle}}`, `.dark .${name}{${darkStyle}}`);
+      rules.push(`.${name}{${lightStyle}}`, `[class="dark"] .${name}{${darkStyle}}`);
     }
     pairs.forEach(([one, two]) => join(one, two));
   };
@@ -183,6 +226,7 @@ function joinThemes({ light, dark }) {
 async function openPage(browser, origin, installMockBackend, { page: spec, screen, dark }) {
   const context = await browser.newContext({
     viewport: { width: screen.width, height: screen.height },
+    deviceScaleFactor: SHARP,
     timezoneId: TIME_ZONE,
     locale: "en-US",
     reducedMotion: "reduce",
@@ -193,6 +237,15 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
   const page = await context.newPage();
   // Not asked yet, as on a new device. A browser without a window answers this differently from run to run.
   await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "default" }));
+  // The mountain is drawn whether or not there is a graphics chip, and what is drawn is still there to be copied afterwards.
+  await page.addInitScript(() => {
+    const own = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function getContext(kind, how) {
+      return own.call(this, kind, kind.startsWith("webgl") ? { ...how, failIfMajorPerformanceCaveat: false, preserveDrawingBuffer: true } : how);
+    };
+  });
+  // Someone who has been here before: the mountain and the climb no longer say how they work.
+  await page.addInitScript(() => { for (const key of ["mountainLearned", "climbLearned"]) localStorage.setItem(key, "true"); });
   await page.clock.setFixedTime(new Date(`${NOW}-05:00`));
   await installMockBackend(page, spec.user === undefined ? sampleState : { ...sampleState, currentUser: spec.user });
   await page.addInitScript((extras) => Object.assign(window.__TASKFLOW_E2E_BACKEND__.state, extras), sampleExtras);
@@ -200,9 +253,9 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
   for (const row of spec.open ?? []) await page.locator("main").getByRole("button", { name: row }).first().click();
   // The pointer rests nowhere, so no row it pressed on the way is lit.
   await page.mouse.move(0, 0);
-  await page.locator(spec.ready).first().waitFor();
+  await page.locator(spec.ready).first().waitFor({ timeout: 90_000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(spec.settles ?? 800);
   // As tall as its content, so nothing is below the edge of the artboard.
   let height = screen.height;
   if (!spec.fills) {
@@ -217,6 +270,15 @@ async function openPage(browser, origin, installMockBackend, { page: spec, scree
   });
   await page.waitForTimeout(300);
   return { context, page, height };
+}
+
+/** Puts a picture beside the pages, once however many pages show it. Named after what it holds, so a page kept from an earlier export keeps its own. */
+function keepPicture(canvas, data) {
+  const bytes = Buffer.from(data, "base64");
+  const file = `pictures/${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}.webp`;
+  mkdirSync(path.join(canvas, "pictures"), { recursive: true });
+  writeFileSync(path.join(canvas, file), bytes);
+  return file;
 }
 
 /** Does `work` for every item, a few at a time, and gives the answers in the items' order. */
@@ -239,7 +301,7 @@ async function eachOf(items, work) {
  */
 async function checkAgainstApp(browser, boards, css, shots) {
   const folder = path.join(OUT, "check");
-  mkdirSync(folder, { recursive: true });
+  cpSync(path.join(OUT, "canvas/project/pictures"), path.join(folder, "pictures"), { recursive: true });
   writeFileSync(path.join(folder, "app.css"), css.replaceAll("../fonts/", "../system/project/fonts/"));
   const far = [];
   const pictures = boards.flatMap((board) => ["light", "dark"].map((mode) => ({ ...board, mode })));
@@ -247,10 +309,10 @@ async function checkAgainstApp(browser, boards, css, shots) {
     const name = `${spec.name}-${screen.name}-${mode}`;
     const file = path.join(folder, `${name}.html`);
     writeFileSync(file, `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><style>body{margin:0}${rules}</style><div class="${mode}"><div class="text-foreground" style="min-height:100vh;background:var(--surface-page)">${html}</div></div>`);
-    const page = await browser.newPage({ viewport: { width: screen.width, height }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width: screen.width, height }, deviceScaleFactor: SHARP, reducedMotion: "reduce" });
     await page.goto(`file://${file}`);
     await page.evaluate(() => document.fonts.ready);
-    const drawn = await page.screenshot();
+    const drawn = await page.screenshot({ scale: "css" });
     await page.close();
     const [a, b] = await Promise.all([drawn, path.join(shots, `${name}.png`)].map((image) => sharp(image).removeAlpha().raw().toBuffer()));
     let off = a.length === b.length ? 0 : a.length;
@@ -300,37 +362,39 @@ async function main() {
   await server.listen();
   const origin = server.resolvedUrls.local[0].replace(/\/$/, "");
   const { installMockBackend } = await server.ssrLoadModule("/e2e/utils/mockBackend.ts");
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
+  /** Every page's own styles: a page only brings the ones it needs. */
+  const sheets = new Map();
   let css = "";
-  /** The sky's colours at the sample hour, which the app writes on <html> as it runs. */
-  const sky = {};
   let boards = [];
   try {
     const wanted = SCREENS.flatMap((screen) => PAGES.filter((page) => !page.screens || page.screens.includes(screen.name)).map((page) => ({ page, screen })));
     boards = await eachOf(wanted, async ({ page, screen }) => {
       const taken = {};
+      const vars = {};
       let { height } = screen;
       for (const dark of [false, true]) {
         const opened = await openPage(browser, origin, installMockBackend, { page, screen, dark });
-        taken[dark ? "dark" : "light"] = await opened.page.evaluate(takePage, ROOT);
-        // Every page's own styles are in every page: they load together a moment after the first.
-        const sheets = await opened.page.evaluate(() =>
-          [...document.querySelectorAll("style[data-vite-dev-id]")].map((sheet) => sheet.textContent).join("\n"));
-        if (sheets.length > css.length) css = sheets;
-        sky[dark ? "dark" : "light"] ??= await opened.page.evaluate(() =>
-          [...document.documentElement.style].filter((name) => name.startsWith("--") && name !== "--picture")
-            .map((name) => `${name}:${document.documentElement.style.getPropertyValue(name).trim()}`).join(";"));
+        const mode = dark ? "dark" : "light";
+        const drawn = await opened.page.evaluate(takePage, ROOT);
+        taken[mode] = drawn.html.replaceAll(/picture:(\d+)/g, (_, index) => keepPicture(canvas, drawn.pictures[index]));
+        vars[mode] = drawn.vars;
+        for (const [id, sheet] of drawn.sheets) sheets.set(id, sheet);
         height = opened.height;
-        await opened.page.screenshot({ path: path.join(shots, `${page.name}-${screen.name}-${dark ? "dark" : "light"}.png`) });
+        await opened.page.screenshot({ path: path.join(shots, `${page.name}-${screen.name}-${mode}.png`), scale: "css" });
         await opened.context.close();
       }
       const blank = await browser.newPage();
       const joined = await blank.evaluate(joinThemes, taken).catch((error) => { throw new Error(`${page.name}, ${screen.name}: ${error.message}`); });
       await blank.close();
       console.log(`${page.name}, ${screen.name.toLowerCase()}: ${screen.width} × ${height}`);
-      return { page, screen, height, ...joined };
+      return { page, screen, height, vars, ...joined };
     });
+    // The two the app starts with (src/start.jsx) come first, as they do there.
+    const first = ["zephyrly.css", "index.css"];
+    const place = (id) => (first.indexOf(path.basename(id)) + 1 || first.length + 1);
+    css = [...sheets].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b)).map(([, sheet]) => sheet).join("\n");
     css = css.replaceAll(/url\(["']?\/fonts\//g, (match) => match.replace("/fonts/", "../fonts/"));
     // The app sets this on <html>; on a canvas the theme sits further in, and
     // without it a dark page gets the browser's white scrollbars and controls.
@@ -338,8 +402,22 @@ async function main() {
     // What the app sets for the whole page, on <html>: here the artboard's
     // own theme does, and not a dark hill inside a light page.
     css = css.replaceAll("html.dark", '[class="dark"]').replaceAll("html:not(.dark)", '[class="light"]');
-    css += `[class="light"]{${sky.light}}[class="dark"]{${sky.dark}}\n`;
-    cpSync(path.join(ROOT, "public/fonts"), path.join(system, "fonts"), { recursive: true, filter: (file) => !file.endsWith(".txt") });
+    // So with what it writes there as it runs. What nearly every page has is
+    // theirs together; the journal's spine, and the sky over the pages that
+    // are signed out, are each page's own.
+    for (const mode of ["light", "dark"]) {
+      const all = boards.map((board) => board.vars[mode]);
+      const usual = {};
+      for (const name of new Set(all.flatMap(Object.keys))) {
+        const values = all.map((vars) => vars[name]);
+        const [most] = [...new Set(values)].sort((a, b) => values.filter((value) => value === b).length - values.filter((value) => value === a).length);
+        if (most !== undefined) usual[name] = most;
+      }
+      const rule = (vars) => (Object.keys(vars).length ? `[class="${mode}"]{${Object.entries(vars).map(([name, value]) => `${name}:${value}`).join(";")}}\n` : "");
+      css += rule(usual);
+      for (const board of boards) board.rules += rule(Object.fromEntries(Object.entries(board.vars[mode]).filter(([name, value]) => usual[name] !== value)));
+    }
+    cpSync(path.join(ROOT, "public/fonts"), path.join(system, "fonts"), { recursive: true, filter: (file) => !path.extname(file) || css.includes(path.basename(file)) });
     await checkAgainstApp(browser, boards, css, shots);
 
     // The design system.
@@ -347,6 +425,8 @@ async function main() {
       configFile: false,
       logLevel: "error",
       resolve: { alias: [
+        // The climber on a page's ridge belongs to the app: it brings the account's tasks and what this device keeps.
+        { find: "@/components/company/Company", replacement: path.join(ROOT, "scripts/design/globals/company.js") },
         { find: "@", replacement: path.join(ROOT, "src") },
         // The canvas brings its own React, and there must be only one.
         { find: /^react\/jsx-runtime$/, replacement: path.join(ROOT, "scripts/design/globals/jsx-runtime.js") },
