@@ -10,6 +10,7 @@ import { Link, useLocation } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { inMetres } from "@/lib/climb/metres";
 import { ClearButton } from "@/components/ui/clear-button";
+import { partOf, TOP_PATH } from "@/lib/world/parts";
 import { HikerMark } from "./Profile";
 
 const COLOURS = ["#ffc02e", "#e2521f", "#ffffff", "#4f9bd9", "#6cc28a"];
@@ -19,14 +20,14 @@ const placeOf = (burst) => [Math.max(56, Math.min(window.innerWidth - 56, burst.
 
 export default function FinishBurst({ burst, onGone }) {
   const still = useReducedMotion();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [banner, setBanner] = useState(null);
   // Once they have been read, the metres go to the climber in the navigation, who is that much higher.
   const [home, setHome] = useState(null);
 
   useEffect(() => {
     if (!burst) return undefined;
-    if (burst.top && pathname !== "/Climb") setBanner(burst);
+    if (burst.top && partOf(new URLSearchParams(search)).part !== "climb") setBanner(burst);
     setHome(null);
     const off = setTimeout(() => {
       const climber = still ? null : document.querySelector("[data-testid=nav-climb], [data-testid=tab-climb]");
@@ -106,7 +107,7 @@ export default function FinishBurst({ burst, onGone }) {
               <p className="truncate text-[17px] font-semibold tracking-[-0.015em]">You climbed {banner.name}</p>
               <p className="text-sm text-ink-300">{inMetres(banner.climbed)}, all of today done.</p>
             </div>
-            <Link to="/Climb" className="shrink-0 rounded-full bg-sun-400 px-4 py-2 text-sm font-semibold text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-white">See the view</Link>
+            <Link to={TOP_PATH} className="shrink-0 rounded-full bg-sun-400 px-4 py-2 text-sm font-semibold text-ink-950 outline-none focus-visible:ring-2 focus-visible:ring-white">See the view</Link>
             <ClearButton label="Close" className="dark:text-ink-300" onClick={() => setBanner(null)} />
           </motion.div>
         )}

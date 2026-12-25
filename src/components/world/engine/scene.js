@@ -16,7 +16,7 @@ import * as THREE from "three";
 import { rng } from "@/lib/sky";
 import { along, around, CLOUDS, DAY_TURN, EDGE, isHidden, landWith, SUMMIT, turnBetween } from "@/lib/world/land";
 import { beamMaterial, cloudMaterial, glassMaterial, glowMaterial, groundMaterial, light, skyMaterial, thingMaterial, waterMaterial } from "./shaders";
-import { buildBulb, buildDog, buildHiker, buildLantern, buildPlace, buildPuff, buildStep, buildTree, buildWord, LIGHTS } from "./props";
+import { buildAlp, buildBit, buildBulb, buildDog, buildFire, buildHiker, buildLantern, buildPlace, buildPuff, buildStep, buildTree, buildWord, LIGHTS } from "./props";
 
 THREE.ColorManagement.enabled = false;
 
@@ -33,6 +33,14 @@ export const POWER = 2.3;
 const LEAST = 0.35;
 /** How long it goes on moving by itself after it was last touched. */
 const AWAKE = 7000;
+/** How tall Everest is on the skyline, seen from the lookout, and how far apart the mountains out there stand. */
+const EVEREST = 76;
+const APART = (17 * Math.PI) / 180;
+/** How far up a line someone is who is `share` of the way up it: from clear of the gate at its foot to just under the top. */
+const upLine = (share) => 0.085 + clamp(share, 0, 1) * 0.9;
+/** How many scraps of paper, or sparks, can be in the air at once. */
+const MOST_BITS = 260;
+const PAPER = ["#ffc02e", "#e2521f", "#ffffff", "#4f9bd9", "#6cc28a"];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -91,6 +99,15 @@ export class MountainScene {
     this.lamp = 1;
     this.rise = still ? 1 : 0;
     this.until = 0;
+    /** What is being done here, if not just looking: a climb, camp, the lookout, or an expedition (`climb`, `camp`, `range`, `way`). */
+    this.play = null;
+    /** How much of the picture a panel lies over, so that what matters is in the middle of the rest. */
+    this.room = { x: 0, y: 0, wantX: 0, wantY: 0 };
+    this.heat = 1;
+    this.leap = 0;
+    this.bits = [];
+    /** Whatever else has words to put over the picture, after each frame. */
+    this.watchers = new Set();
     this.marks = [];
     this.slow = 0;
     this.quality = slow ? 0.5 : 1;
@@ -175,7 +192,7 @@ export class MountainScene {
     this.glow.uniforms.uGlow.value = 0.1 + night * 0.62;
     if (this.water) { set(this.water.material.uniforms.uTop, of(c.sky[1])); set(this.water.material.uniforms.uDeep, of(c.hill[c.dark ? 3 : 2])); }
     if (this.trees) this.paintTrees();
-    if (this.steps) this.steps.forEach((mesh) => mesh.userData.paint?.(day));
+    this.repaint();
     if (this.hiker && this.wasDark !== c.dark) this.dress();
     this.wasDark = c.dark;
     this.shadeGround();
@@ -329,6 +346,8 @@ export class MountainScene {
       if (places.some((p) => p.id !== "climb" && Math.hypot(p.x - x, p.z - z) < (p.r ? 5.5 : 8.5))) continue;
       // Nor where someone would stand to look at a place.
       if (places.some((p) => { const d = Math.hypot(p.x, p.z); return !p.r && d > 1 && Math.hypot(p.x * (1 + 11 / d) - x, p.z * (1 + 11 / d) - z) < 4.5; })) continue;
+      // Nor between the fire and whoever is sitting by it.
+      if (places.some((p) => { const d = Math.hypot(p.x, p.z); return p.id === "camp" && Math.hypot(p.x * (1 - 10 / d) - x, p.z * (1 - 10 / d) - z) < 6; })) continue;
       if (this.lake && Math.hypot(this.lake.x - x, this.lake.z - z) < this.lake.r + 1.5) continue;
       if (paths.some(([a, b]) => Math.abs(a - x) < 1.7 && Math.abs(b - z) < 1.7)) continue;
       if (far < 50 && Math.abs(turnBetween(Math.round(turn / DAY_TURN) * DAY_TURN, turn)) < 0.17) continue;
@@ -358,9 +377,10 @@ export class MountainScene {
   makePlaces() {
     this.placed = this.clear(this.placed);
     const lights = [];
+    this.fire = null;
     this.marks = this.world_.places.map((place) => {
-      const y = place.id === "climb" ? this.ground_(0, 0) - 0.4 : place.r ? this.ground_(place.x, place.z) - 0.2 : this.ground_(place.x, place.z);
-      const mesh = new THREE.Mesh(buildPlace(place.kind), this.thing);
+      const y = place.id === "climb" ? this.ground_(0, 0) - 1 : place.r ? this.ground_(place.x, place.z) - 0.2 : this.ground_(place.x, place.z);
+      const mesh = new THREE.Mesh(buildPlace(place.way?.stored.reached ? "reached" : place.kind), this.thing);
       mesh.position.set(place.x, y, place.z);
       // Everything faces away from the mountain, the way people come round it.
       if (!place.r && place.id !== "climb") mesh.rotation.y = Math.atan2(place.x, place.z);
@@ -374,11 +394,19 @@ export class MountainScene {
         word.rotation.y = mesh.rotation.y;
         this.world.add(word);
         this.placed.push(word);
+        mesh.userData.word = word;
+      }
+      if (place.kind === "camp") {
+        this.fire = new THREE.Mesh(buildFire(), this.thing);
+        this.fire.position.copy(mesh.position);
+        this.fireLight = lights.length;
+        this.world.add(this.fire);
+        this.placed.push(this.fire);
       }
       const c = Math.cos(mesh.rotation.y);
       const s = Math.sin(mesh.rotation.y);
       (LIGHTS[place.kind] || []).forEach(([lx, ly, lz, big, colour]) => lights.push([place.x + (lx * c + lz * s) * size, y + ly * size, place.z + (-lx * s + lz * c) * size, big, colour]));
-      return { id: place.id, place, mesh, at: new THREE.Vector3(place.x, y + (place.r ? (place.late ? 8.6 : 3.2) : place.id === "climb" ? 7.5 : 7.8), place.z), base: new THREE.Vector3(place.x, y + 1.6, place.z) };
+      return { id: place.id, place, mesh, word: mesh.userData.word, at: new THREE.Vector3(place.x, y + (place.r ? (place.late ? 8.6 : 3.2) : place.id === "climb" ? 7.5 : 7.8), place.z), base: new THREE.Vector3(place.x, y + 1.6, place.z) };
     });
     if (this.lake && this.water) {
       const h = -0.35;
@@ -427,10 +455,21 @@ export class MountainScene {
     };
     lay(trails.flatMap((t) => walk(t.points, 1.9)), (_, day) => day.path);
     const today = faces[0];
+    this.faces = faces;
     const done = today ? today.lanterns.filter((l) => l.done) : [];
     /** How far up today's face the climber is, 0 to 1. */
     this.upTo = today && done.length ? (done.length === today.lanterns.length && !today.count ? 1 : done[done.length - 1].t) : 0;
-    lay(faces.flatMap((face) => walk(face.line, 1.25, face.index ? 0.8 : 1.15).map((s) => [...s, face.index])), ([, , , t, , index], day) => (index === 0 && t <= this.upTo ? "#ffc02e" : day.path));
+    lay(faces.flatMap((face) => walk(face.line, 1.25, face.index ? 0.8 : 1.15).map((s) => [...s, face.index])), ([, , , t, , index], day) => (t <= this.goldTo(index) ? "#ffc02e" : day.path));
+    // The camps of an expedition, lit once they are reached.
+    faces.forEach((face) => face.tents?.forEach(({ t, lit }) => {
+      const [x, z] = along(face.line, t);
+      const mesh = new THREE.Mesh(buildPlace(lit ? "tentlit" : "tentdark"), this.thing);
+      const out = Math.atan2(x - face.at.x, z - face.at.z);
+      mesh.position.set(x + Math.sin(out) * 0.9, this.ground_(x + Math.sin(out) * 0.9, z + Math.cos(out) * 0.9), z + Math.cos(out) * 0.9);
+      mesh.rotation.y = out;
+      this.world.add(mesh);
+      this.steps.push(mesh);
+    }));
 
     this.lamps = null;
     this.glows = null;
@@ -466,12 +505,23 @@ export class MountainScene {
     if (this.hiker) this.putHiker();
   }
 
+  /** How far up a face is trodden, in gold. */
+  goldTo(index) {
+    if (this.play?.kind === "climb" && this.play.face === index) return this.play.t ?? 0;
+    return index === 0 ? this.upTo || -1 : this.faces?.[index]?.upTo || -1;
+  }
+
+  repaint() {
+    const day = DAYLIGHT[this.colours?.dark ? "dark" : "light"];
+    this.steps?.forEach((mesh) => mesh.userData.paint?.(day));
+  }
+
   /** The lanterns are drawn large from the air, to be seen from there, and life size to someone standing by them. */
   sizeLamps() {
     if (!this.lamps || !this.lanterns.length) return;
     const at = new THREE.Object3D();
     this.lanterns.forEach((l, i) => {
-      const s = (l.face ? 0.95 : 1.2) * this.lamp;
+      const s = (l.face > 6 ? 0.62 : l.face ? 0.95 : 1.2) * this.lamp;
       const y = this.ground_(l.x, l.z);
       const tall = 1 + (1 - this.lamp) * 1.1;
       at.scale.set(s, s * tall, s); at.position.set(l.x, y, l.z); at.updateMatrix(); this.lamps.posts.setMatrixAt(i, at.matrix);
@@ -529,17 +579,34 @@ export class MountainScene {
   // ── The climber ──
 
   dress() {
-    this.party?.forEach((mesh) => { this.world.remove(mesh); mesh.geometry.dispose(); });
-    this.hiker = new THREE.Mesh(buildHiker(this.colours?.dark), this.thing);
+    this.party?.forEach((it) => { this.world.remove(it); it.traverse((mesh) => mesh.geometry?.dispose()); });
+    const parts = buildHiker(this.colours?.dark);
+    this.hiker = new THREE.Group();
+    const hang = (shape, x = 0, y = 0) => { const mesh = new THREE.Mesh(shape, this.thing); mesh.position.set(x, y, 0); this.hiker.add(mesh); return mesh; };
+    hang(parts.body);
+    this.limbs = { legs: [hang(parts.leg, -0.2, 1.02), hang(parts.leg, 0.2, 1.02)], arms: [hang(parts.arm, -0.52, 1.96), hang(parts.arm, 0.52, 1.96)], glass: hang(parts.glass) };
     this.dog = new THREE.Mesh(buildDog(this.colours?.dark), this.thing);
     this.party = [this.hiker, this.dog];
-    this.party.forEach((mesh) => { mesh.scale.setScalar(1.35); mesh.visible = !this.alone; this.world.add(mesh); });
+    this.party.forEach((it) => { it.scale.setScalar(1.35); it.visible = !this.alone; this.world.add(it); });
     this.putHiker();
   }
 
-  /** Where the two of them are: as far up today as the day is done, or wherever they were last sent. */
+  /** How the climber holds themselves: legs and arms swung by `swing` (-1 to 1), or sitting. `glass`: holding it up. */
+  bearing({ swing = 0, sit = false, glass = false }) {
+    const { legs, arms, glass: lens } = this.limbs;
+    legs.forEach((leg, i) => { leg.rotation.x = sit ? -1.45 : (i ? 1 : -1) * swing * 0.62; });
+    arms.forEach((arm, i) => { arm.rotation.x = sit ? -0.7 : glass && i ? -1.15 : (i ? -1 : 1) * swing * 0.55 - (this.play?.kind === "climb" ? 0.25 : 0.08); });
+    lens.visible = glass;
+  }
+
+  /** Where the two of them are: at whatever is being done, as far up today as the day is done, or wherever they were last sent. */
   putHiker(spot) {
     if (!this.hiker) { if (this.colours && this.land) this.dress(); return; }
+    this.hiker.rotation.set(0, 0, 0);
+    this.dog.rotation.set(0, 0, 0);
+    if (this.play?.line) { this.onLine(); return; }
+    if (this.play?.kind === "camp" && this.fire) { this.byFire(); return; }
+    this.bearing({ glass: true });
     const today = this.world_.faces[0];
     const on = spot || (this.upTo ? along(today.line, Math.min(0.985, this.upTo + 0.012)) : around(-0.05, 58));
     this.me = on;
@@ -550,16 +617,321 @@ export class MountainScene {
     this.dog.rotation.y = Math.atan2(x, z) - 0.6;
   }
 
+  /** On the way up something, facing on up it, with the dog a little behind. */
+  onLine(swing = 0) {
+    const { line, t, resting } = this.play;
+    const [x, z] = along(line, t ?? 0);
+    const [ax, az] = along(line, Math.min(1, (t ?? 0) + 0.015));
+    const turn = t > 0.985 ? Math.atan2(x - this.play.at.x, z - this.play.at.z) : Math.atan2(ax - x, az - z);
+    const big = this.play.kind === "way" ? 0.8 : 1.35;
+    this.hiker.scale.setScalar(big);
+    this.dog.scale.setScalar(big);
+    this.hiker.position.set(x, this.ground_(x, z) - (resting ? 0.62 : 0), z);
+    this.hiker.rotation.set(0, turn, 0);
+    this.bearing({ swing, sit: resting });
+    const [bx, bz] = along(line, Math.max(0, (t ?? 0) - (this.play.kind === "way" ? 0.025 : 0.022)));
+    const [sx, sz] = [Math.cos(turn) * big * 0.75, -Math.sin(turn) * big * 0.75];
+    this.dog.position.set(bx + sx, this.ground_(bx + sx, bz + sz) + Math.abs(swing) * 0.16, bz + sz);
+    this.dog.rotation.set(0, turn, 0);
+  }
+
+  /** A spot about a place, in its own terms: `x` to its right, `z` out from the mountain. */
+  about(place, x, z) {
+    const a = Math.atan2(place.x, place.z);
+    return [place.x + x * Math.cos(a) + z * Math.sin(a), place.z - x * Math.sin(a) + z * Math.cos(a)];
+  }
+
+  byFire() {
+    const { place } = this.play;
+    const a = Math.atan2(place.x, place.z);
+    this.hiker.scale.setScalar(1.35);
+    this.dog.scale.setScalar(1.35);
+    const [x, z] = this.about(place, -3.2, 0.5);
+    this.hiker.position.set(x, this.ground_(x, z) - 0.46, z);
+    this.hiker.rotation.y = a + Math.PI * 0.42;
+    this.bearing({ sit: true });
+    const [dx, dz] = this.about(place, 2.1, -1.9);
+    this.dog.position.set(dx, this.ground_(dx, dz) - 0.55, dz);
+    this.dog.rotation.y = a - 1.1;
+  }
+
+  // ── What can be done here ──
+
+  /** Whatever was being done is over; something else may be about to start. */
+  clean() {
+    this.play = null;
+    this.near = false;
+    this.eyes = false;
+    this.extras = this.clear(this.extras);
+    if (this.alps) this.alps.visible = false;
+    this.party?.forEach((it) => it.scale.setScalar(1.35));
+  }
+
+  /** Stop doing it, and look at the whole mountain again. */
+  leave({ stay = false } = {}) {
+    if (!this.play) return;
+    this.clean();
+    this.putHiker();
+    this.repaint();
+    if (!stay) this.whole({ turn: Math.round(this.want.turn / DAY_TURN) * DAY_TURN, ms: 1300 });
+  }
+
+  /**
+   * One thing, being climbed. The climber goes up `line` as far as `share`
+   * says, a few steps at a time, and the eye goes with them.
+   * @param {{ key: string, line: [number, number][], face: number, at: { x: number, z: number }, share: () => number, resting: boolean, parts: boolean[] }} c
+   *   `at`: the middle of the mountain it is on
+   */
+  climb(c) {
+    const on = this.play?.kind === "climb" && this.play.key === c.key;
+    if (!on) this.clean();
+    this.play = on ? Object.assign(this.play, c) : { kind: "climb", t: upLine(c.share()), next: 0, ...c };
+    // A bolt for each of its parts, clipped as they are finished; and somewhere to sit, while resting.
+    const looks = JSON.stringify([c.parts, c.resting]);
+    if (this.play.looks !== looks) {
+      this.play.looks = looks;
+      this.extras = this.clear(this.extras);
+      const stand = (kind, t, side, size = 1) => {
+        const [x, z] = along(c.line, t);
+        const [ax, az] = along(c.line, Math.min(1, t + 0.01));
+        const turn = Math.atan2(ax - x, az - z);
+        const [px, pz] = [x + Math.cos(turn) * side, z - Math.sin(turn) * side];
+        const mesh = new THREE.Mesh(buildPlace(kind), this.thing);
+        mesh.position.set(px, this.ground_(px, pz) - 0.05, pz);
+        mesh.rotation.y = kind === "rest" ? Math.atan2(px - c.at.x, pz - c.at.z) : turn;
+        mesh.scale.setScalar(size);
+        this.world.add(mesh);
+        this.extras.push(mesh);
+      };
+      c.parts.forEach((done, i) => stand(done ? "clipped" : "bolt", upLine((i + 1) / (c.parts.length + 1)), 1, 1.5));
+      if (c.resting) stand("rest", this.play.t, 2.6);
+    }
+    this.putHiker();
+    this.repaint();
+    if (on) { this.wake(300); return; }
+    this.near = true;
+    this.eyes = false;
+    const [x, z] = along(c.line, this.play.t);
+    this.fly(() => {
+      this.stand = null;
+      const far = 17 * this.wider();
+      this.want.at.set(x, this.ground_(x, z) + 2.6, z);
+      const side = Math.atan2(x - c.at.x, z - c.at.z);
+      this.play.side = side;
+      Object.assign(this.want, { turn: this.orbit.turn + turnBetween(this.orbit.turn, this.sightOf(this.want.at, side + 0.5, 0.2, far)), tilt: 0.2, far });
+    }, { ms: 1900, lift: 6 });
+  }
+
+  /** Look out through the climber's own eyes, or from behind them. */
+  through(on) {
+    if (this.play?.kind !== "climb" || this.eyes === on) return;
+    this.eyes = on;
+    const [x, z] = along(this.play.line, this.play.t);
+    const [ax, az] = along(this.play.line, Math.min(1, this.play.t + 0.06));
+    this.fly(() => { this.stand = on ? { x, z, turn: Math.atan2(ax - x, az - z), tilt: 0.16, fov: 62 } : null; }, { ms: 900 });
+  }
+
+  /** The end of the day, by the fire. @param {{ place: any, lit: boolean }} c */
+  camp(c) {
+    const on = this.play?.kind === "camp";
+    if (!on) this.clean();
+    this.play = on ? Object.assign(this.play, c) : { kind: "camp", ...c };
+    if (!on) {
+      // On a phone there is less room over the panel: closer to the fire, and further back.
+      this.play.tilt = this.aspect < 0.8 ? 0.02 : 0.17;
+      const [x, z] = this.about(c.place, this.aspect < 0.8 ? -0.6 : 0.4, this.aspect < 0.8 ? -15 : -10.5);
+      this.fly(() => { this.stand = { x, z, turn: Math.atan2(c.place.x, c.place.z), tilt: this.play.tilt, fov: 58, up: 3.1 }; }, { ms: 1700, lift: 8 });
+      this.putHiker();
+    }
+    this.wake(3000);
+  }
+
+  /** Something thrown on it: it leaps up, in a cloud of sparks. */
+  feed() {
+    if (!this.fire) return;
+    this.leap = 1;
+    this.toss(this.fire.position.clone().setY(this.fire.position.y + 1.6), ["#ffb04a", "#ff7a2e", "#ffe08a"], 60, { up: 7, wide: 3, small: 0.4 });
+  }
+
+  /** Where the flames are in the picture. */
+  flames() { return this.fire && this.onScreen(this.fire.position.clone().setY(this.fire.position.y + 1.4)); }
+
+  /**
+   * Out over the clouds from the lookout: the real mountains, as high as
+   * they are beside each other, and how much of them has been climbed.
+   * @param {{ place: any, index: number, all: { name: string, height: number, share: number }[] }} c
+   */
+  range(c) {
+    const on = this.play?.kind === "range";
+    if (!on) this.clean();
+    this.play = { ...this.play, kind: "range", ...c };
+    const out = Math.atan2(c.place.x, c.place.z);
+    const from = around(out, 114);
+    const look = JSON.stringify([c.all.map((m) => Math.round(m.share * 60)), out]);
+    if (this.alps?.userData.look !== look) {
+      if (this.alps) { this.world.remove(this.alps); this.alps.children.forEach((mesh) => mesh.geometry.dispose()); }
+      this.alps = new THREE.Group();
+      this.alps.userData.look = look;
+      this.peaks = c.all.map((m, i) => {
+        const high = (m.height / 8849) * EVEREST;
+        const turn = out - (i - (c.all.length - 1) / 2) * APART;
+        const far = 172 + high * 0.9;
+        const mesh = new THREE.Mesh(buildAlp({ high, seed: i + 3, snow: m.height > 3300 ? 2900 / m.height : 9, share: m.share }), this.thing);
+        mesh.position.set(from[0] + Math.sin(turn) * far, CLOUDS - 1, from[1] + Math.cos(turn) * far);
+        mesh.rotation.y = turn + Math.PI;
+        this.alps.add(mesh);
+        return { ...m, turn, at: mesh.position.clone().setY(CLOUDS + high + (m.share ? 9 : 2)), foot: mesh.position.clone() };
+      });
+      this.world.add(this.alps);
+    }
+    this.alps.visible = true;
+    if (!on) this.lookOut(c.index, 1900);
+    this.wake(600);
+  }
+
+  /** Turn to one of them. */
+  lookOut(i, ms = 900) {
+    const peak = this.peaks?.[i];
+    if (!peak) return;
+    const [x, z] = around(Math.atan2(this.play.place.x, this.play.place.z), 114);
+    this.fly(() => { this.stand = { x, z, y: 13, turn: peak.turn, tilt: this.aspect < 0.8 ? -0.03 : 0.05, fov: this.aspect < 0.8 ? 62 : 52 }; }, { ms, lift: ms > 1000 ? 10 : 0 });
+  }
+
+  /** One expedition, on its own mountain. @param {{ key: string, line: any[], face: number, at: any, upTo: number }} c */
+  way(c) {
+    const on = this.play?.kind === "way" && this.play.key === c.key;
+    if (!on) this.clean();
+    this.play = on ? Object.assign(this.play, c) : { kind: "way", t: c.upTo, next: 0, ...c };
+    this.putHiker();
+    if (on) { this.wake(600); return; }
+    this.near = true;
+    this.findClimber(1700);
+  }
+
+  /** The nearest way round to `turn` from which `at` can be seen, with no other mountain in between. */
+  sightOf(at, turn, tilt, far) {
+    for (let i = 0; i < 17; i += 1) {
+      const a = turn + Math.ceil(i / 2) * (i % 2 ? 0.2 : -0.2);
+      const clear = [0.35, 0.5, 0.65, 0.8, 0.9, 1].every((k) => {
+        const [x, z] = [at.x + Math.sin(a) * Math.cos(tilt) * far * k, at.z + Math.cos(a) * Math.cos(tilt) * far * k];
+        return this.ground_(x, z) + 1.5 < at.y + Math.sin(tilt) * far * k;
+      });
+      if (clear) return a;
+    }
+    return turn;
+  }
+
+  /** The mountain of the expedition, from the side they are on. */
+  findClimber(ms = 1000) {
+    const { at, line, t } = this.play;
+    const [x, z] = along(line, Math.min(0.9, t));
+    this.fly(() => {
+      this.stand = null;
+      const far = (34 + (at.high || 12) * 1.15) * this.wider();
+      this.want.at.set(at.x, this.ground_(at.x, at.z) * 0.56, at.z);
+      const turn = this.sightOf(this.want.at, Math.atan2(x - at.x, z - at.z), 0.3, far);
+      Object.assign(this.want, { turn: this.orbit.turn + turnBetween(this.orbit.turn, turn), tilt: 0.3, far });
+    }, { ms, lift: 6 });
+  }
+
+  /** Paper in the air where the climber is. */
+  cheer(big = true) {
+    if (this.hiker) this.toss(this.hiker.position.clone().add(new THREE.Vector3(0, 3, 0)), PAPER, big ? 130 : 46, { up: big ? 9 : 6, wide: big ? 5 : 3, small: this.play?.kind === "way" ? 0.8 : 0.6 });
+  }
+
+  toss(at, colours, n, { up, wide, small }) {
+    if (this.still) return;
+    if (!this.scraps) {
+      this.scraps = new THREE.InstancedMesh(buildBit(), this.thing, MOST_BITS);
+      this.scraps.frustumCulled = false;
+      this.world.add(this.scraps);
+    }
+    for (let i = 0; i < n; i += 1) {
+      const a = Math.random() * 6.28;
+      const k = Math.random();
+      this.bits.push({ at: at.clone(), v: new THREE.Vector3(Math.sin(a) * wide * k, up * (0.45 + Math.random() * 0.75), Math.cos(a) * wide * k), spin: Math.random() * 9 - 4.5, life: 1.6 + Math.random() * 1.6, colour: new THREE.Color(colours[i % colours.length]), size: small * (0.6 + Math.random() * 0.7) });
+    }
+    this.bits = this.bits.slice(-MOST_BITS);
+    this.wake(3500);
+  }
+
+  /** What moves by itself while something is being done. @returns {boolean} whether it should be smooth */
+  carryOn(now, dt) {
+    let moving = false;
+    const p = this.play;
+    if (p?.line && this.hiker) {
+      const goal = p.kind === "way" ? p.upTo : p.done ? 1 : upLine(p.share());
+      if (this.still) { if (p.t !== goal) { p.t = goal; this.onLine(); this.repaint(); } } else if (p.going) {
+        const go = p.going;
+        const t = Math.min(1, (now - go.began) / go.ms);
+        p.t = go.from + (go.to - go.from) * (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+        this.onLine(t < 1 ? Math.sin(t * Math.PI * 2 * go.strides) : 0);
+        moving = true;
+        if (t >= 1) { p.going = null; p.next = now + 2300; this.repaint(); }
+      } else if (!p.resting && now > p.next && Math.abs(goal - p.t) > 0.0002) {
+        const far = Math.abs(goal - p.t) * 60;
+        p.going = { from: p.t, to: goal, began: now, ms: clamp(far * 420, 1500, 3400), strides: clamp(Math.round(far / 1.6), 2, 9) };
+        moving = true;
+      }
+      if (p.kind === "climb") {
+        const [x, z] = along(p.line, p.t);
+        // The way goes round the mountain, and so does whoever is watching.
+        const side = Math.atan2(x - p.at.x, z - p.at.z);
+        if (Math.hypot(x - p.at.x, z - p.at.z) > 2) { this.want.turn += turnBetween(p.side ?? side, side); p.side = side; }
+        if (this.eyes && this.stand) Object.assign(this.stand, { x, z });
+        this.want.at.set(x, this.ground_(x, z) + 2.6, z);
+      }
+    }
+    if (this.fire) {
+      const lit = p?.kind === "camp" && !p.lit ? 0 : 1;
+      if (Math.abs(lit - this.heat) > 0.004) { this.heat += (lit - this.heat) * (this.still ? 1 : 1 - Math.exp(-1.6 * dt)); moving = true; }
+      if (this.leap > 0.01) { this.leap *= Math.exp(-1.7 * dt); moving = true; }
+      const lick = this.still ? 0 : Math.sin(now / 110) * 0.07 + Math.sin(now / 63) * 0.05;
+      this.fire.scale.set(1, Math.max(0.12, this.heat * (1 + lick + this.leap * 0.9)), 1);
+      if (this.glows && this.fireLight < this.glows.first) { this.glows.size.setX(this.fireLight, 12 * this.heat * (1 + lick * 0.6 + this.leap * 0.7)); this.glows.size.needsUpdate = true; }
+      light.uFire.value.set(this.fire.position.x, this.fire.position.y + 1.5, this.fire.position.z, light.uDark.value * this.heat * (1.15 + lick * 1.4 + this.leap * 1.2));
+      if (p?.kind === "camp" && this.heat > 0.4 && !this.still && Math.random() < dt * 3) this.bits.push({ at: this.fire.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 1.6, (Math.random() - 0.5) * 0.8)), v: new THREE.Vector3((Math.random() - 0.5) * 0.8, 2.6 + Math.random() * 2, (Math.random() - 0.5) * 0.8), spin: 3, life: 1.5, colour: new THREE.Color("#ffb04a"), size: 0.24, rises: true });
+    }
+    if (this.bits.length && !this.scraps) this.toss(new THREE.Vector3(), [], 0, { up: 0, wide: 0, small: 0 });
+    if (this.scraps) {
+      const at = new THREE.Object3D();
+      this.bits = this.bits.filter((b) => { b.life -= dt; return b.life > 0; });
+      this.bits.forEach((b, i) => {
+        b.v.y -= (b.rises ? 0.6 : 7.5) * dt;
+        b.v.multiplyScalar(1 - dt * 0.9);
+        b.at.addScaledVector(b.v, dt);
+        at.position.copy(b.at);
+        at.rotation.set(b.spin * b.life, b.spin * b.life * 0.7, 0);
+        at.scale.setScalar(b.size * Math.min(1, b.life * 2));
+        at.updateMatrix();
+        this.scraps.setMatrixAt(i, at.matrix);
+        this.scraps.setColorAt(i, b.colour);
+      });
+      this.scraps.count = this.bits.length;
+      this.scraps.instanceMatrix.needsUpdate = true;
+      if (this.scraps.instanceColor) this.scraps.instanceColor.needsUpdate = true;
+      if (this.bits.some((b) => !b.rises)) moving = true;
+    }
+    return moving;
+  }
+
+  /** A panel lies over this much of the left or the foot of the picture. */
+  cover({ left = 0, bottom = 0 }) {
+    Object.assign(this.room, { wantX: -left / 2, wantY: bottom / 2 });
+    if (this.still) Object.assign(this.room, { x: this.room.wantX, y: this.room.wantY });
+    this.wake(700);
+  }
+
   // ── The eye ──
 
   pose() {
     if (this.stand) {
       const { x, z, turn, tilt, fov } = this.stand;
-      return { at: new THREE.Vector3(x, Math.max(CLOUDS + 4, this.ground_(x, z) + (this.stand.up || EYE)), z), to: new THREE.Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)), fov };
+      return { at: new THREE.Vector3(x, this.stand.y ?? Math.max(CLOUDS + 4, this.ground_(x, z) + (this.stand.up || EYE)), z), to: new THREE.Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)), fov };
     }
     const { turn, tilt, far, at } = this.orbit;
     const from = new THREE.Vector3(at.x + Math.sin(turn) * Math.cos(tilt) * far, at.y + Math.sin(tilt) * far, at.z + Math.cos(turn) * Math.cos(tilt) * far);
-    from.y = Math.max(from.y, this.ground_(from.x, from.z) + 3);
+    from.y = Math.max(from.y, this.ground_(from.x, from.z) + (this.near ? 1.3 : 3));
     return { at: from, to: at.clone().sub(from).normalize(), fov: 38 };
   }
 
@@ -627,7 +999,7 @@ export class MountainScene {
       this.stand.tilt = clamp(this.stand.tilt + dy * 0.0032 * (this.stand.fov / 58), -1.1, 1.2);
     } else {
       this.want.turn -= dx * 0.0052;
-      this.want.tilt = clamp(this.want.tilt + dy * 0.004, 0.09, 1.35);
+      this.want.tilt = clamp(this.want.tilt + dy * 0.004, this.near ? -0.12 : 0.09, 1.35);
     }
     this.wake();
   }
@@ -635,8 +1007,8 @@ export class MountainScene {
   nearer(by) {
     if (this.stand) this.stand.fov = clamp(this.stand.fov * by, 24, 74);
     else {
-      this.want.far = clamp(this.want.far * by, 46, 250 * this.wider());
-      if (by > 1 && this.want.far > 120) this.want.at.lerp(new THREE.Vector3(0, 13, 0), 0.1);
+      this.want.far = this.near ? clamp(this.want.far * by, 7, 130) : clamp(this.want.far * by, 46, 250 * this.wider());
+      if (!this.near && by > 1 && this.want.far > 120) this.want.at.lerp(new THREE.Vector3(0, 13, 0), 0.1);
     }
     this.wake();
   }
@@ -776,10 +1148,13 @@ export class MountainScene {
     if (this.gone) return;
     if (!this.width || !this.land || !this.colours || document.visibilityState !== "visible") { this.running = false; return; }
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
-    if (this.last) this.watch(now - this.last);
+    if (this.last && !this.paced) this.watch(now - this.last);
+    this.paced = false;
     this.last = now;
     const k = this.still ? 1 : 1 - Math.exp(-dt * 9);
     let moving = false;
+
+    if (this.carryOn(now, dt)) moving = true;
 
     const o = this.orbit;
     const w = this.want;
@@ -829,6 +1204,10 @@ export class MountainScene {
     this.camera.position.copy(pose.at);
     this.camera.fov = pose.fov;
     this.camera.lookAt(pose.at.clone().add(pose.to));
+    const room = this.room;
+    if (Math.abs(room.wantX - room.x) + Math.abs(room.wantY - room.y) > 0.5) { room.x += (room.wantX - room.x) * k; room.y += (room.wantY - room.y) * k; moving = true; }
+    if (Math.abs(room.x) + Math.abs(room.y) > 1) this.camera.setViewOffset(this.width, this.height, room.x, room.y, this.width, this.height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
 
@@ -844,24 +1223,30 @@ export class MountainScene {
 
     // The climber is you: seen from the air, and not while you are the one standing there.
     const standing = Boolean(this.stand) && !(this.travel?.fromAir && now - this.travel.began < this.travel.ms * 0.6);
-    this.party?.forEach((mesh) => { mesh.visible = !this.alone && !standing; });
-    const lamp = this.stand && !this.leaving ? 0.42 : 1;
+    const seen = !this.play ? !this.alone && !standing : this.play.kind === "camp" ? this.heat > 0.25 : this.play.kind === "climb" ? !(this.eyes && standing) : this.play.kind === "way";
+    this.party?.forEach((it) => { it.visible = seen; });
+    // Nothing stands between the climber and whoever is watching: not the gate, not a signpost.
+    const close = this.play?.kind === "climb" && this.hiker ? this.hiker.position : null;
+    this.marks.forEach((mark) => { if (mark.place.r || mark.id === "climb") return; mark.mesh.visible = !close || (mark.mesh.position.distanceTo(this.camera.position) > 13 && mark.mesh.position.distanceTo(close) > (mark.id === "today" ? 22 : 7)); if (mark.word) mark.word.visible = mark.mesh.visible; });
+    const lamp = (this.stand || this.play?.kind === "climb") && !this.leaving ? 0.42 : 1;
     if (Math.abs(lamp - this.lamp) > 0.002) { this.lamp += (lamp - this.lamp) * (this.still ? 1 : 1 - Math.exp(-dt * 5)); this.sizeLamps(); moving = true; }
-    this.ground.uniforms.uFaceOn.value += ((this.stand ? 0 : 1) - this.ground.uniforms.uFaceOn.value) * k;
+    this.ground.uniforms.uFaceOn.value += ((this.stand || this.near ? 0 : 1) - this.ground.uniforms.uFaceOn.value) * k;
     const facing = Math.round(o.turn / DAY_TURN) * DAY_TURN;
     this.ground.uniforms.uFace.value += turnBetween(this.ground.uniforms.uFace.value, facing) * k;
 
     if (!this.still) {
       light.uTime.value = now / 1000;
       this.drift(now / 1000);
-      if (this.hiker) { this.hiker.rotation.z = Math.sin(now / 700) * 0.025; this.dog.rotation.x = Math.sin(now / 260) * 0.04; }
+      if (this.hiker && !this.play) { this.hiker.rotation.z = Math.sin(now / 700) * 0.025; this.dog.rotation.x = Math.sin(now / 260) * 0.04; }
       this.glow.uniforms.uPixels.value = this.height * this.sharp * this.quality * 0.5 * (1 + Math.sin(now / 130) * 0.012);
     } else this.glow.uniforms.uPixels.value = this.height * this.sharp * this.quality * 0.5;
     this.draw();
     this.onFrame();
+    this.watchers.forEach((tell) => tell(this));
     if (moving) this.until = Math.max(this.until, now + 120);
     if (now < this.until) requestAnimationFrame(this.frame);
-    else this.running = false;
+    // While something is being done here it goes on, but gently: a clock can run for an hour.
+    else if (!this.still && (this.play?.kind === "climb" || this.play?.kind === "camp")) { this.paced = true; this.later = setTimeout(() => requestAnimationFrame(this.frame), 100); } else this.running = false;
   }
 
   draw() {
@@ -877,7 +1262,7 @@ export class MountainScene {
       uShow.value = clamp((lens.r - 3) / 18, 0, 1);
       this.eye.copy(this.camera, false);
       this.eye.layers.enable(1);
-      this.eye.setViewOffset(this.width, this.height, lens.x + lens.dx - half, lens.y + lens.dy - half, half * 2, half * 2);
+      this.eye.setViewOffset(this.width, this.height, lens.x + lens.dx - half + (this.camera.view?.enabled ? this.room.x : 0), lens.y + lens.dy - half + (this.camera.view?.enabled ? this.room.y : 0), half * 2, half * 2);
       // setViewOffset works by the camera's own shape: the window's, not the glass's.
       this.eye.aspect = this.aspect;
       this.eye.updateProjectionMatrix();
@@ -907,6 +1292,7 @@ export class MountainScene {
 
   dispose() {
     this.gone = true;
+    clearTimeout(this.later);
     document.removeEventListener("visibilitychange", this.onVisible);
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.world.traverse((thing) => { thing.geometry?.dispose(); });

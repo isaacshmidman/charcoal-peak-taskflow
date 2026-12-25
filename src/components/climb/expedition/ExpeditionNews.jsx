@@ -12,7 +12,7 @@ import { useExpeditions } from "@/hooks/useExpeditions";
 import { inMetres } from "@/lib/climb/metres";
 import * as sound from "@/lib/climb/sound";
 import MiniMountain from "./MiniMountain";
-import { expeditionPath } from "./paths";
+import { expeditionPath, partOf } from "@/lib/world/parts";
 
 /** @param {{ justPressed: () => boolean }} props  `justPressed`: whether the person did something here a moment ago */
 export default function ExpeditionNews({ justPressed }) {
@@ -25,7 +25,7 @@ export default function ExpeditionNews({ justPressed }) {
   useEffect(() => {
     const was = before.current;
     before.current = ready ? new Map(all.map((way) => [way.id, way])) : null;
-    if (!was || !ready || !justPressed() || window.location.pathname === "/Expeditions") return;
+    if (!was || !ready || !justPressed() || partOf(new URLSearchParams(window.location.search)).part === "way") return;
     // More of it done and no more to do: a step taken, not one thrown away.
     const got = all.find((way) => {
       const then = was.get(way.id);

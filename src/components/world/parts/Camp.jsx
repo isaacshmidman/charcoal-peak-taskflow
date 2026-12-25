@@ -4,7 +4,8 @@
  * constellation; what didn't can wait until tomorrow or be let go of; and
  * tomorrow's bag can be packed, with a feel for how heavy it is getting,
  * and its hours planned on a card, for whoever wants to. Then the fire is
- * put out, and that's the day.
+ * put out, and that's the day. The fire itself, and the two sitting by it,
+ * are on the mountain (engine/scene.js).
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,8 +17,6 @@ import { apiClient } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
 import { RowPresence } from "@/components/ui/row-presence";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
-import { useSize } from "@/hooks/useSize";
-import { useMedia } from "@/hooks/useMedia";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { toDateStr } from "@/lib/dates";
@@ -27,10 +26,9 @@ import { climbedDays, inMetres, peakName, seedOf, usualDay } from "@/lib/climb/m
 import { LOG_TITLE, withEntry } from "@/lib/climb/log";
 import * as sound from "@/lib/climb/sound";
 import { cn } from "@/lib/utils";
-import { CampScene, NIGHT } from "./engine/camp";
-import { useStage } from "./engine/stage";
-import ClimbBar from "./ClimbBar";
-import RouteCard from "./RouteCard";
+import RouteCard from "@/components/climb/RouteCard";
+import Constellation from "./Constellation";
+import Panel from "./Panel";
 
 const none = [];
 const things = (n) => `${n} thing${n === 1 ? "" : "s"}`;
@@ -60,9 +58,8 @@ function Bag({ count, usual }) {
   );
 }
 
-export default function Camp({ route, tasks, priorities, hidden, todayStart, ui }) {
+export default function Camp({ stage, place, route, tasks, priorities, hidden, todayStart, ui }) {
   const still = useReducedMotion();
-  const wide = useMedia("(min-width: 1024px)");
   const today = toDateStr(todayStart);
   const tomorrow = toDateStr(addDays(todayStart, 1));
   const [out, setOut] = useState(false);
@@ -76,22 +73,12 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
   );
   const done = route.stops.filter((s) => s.done);
 
-  const [scene] = useState(() => new CampScene());
-  const [canvas, redraw] = useStage(scene);
-  const [panel, { width: panelWidth }] = useSize();
-  const names = done.map((s) => s.task.title || "Untitled").join("\n");
-  useEffect(() => {
-    Object.assign(scene, { names: names ? names.split("\n") : [], seed: seedOf(route.day), lit: !out });
-    scene.clear = wide ? { left: panelWidth, bottom: 0 } : { left: 0, bottom: Math.round(window.innerHeight * 0.55) };
-    redraw.current();
-  }, [scene, redraw, names, route.day, out, wide, panelWidth]);
+  useEffect(() => { if (place) stage?.camp({ place, lit: !out }); }, [stage, place, out]);
   useEffect(() => sound.wind(() => 0.05), []);
+  const names = useMemo(() => route.stops.filter((stop) => stop.done).map((stop) => stop.task.title || "Untitled"), [route]);
 
   /** Where the flames are in the window. */
-  const fire = () => {
-    const at = canvas.current?.getBoundingClientRect();
-    return at ? { x: at.left + scene.fire.x, y: at.top + scene.fire.y - 24 } : null;
-  };
+  const fire = () => { const at = stage?.flames(); return at && !at.behind ? { x: at.x, y: at.y } : null; };
 
   /** Move some to another day (or to none), with a way back. */
   const move = (list, due_date) => {
@@ -147,19 +134,12 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
   const goodnight = !still && { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -10 }, transition: { duration: 0.5 } };
 
   return (
-    <div className="dark absolute inset-0 text-ink-100" style={NIGHT} data-testid="camp">
-      <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-      <div className="absolute right-[var(--gutter)] top-[calc(var(--header-height)+1rem)] z-10 sm:top-[calc(var(--header-height)+0.25rem)]"><ClimbBar view="camp" /></div>
-
-      <div aria-hidden="true" className="camp-shade absolute inset-y-0 left-0 w-[min(34rem,44vw)] max-lg:hidden" />
-      <div
-        ref={panel}
-        className="camp-panel absolute overflow-y-auto max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-[45%] max-lg:pb-[100px] lg:bottom-0 lg:left-0 lg:top-[var(--header-height)] lg:w-[min(34rem,44vw)] lg:pb-10 lg:pt-1"
-      >
-        <div className="px-[var(--gutter)] max-lg:pt-5">
+    <>
+      {stage && <Constellation stage={stage} names={names} seed={seedOf(route.day)} />}
+      <Panel stage={stage} label="Camp" data-testid="camp">
           <AnimatePresence mode="wait" initial={false}>
             {out ? (
-              <motion.div key="out" {...goodnight} className="lg:pt-[16vh]">
+              <motion.div key="out" {...goodnight} >
                 <h1 className="ds-page-title">Good night</h1>
                 <p className="mt-2 max-w-sm text-[17px] leading-relaxed text-ink-200">
                   {done.length ? `${route.name} is behind you.` : "The mountain isn't going anywhere."} Tomorrow it&apos;s {peakName(tomorrow)}{bag.length ? `, with ${things(bag.length)} on the way up` : ""}.
@@ -173,7 +153,7 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
                   {done.length ? `${inMetres(route.climbed)} up ${route.name} today. ${things(done.length)} done.` : "Nothing climbed today. Some days are like that."}
                 </p>
 
-                {done.length > 0 && <ul className="sr-only" aria-label="Done today">{done.map((s) => <li key={s.id}>{s.task.title}</li>)}</ul>}
+                {done.length > 0 && <ul className={cn(stage && "sr-only", "mt-3 text-[15px]")} aria-label="Done today">{done.map((s) => <li key={s.id}>{s.task.title}</li>)}</ul>}
 
                 {left.length > 0 && (
                   <section className="mt-7" aria-label="Still open">
@@ -214,7 +194,7 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
                     <input value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Something for tomorrow" placeholder="Something for tomorrow" className="h-11 min-w-0 flex-1 bg-transparent !text-[17px] text-ink-50 outline-none placeholder:text-ink-300" />
                     <Button type="submit" variant="ghost" size="icon" aria-label="Put it in the bag" disabled={!adding.trim()} className="text-ink-50"><Plus className="h-5 w-5" /></Button>
                   </form>
-                  {keepsNotes && <RouteCard day={addDays(todayStart, 1)} bag={bag} notes={notes || none} ready={notesReady} fire={fire} onFed={() => scene.feed()} />}
+                  {keepsNotes && <RouteCard day={addDays(todayStart, 1)} bag={bag} notes={notes || none} ready={notesReady} fire={fire} onFed={() => { sound.crackle(); stage?.feed(); }} />}
                 </section>
 
                 {keepsNotes && (
@@ -232,8 +212,7 @@ export default function Camp({ route, tasks, priorities, hidden, todayStart, ui 
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
-      </div>
-    </div>
+      </Panel>
+    </>
   );
 }

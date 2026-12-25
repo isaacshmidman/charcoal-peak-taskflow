@@ -18,7 +18,9 @@ import { MapPin, X } from "lucide-react";
 import { format } from "date-fns/format";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { HikerMark } from "@/components/climb/Profile";
-import { expeditionPath } from "@/components/climb/expedition/paths";
+import { usePitchClock } from "@/components/climb/usePitchClock";
+import { clockOf } from "@/lib/climb/pitch";
+import { climbPath, expeditionPath } from "@/lib/world/parts";
 import { useNavItems } from "@/components/nav/useNav";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSize } from "@/hooks/useSize";
@@ -87,6 +89,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   const { tagsTo, showTags } = useNavItems();
   const tasks = useMemo(() => everything.filter((t) => !hiddenCalendars.has(calendarKeyForTask(t))), [everything, hiddenCalendars]);
   const pages = usePages({ route, shown, tasks });
+  const { pitch, seconds, left, over, resting } = usePitchClock();
 
   const [frame, { width, height }] = useSize();
   const { sheet, rest } = useMemo(() => {
@@ -143,10 +146,10 @@ function Sheet({ phase, setPhase, closer, onClose }) {
     // A narrow sheet opens where you are.
     const eyes = Math.max(0, Math.min(sheet.H - height, here.y - height * 0.52));
     scroller.current.scrollTop = eyes;
-    let left = false;
+    let folded = false;
     // The cover comes out while the land is being drawn, and is there long enough to be seen.
     Promise.all([draw(), new Promise((seen) => { setTimeout(seen, still ? 0 : 380); })]).then(([canvas]) => {
-      if (left || going.current) return;
+      if (folded || going.current) return;
       began.current = true;
       if (still) { setPhase("open"); return; }
       sound.paper();
@@ -154,7 +157,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
       setPhase("unfolding");
       stop.current = fold(strips.current, { from: SHUT, to: 0, ms: 780, width, opening: true, onDone: () => setPhase("open") });
     });
-    return () => { left = true; };
+    return () => { folded = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawing]);
   useEffect(() => () => stop.current(), []);
@@ -310,6 +313,13 @@ function Sheet({ phase, setPhase, closer, onClose }) {
           </div>
         )}
       </div>
+      {pitch && sheet && phase === "open" && (
+        <Link to={climbPath(pitch.taskId)} onClick={(e) => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); navigate(climbPath(pitch.taskId)); close(); } }} className="map-climbing">
+          <HikerMark stepping={!resting && !over} className="h-7 w-7 shrink-0" />
+          <span className="min-w-0 truncate">{pitch.title || "Untitled"}</span>
+          <b>{over ? "Time" : clockOf(pitch.minutes ? left : seconds)}</b>
+        </Link>
+      )}
     </div>
   );
 }

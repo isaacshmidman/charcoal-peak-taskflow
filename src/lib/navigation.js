@@ -21,8 +21,6 @@ export const NAV_LABELS = {
   "/Notes": "Notes",
   "/Groupings": "Tasks: board",
   "/Completed": "Tasks: completed",
-  "/Climb": "The climb",
-  "/Expeditions": "Expeditions",
   "/Mountain": "The mountain",
 };
 
@@ -164,7 +162,7 @@ export function isPlaceShown(path, hidden = readHiddenViews()) {
  */
 export function isGoToShown(path, hidden = readHiddenViews()) {
   // The climb has a switch of its own (lib/climb/shown.js).
-  if (path.startsWith("/Climb") || path.startsWith("/Expeditions")) return climbShown();
+  if (path.startsWith("/Mountain?")) return climbShown();
   if (!HIDEABLE_VIEWS.includes(path)) return true;
   return isPlaceShown(path, hidden);
 }

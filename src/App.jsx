@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { loadFromCache } from "@/lib/offlineCache";
 import { startPath } from "@/lib/navigation";
+import { movedTo } from "@/lib/world/parts";
 import { lazyPage } from "@/lib/lazy-page";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -23,15 +24,19 @@ const Completed = lazyPage(() => import("@/pages/Completed.jsx"));
 const Calendar = lazyPage(() => import("@/pages/Calendar.jsx"));
 const Notes = lazyPage(() => import("@/pages/Notes.jsx"));
 const Settings = lazyPage(() => import("@/pages/Settings.jsx"));
-const Climb = lazyPage(() => import("@/pages/Climb.jsx"));
 const Mountain = lazyPage(() => import("@/pages/Mountain.jsx"));
-const Expeditions = lazyPage(() => import("@/pages/Expeditions.jsx"));
 const RecentlyDeleted = lazyPage(() => import("@/pages/RecentlyDeleted.jsx"));
 const Login = lazyPage(() => import("@/pages/Login.jsx"));
 const AuthCallback = lazyPage(() => import("@/pages/AuthCallback.jsx"));
 const Connect = lazyPage(() => import("@/pages/Connect.jsx"));
 const TermsPage = lazyPage(() => import("@/pages/Legal.jsx").then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = lazyPage(() => import("@/pages/Legal.jsx").then((m) => ({ default: m.PrivacyPage })));
+
+/** The climb and the expeditions were pages of their own; they are on the mountain now. */
+function Moved() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={movedTo(pathname, search)} replace />;
+}
 
 /** The app's own pages, by address. */
 const PAGES = {
@@ -44,8 +49,8 @@ const PAGES = {
   "/Notes": Notes,
   "/Settings": Settings,
   "/RecentlyDeleted": RecentlyDeleted,
-  "/Climb": Climb,
-  "/Expeditions": Expeditions,
+  "/Climb": Mountain,
+  "/Expeditions": Mountain,
   "/Mountain": Mountain,
 };
 
@@ -144,8 +149,8 @@ const AuthenticatedApp = () => {
         <Route path="/Notes" element={<Notes />} />
         <Route path="/Settings" element={<Settings />} />
         <Route path="/RecentlyDeleted" element={<RecentlyDeleted />} />
-        <Route path="/Climb" element={<Climb />} />
-        <Route path="/Expeditions" element={<Expeditions />} />
+        <Route path="/Climb" element={<Moved />} />
+        <Route path="/Expeditions" element={<Moved />} />
         <Route path="/Mountain" element={<Mountain />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />

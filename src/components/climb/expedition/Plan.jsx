@@ -20,12 +20,13 @@ import { inMetres } from "@/lib/climb/metres";
 import { looseSteps, pace, spread, timeLeft, whereabouts } from "@/lib/climb/expedition";
 import * as sound from "@/lib/climb/sound";
 import { cn } from "@/lib/utils";
+import { BOARD_PATH } from "@/lib/world/parts";
 import MiniMountain from "./MiniMountain";
 
 const tool = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink-500 outline-none transition-colors hover:bg-selected hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-ring dark:text-ink-300 dark:hover:text-ink-50";
 const things = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
-export default function Plan({ way, today, ui, wide, canWrite, onWrite, onChange, onEnd, onPlant, onFind }) {
+export default function Plan({ way, today, ui, wide, canWrite, onWrite, onChange, onEnd, onPlant, onFind, children }) {
   const still = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState("");
@@ -79,7 +80,7 @@ export default function Plan({ way, today, ui, wide, canWrite, onWrite, onChange
         data-testid="expedition-plan"
       >
         <div className={cn("flex items-start gap-1", wide ? "px-4 pt-3" : "px-3 pb-2 pt-2.5")}>
-          <Link to="/Expeditions" className={cn(tool, "-ml-1")} aria-label="All expeditions" title="All expeditions"><ArrowLeft className="h-[18px] w-[18px]" /></Link>
+          <Link to={BOARD_PATH} className={cn(tool, "-ml-1")} aria-label="All expeditions" title="All expeditions"><ArrowLeft className="h-[18px] w-[18px]" /></Link>
           <div className="min-w-0 flex-1 pt-0.5">
             <h1 className={cn("by-hand break-words text-ink-900 dark:text-ink-50", wide ? "text-[29px] leading-[1.06]" : "truncate text-[23px] leading-tight")}>{name}</h1>
             {!wide && <p className="truncate text-sm text-ink-500 dark:text-ink-300">{total ? `${at} of ${things(total, "step")}` : "No steps yet"}{time && `, ${time[0].toLowerCase()}${time.slice(1)}`}</p>}
@@ -140,6 +141,7 @@ export default function Plan({ way, today, ui, wide, canWrite, onWrite, onChange
                   <input value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Add a step" placeholder={total ? "Add a step" : "The first step"} className="h-11 min-w-0 flex-1 bg-transparent !text-[17px] text-ink-900 outline-none placeholder:text-ink-400 dark:text-ink-50 dark:placeholder:text-ink-400" />
                   <Button type="submit" variant="ghost" size="icon" aria-label="Put it on the way" disabled={!adding.trim()}><Plus className="h-5 w-5" /></Button>
                 </form>
+                {children}
               </div>
             </motion.div>
           )}

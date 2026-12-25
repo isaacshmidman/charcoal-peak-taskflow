@@ -10,7 +10,7 @@ import { useExpeditions } from "@/hooks/useExpeditions";
 import { stepsOf } from "@/lib/climb/expedition";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { expeditionPath, setOffPath } from "./paths";
+import { expeditionPath, setOffPath } from "@/lib/world/parts";
 
 export default function ExpeditionDoor({ tag, className }) {
   const { tasks, shown } = useClimb();

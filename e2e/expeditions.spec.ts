@@ -28,7 +28,7 @@ test("planning one makes its steps ordinary tasks, a day on each, and the mounta
   page.on("pageerror", (error) => errors.push(error.message));
   await now(page);
   const api = await installMockBackend(page, { tasks: [], priorities });
-  await page.goto("/Expeditions");
+  await page.goto("/Mountain?view=expeditions");
   await page.getByRole("button", { name: /^Plan an expedition/ }).click();
   const plan = page.getByTestId("set-off");
   await expect(plan.getByRole("button", { name: "Set off" })).toBeDisabled();
@@ -38,7 +38,7 @@ test("planning one makes its steps ordinary tasks, a day on each, and the mounta
   await expect(plan.getByText(/4 steps, 1 camp/)).toBeVisible();
   await plan.getByRole("button", { name: "Set off" }).click();
 
-  await expect(page).toHaveURL(/\/Expeditions\?to=Run%20a%20marathon$/);
+  await expect(page).toHaveURL(/\/Mountain\?to=Run%20a%20marathon$/);
   const way = page.getByRole("list", { name: "The way up Run a marathon" });
   await expect(way.getByRole("listitem")).toHaveCount(4);
   await expect(page.getByTestId("expedition-plan").getByText("Summit on Wed, Dec 30")).toBeVisible();
@@ -56,7 +56,7 @@ test("ticking the steps climbs it, and at the top there is a flag to plant and a
   await calm(page);
   await now(page);
   const api = await installMockBackend(page, { tasks: steps(8, 6), priorities, notes: [], savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition() }] });
-  await page.goto("/Expeditions");
+  await page.goto("/Mountain?view=expeditions");
   await page.getByRole("link", { name: "Move house. 6 of 8 steps" }).click();
   const plan = page.getByTestId("expedition-plan");
   await expect(plan.getByText("2,830 m up. Above camp 2, the last one.")).toBeVisible();
@@ -82,7 +82,7 @@ test("a step ticked on another page is news when it gets to a camp", async ({ pa
   await now(page);
   await installMockBackend(page, { tasks: steps(8, 1), priorities, savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition() }] });
   await page.goto("/Active?tag=Move%20house");
-  await expect(page.getByRole("link", { name: "1 of 8 steps up" })).toHaveAttribute("href", "/Expeditions?to=Move%20house");
+  await expect(page.getByRole("link", { name: "1 of 8 steps up" })).toHaveAttribute("href", "/Mountain?to=Move%20house");
   const finish = (id: string) => page.getByTestId(`task-toggle-${id}`).click();
   await finish("s1");
   await expect(page.getByRole("link", { name: "2 of 8 steps up" })).toBeVisible();
@@ -98,7 +98,7 @@ test("the steps without a day can be spread out, and put back", async ({ page })
   await calm(page);
   await now(page);
   const api = await installMockBackend(page, { tasks: steps(4, 1), priorities, savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition({ by: "2026-12-22" }) }] });
-  await page.goto("/Expeditions?to=Move%20house");
+  await page.goto("/Mountain?to=Move%20house");
   const dates = async () => (await api.getState()).tasks.map((t: any) => t.due_date);
   const toast = await holdToast(page);
   await page.getByLabel("Leave weekends free").check();
@@ -113,10 +113,10 @@ test("breaking camp makes it an ordinary tag again, with every task still there"
   await calm(page);
   await now(page);
   const api = await installMockBackend(page, { tasks: steps(4, 1), priorities, savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition() }] });
-  await page.goto("/Expeditions?to=Move%20house");
+  await page.goto("/Mountain?to=Move%20house");
   await page.getByTestId("expedition-plan").getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: /^Break camp/ }).click();
-  await expect(page).toHaveURL(/\/Expeditions$/);
+  await expect(page).toHaveURL(/\/Mountain\?view=expeditions$/);
   // It could be one again: it is offered.
   await expect(page.getByRole("button", { name: "Move house 3 to do" })).toBeVisible();
   const { tasks, savedTags } = await api.getState();
@@ -143,7 +143,7 @@ test("phone: the plan is folded over the top, and the way fits beside it", async
   await calm(page);
   await now(page);
   await installMockBackend(page, { tasks: steps(8, 3), priorities, savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition() }] });
-  await page.goto("/Expeditions?to=Move%20house");
+  await page.goto("/Mountain?to=Move%20house");
   const plan = page.getByTestId("expedition-plan");
   await expect(plan).toContainText("3 of 8 steps, 14 days to go");
   await expect(plan.getByLabel("Add a step")).toHaveCount(0);

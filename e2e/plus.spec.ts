@@ -112,7 +112,7 @@ test("Basic can plan tomorrow by the fire by putting the schedule that is on awa
   const api = await installMockBackend(page, {
     tasks: [], priorities: [defaultPriority], billing: basic(), notes: [note("mon", "Monday", { schedule_json: scheduleOn })],
   });
-  await page.goto("/Climb?view=camp");
+  await page.goto("/Mountain?view=camp");
   const plan = page.getByRole("button", { name: "Plan tomorrow's hours" });
   await plan.click();
   await expect(page.getByTestId("schedule-limit")).toContainText("“Monday” is showing as a schedule.");

@@ -143,6 +143,22 @@ export function wayUp(day, parts = 90) {
   });
 }
 
+/**
+ * The way up a mountain of its own (a tag's): round it once and a bit,
+ * from the side that faces out to its top.
+ * @param {{ x: number, z: number, r?: number }} peak
+ * @param {number} [parts]
+ * @returns {Spot[]}
+ */
+export function wayRound({ x, z, r = 12 }, parts = 110) {
+  const out = Math.atan2(x, z);
+  return Array.from({ length: parts + 1 }, (_, i) => {
+    const t = i / parts;
+    const [dx, dz] = around(out - 0.7 + t * Math.PI * 2.5, r * 0.8 * (1 - t) ** 0.9 + 0.5);
+    return [x + dx, z + dz];
+  });
+}
+
 /** How far up a day's way its `i`th task of `n` stands, 0 to 1. @param {number} i @param {number} n */
 export const stepAt = (i, n) => (n < 2 ? 0.42 : 0.1 + (i / (n - 1)) * (0.2 + 0.56 * Math.min(1, n / 7)));
 

@@ -268,7 +268,7 @@ export default function DefaultsSection() {
 
       <SettingsSection
         label="The climb"
-        footnote="Today as a mountain: every task is a ledge, and finishing one takes the climber up to it. Turned off, the climber and the dog leave every page. The weather is what's late: it gathers as things pile up and clears as you do them. The season is your own, from this device's time zone."
+        footnote="Climb any task on the mountain, with a timer if you want one. Finishing things takes the climber up today's way, and camp, your range and expeditions are up there too. Turned off, all of that and the dog go away. The weather is what's late: it gathers as things pile up and clears as you do them. The season is your own, from this device's time zone."
       >
         <div className="ds-list">
           <SettingRow label="Show the climb">

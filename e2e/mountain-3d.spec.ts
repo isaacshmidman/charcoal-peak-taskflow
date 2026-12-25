@@ -84,6 +84,35 @@ test("standing on today, finishing a task lights its lantern and walks on to the
   await soon(page.getByRole("button", { name: "Stand on the mountain" })).toBeVisible();
 });
 
+test("a task is climbed on it: picked, on the clock, seen through the climber's eyes, and done", async ({ page }) => {
+  const { backend, errors } = await climb(page);
+  await page.getByRole("link", { name: "Pick something to climb" }).click();
+  await page.getByTestId("climb-pick").getByRole("link", { name: /^Send the invoice/ }).click();
+  await soon(page.getByTestId("climb-start")).toBeVisible();
+  await page.getByRole("button", { name: /Full pitch/ }).click();
+  await soon(page.getByTestId("wall-clock")).toBeVisible();
+  await page.keyboard.press("i");
+  await soon(page.getByRole("button", { name: "Through the climber's eyes" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "It's done" }).click();
+  await soon(page.getByTestId("climbed")).toContainText("Climbed.");
+  await soon.poll(async () => (await backend.getState()).tasks.find((t) => t.title === "Send the invoice")?.status).toBe("done");
+  await page.keyboard.press("Escape");
+  await soon(page).toHaveURL(/\/Mountain$/);
+  await soon(page.getByRole("navigation", { name: "The week, round the mountain" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("camp and the lookout are parts of it, and Escape comes back out", async ({ page }) => {
+  const { errors } = await climb(page, {}, "/Mountain?view=camp");
+  await soon(page.getByTestId("camp")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await soon(page).toHaveURL(/\/Mountain$/);
+  await page.goto("/Mountain?view=range");
+  await soon(page.getByTestId("range").getByRole("button", { name: /^Vesuvius/ })).toBeVisible({ timeout: 90_000 });
+  await soon(page.locator(".world-peak:not([data-away])").first()).toBeVisible({ timeout: 90_000 });
+  expect(errors).toEqual([]);
+});
+
 test("tags go on and off it and things go where they are put, and stay there", async ({ page }) => {
   const { backend } = await climb(page);
   await page.getByRole("button", { name: "Arrange the mountain" }).click();

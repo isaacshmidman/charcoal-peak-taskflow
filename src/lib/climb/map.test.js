@@ -91,8 +91,8 @@ it("knows which place a page is", () => {
   expect(placeOf("/Home", "")).toBe("home");
   expect(placeOf("/Groupings", "")).toBe("tasks");
   expect(placeOf("/Active", "?tag=work")).toBe("tag:work");
-  expect(placeOf("/Expeditions", "?to=Run%20a%20marathon")).toBe("tag:Run a marathon");
-  expect(placeOf("/Climb", "?view=camp")).toBe("camp");
-  expect(placeOf("/Climb", "")).toBe("climb");
+  expect(placeOf("/Mountain", "?to=Run%20a%20marathon")).toBe("tag:Run a marathon");
+  expect(placeOf("/Mountain", "?view=camp")).toBe("camp");
+  expect(placeOf("/Mountain", "")).toBe("climb");
   expect(placeOf("/Somewhere", "")).toBe("home");
 });

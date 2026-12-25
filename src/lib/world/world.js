@@ -11,7 +11,7 @@
 import { trailsOf } from "@/lib/climb/map";
 import { minutesOf } from "@/lib/climb/metres";
 import { fromDateStr, toDateStr } from "@/lib/dates";
-import { around, EDGE, stepAt, along, wayUp } from "./land";
+import { around, EDGE, stepAt, along, wayRound, wayUp } from "./land";
 
 /** @typedef {import("./land").Spot} Spot */
 /** @typedef {{ tags: string[] | null, spots: Record<string, Spot> }} Arrangement  `tags`: null until someone chooses, which is the ones used most */
@@ -19,7 +19,7 @@ import { around, EDGE, stepAt, along, wayUp } from "./land";
  * @typedef {{ id: string, kind: string, name: string, sub: string, to: string, x: number, z: number,
  *   r?: number, high?: number, open?: number, done?: number, late?: number, way?: any }} Place
  */
-/** @typedef {{ id: string, title: string, done: boolean, late: boolean, time: string, task: any, x: number, z: number, t: number }} Lantern */
+/** @typedef {{ key: string, id: string, title: string, done: boolean, late: boolean, time: string, task: any, x: number, z: number, t: number }} Lantern */
 /** @typedef {{ day: string, index: number, name: string, short: string, line: Spot[], lanterns: Lantern[], more: number, count: number }} Face */
 
 /** How many tags go on by themselves, and how many there is room for. */
@@ -70,12 +70,18 @@ export function inBounds([x, z]) {
  * @template {{ name: string, open: number, done: number, since?: string }} T
  * @param {T[]} all  every tag in use, oldest first
  * @param {string[] | null} chosen
+ * @param {Set<string>} [first]  the ones that go on before any other: expeditions under way
+ * @param {string} [must]  one that is being looked at, so is on it whatever was chosen
  */
-export function tagsOn(all, chosen) {
+export function tagsOn(all, chosen, first = new Set(), must = "") {
   const on = chosen
     ? /** @type {T[]} */ (chosen.map((name) => all.find((tag) => tag.name === name)).filter(Boolean))
-    : [...all].sort((a, b) => b.open * 3 + b.done - (a.open * 3 + a.done) || a.name.localeCompare(b.name)).slice(0, BY_THEMSELVES);
+    : [...all].sort((a, b) => Number(first.has(b.name)) - Number(first.has(a.name)) || b.open * 3 + b.done - (a.open * 3 + a.done) || a.name.localeCompare(b.name)).slice(0, BY_THEMSELVES);
   const names = new Set(on.map((tag) => tag.name));
+  if (must && !names.has(must) && all.some((tag) => tag.name === must)) {
+    if (names.size >= MOST_TAGS) names.delete(on[on.length - 1].name);
+    names.add(must);
+  }
   return { on: all.filter((tag) => names.has(tag.name)), off: all.filter((tag) => !names.has(tag.name)) };
 }
 
@@ -174,8 +180,50 @@ export function weekFaces(route, open, todayStart) {
       lanterns: kept.map((stop, i) => {
         const t = stepAt(i, kept.length);
         const [x, z] = along(line, t);
-        return { id: stop.id, title: stop.task.title || "Untitled", done: stop.done, late: stop.late, time: stop.task.task_time || "", task: stop.task, x, z, t };
+        return { key: `task:${stop.id}`, id: stop.id, title: stop.task.title || "Untitled", done: stop.done, late: stop.late, time: stop.task.task_time || "", task: stop.task, x, z, t };
       }),
     };
   });
+}
+
+/** How many of an expedition's steps have a lantern at once: the ones about where it has got to. */
+const MOST_STEPS = 16;
+
+/**
+ * An expedition's way up its own mountain, as one more face after the
+ * week's: a lantern for each step, and a tent at each camp.
+ * @param {Place} place  its mountain
+ * @param {number} index  its place among the faces, 7 or more
+ * @param {string} today
+ */
+export function wayFace(place, index, today) {
+  const { way } = place;
+  const line = wayRound(place);
+  const stepOf = (/** @type {number} */ n) => (n / Math.max(1, way.total)) * 0.94;
+  const from = Math.max(0, Math.min(way.total - MOST_STEPS, way.at - 5));
+  const lanterns = way.steps.slice(from, from + MOST_STEPS).map((/** @type {any} */ task, /** @type {number} */ i) => {
+    const t = stepOf(from + i + 1);
+    const [x, z] = along(line, t);
+    const done = task.status === "done";
+    return { key: `step:${task.id}`, id: task.id, title: task.title || "Untitled", done, late: !done && Boolean(task.due_date) && task.due_date < today, time: "", task, x, z, t };
+  });
+  return {
+    day: `way:${way.name}`, index, name: way.name, short: way.name, line, lanterns, way, place: place.id, at: { x: place.x, z: place.z, high: place.high },
+    count: way.left, more: Math.max(0, way.left - lanterns.filter((/** @type {Lantern} */ l) => !l.done).length),
+    /** How far up it they are. */
+    upTo: way.atTop ? 1 : stepOf(way.at),
+    tents: way.camps.map((/** @type {number} */ after, /** @type {number} */ i) => ({ t: stepOf(after), lit: i < way.camp })),
+  };
+}
+
+/**
+ * The way up that one task is climbed by: its expedition's own mountain, or
+ * the face of the day it is for, or today's, since that is when it is climbed.
+ * @template {{ index: number, day: string, way?: any }} F
+ * @param {{ id: string, due_date?: string | null } | null | undefined} task
+ * @param {F[]} faces  the week's, then the expeditions'
+ * @returns {F}
+ */
+export function faceFor(task, faces) {
+  return (task && (faces.find((f) => f.way?.steps.some((/** @type {any} */ step) => step.id === task.id)) || faces.find((f) => !f.way && f.day === task.due_date))) || faces[0];
 }

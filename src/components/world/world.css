@@ -124,10 +124,10 @@
 .world-week::after { content: ""; position: absolute; left: 50%; bottom: 0; border: 5px solid transparent; border-bottom-color: #ffc02e; transform: translateX(-50%); pointer-events: none; }
 
 .world-tools { position: absolute; right: var(--gutter); bottom: 1.5rem; z-index: 4; display: flex; flex-direction: column; padding: 0.25rem; border-radius: 999px; cursor: default; }
-.world-tools button { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border-radius: 999px; outline: none; }
-.world-tools button:hover { background: rgb(255 255 255 / 0.14); }
+:is(.world-tools button, .world-tools a) { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border-radius: 999px; outline: none; }
+:is(.world-tools button, .world-tools a):hover { background: rgb(255 255 255 / 0.14); }
 .world-tools button[aria-pressed="true"] { background: #ffc02e; color: #06222a; }
-:is(.world-tools button, .world-steps button, .world-back, .world-map-button, .world-hint button):focus-visible { box-shadow: 0 0 0 3px #ffc02e; }
+:is(.world-tools button, .world-tools a, .world-steps button, .world-back, .world-map-button, .world-hint button):focus-visible { box-shadow: 0 0 0 3px #ffc02e; }
 
 .world-next { position: absolute; left: var(--gutter); bottom: 1.5rem; z-index: 4; display: flex; width: min(21rem, calc(100% - 2 * var(--gutter))); align-items: center; gap: 0.8rem; padding: 0.7rem 1.2rem 0.75rem 1rem; border-radius: 1.4rem; cursor: default; }
 .world-foot { position: absolute; left: 50%; bottom: 5.25rem; z-index: 4; display: flex; align-items: center; gap: 0.5rem; transform: translateX(-50%); cursor: default; }
@@ -143,10 +143,32 @@
 .world-tags { min-height: 0; overflow-y: auto; }
 .is-arranging .world-tools { display: none; }
 
+/* ── Doing something here (parts/) ──
+   A panel at the side, or at the foot on a phone, with the land beside it. */
+.is-doing .world-mark { display: none; }
+.world-part { position: absolute; left: var(--gutter); top: calc(var(--header-height) + 0.5rem); z-index: 6; display: flex; width: 23rem; max-height: calc(100% - var(--header-height) - 2rem); flex-direction: column; border-radius: 1.6rem; background: rgb(6 34 42 / 0.95); color: #f4f8f3; cursor: default; user-select: text; -webkit-user-select: text; touch-action: auto; }
+.world-part-top { display: flex; flex: none; align-items: center; padding: 0.4rem 0.5rem 0 0.5rem; }
+.world-part-back { display: inline-flex; height: 2.5rem; align-items: center; gap: 0.4rem; padding: 0 0.9rem 0 0.7rem; border-radius: 999px; font-size: 15px; outline: none; }
+.world-part-back:hover { background: rgb(255 255 255 / 0.1); }
+.world-part-back:focus-visible, .world-climb:focus-visible { box-shadow: 0 0 0 2px #ffc02e; }
+.world-part-body { min-height: 0; overflow-y: auto; padding: 0.35rem 1.35rem 1.35rem; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+.world-part .ds-page-title { font-size: 1.9rem; }
+.world-plain .world-part { margin-inline: auto; left: 0; right: 0; width: min(30rem, calc(100% - 2 * var(--gutter))); }
+.world-way { position: absolute; inset: 0; z-index: 6; pointer-events: none; user-select: text; -webkit-user-select: text; cursor: default; }
+.world-stars { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; font-size: 14px; font-weight: 500; }
+.world-peak { position: absolute; left: 0; top: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; color: #06222a; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; text-shadow: 0 0 4px #fff, 0 0 9px #fff, 0 0 2px #fff; }
+.world-peak b { font-size: 16px; font-weight: 600; }
+.world-peak.is-now { padding: 0.3rem 0.8rem 0.35rem; border-radius: 0.9rem; background: #ffc02e; color: #06222a !important; text-shadow: none !important; }
+.world-peak[data-away] { opacity: 0; }
+.dark .world-peak { color: #f4f8f3; text-shadow: 0 0 4px #03141b, 0 0 9px #03141b, 0 1px 2px #03141b; }
+.world-climb { flex: none; padding: 0.45rem 0.9rem; border-radius: 999px; background: #ffc02e; color: #06222a; font-size: 14px; font-weight: 600; outline: none; }
+.world-next.is-climbing { background: #ffc02e; color: #06222a; outline: none; }
+.world-next.is-climbing:focus-visible { box-shadow: 0 0 0 3px #fff; }
+
 /* ── On the ground ── */
 .world-sign { position: absolute; left: 0; top: 0; z-index: 3; padding: 0.3rem 0.7rem; border-radius: 0.55rem; background: #ffd35a; color: #06222a; font-size: 13px; font-weight: 500; transition: opacity 0.25s; }
 .world-sign.is-mine { z-index: 4; display: flex; width: max-content; max-width: min(21rem, 84vw); align-items: flex-start; gap: 0.7rem; padding: 0.8rem 1rem; border-radius: 0.8rem; background: #ffc02e; font-size: 17px; font-weight: 400; cursor: default; }
-.world-sign.is-done:not(.is-mine) { opacity: 0.8; }
+.world-sign.is-done:not(.is-mine, [data-away]) { opacity: 0.8; }
 .world-sign[data-away] { opacity: 0; pointer-events: none; }
 
 @media (max-width: 639px) {
@@ -154,12 +176,18 @@
   .world-week { bottom: auto; top: 6.1rem; width: calc(100% - 1.5rem); margin-left: calc((100% - 1.5rem) / -2); }
   .is-stood .world-week { display: none; }
   .world-tools { top: 10rem; bottom: auto; right: 0.75rem; }
-  .world-tools button:nth-child(-n + 2) { display: none; }
+  .world-tools > button:nth-child(-n + 2) { display: none; }
+  .is-doing .world-tools { display: none; }
   .world-next { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); }
   .world-foot { bottom: calc(73px + 1rem); }
   .world-hint { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); transform: none; }
   .world-panel { left: 0.5rem; right: 0.5rem; top: auto; bottom: calc(73px + 0.5rem); width: auto; max-height: 42dvh; }
   .is-arranging .world-head { display: none; }
+  .world-part, .world-plain .world-part { left: 0.5rem; right: 0.5rem; top: auto; bottom: calc(73px + 0.5rem); width: auto; max-height: 46dvh; }
+  .world-part.is-tall { max-height: 54dvh; }
+  /* The tab bar is away while someone is climbing. */
+  :is([data-testid="on-the-wall"], [data-testid="climb-start"], [data-testid="climbed"], [data-testid="climb-pick"]).world-part { bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+  .world-plain .world-part, .world-plain .world-part.is-tall { max-height: calc(100dvh - 9rem); }
 }
 @media (min-width: 640px) and (max-width: 1100px) {
   .world-week { width: 19rem; margin-left: -4rem; }

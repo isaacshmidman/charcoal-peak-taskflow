@@ -2,13 +2,14 @@
 /**
  * @file The climber, wherever you are in the app: a small piece of today's
  * mountain with them on it, and the metres so far. It is the way in to the
- * climb. While a pitch is being climbed it is the clock instead, and the
- * way back to the wall.
+ * mountain. While something is being climbed it is the clock instead, and
+ * the way back to it.
  */
 import { Link, useLocation } from "react-router-dom";
 import { inMetres } from "@/lib/climb/metres";
 import { clockOf } from "@/lib/climb/pitch";
 import { cn } from "@/lib/utils";
+import { climbPath, MOUNTAIN_PATH, TODAY_PATH } from "@/lib/world/parts";
 import { useClimb } from "./ClimbContext";
 import { usePitchClock } from "./usePitchClock";
 import Profile, { HikerMark } from "./Profile";
@@ -25,13 +26,13 @@ function says(route) {
 export function NavClimb() {
   const { route, ready, shown } = useClimb();
   const { pitch, seconds, left, over, resting } = usePitchClock();
-  const here = useLocation().pathname === "/Climb";
+  const here = useLocation().pathname === MOUNTAIN_PATH;
   if (!shown && !pitch) return null;
   if (pitch) {
     return (
       <Link
-        to="/Climb?view=wall"
-        aria-label={over ? `Time's up: ${pitch.title}` : `On the wall: ${pitch.title}`}
+        to={climbPath(pitch.taskId)}
+        aria-label={over ? `Time's up: ${pitch.title}` : `Climbing: ${pitch.title}`}
         title={pitch.title}
         data-testid="nav-climb"
         className={cn("mr-1 flex h-10 shrink-0 items-center gap-1 rounded-full bg-sun-400 px-1.5 text-[15px] font-semibold tabular-nums text-ink-950 outline-none min-[1400px]:pl-2 min-[1400px]:pr-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", over && "motion-safe:animate-pulse")}
@@ -45,10 +46,10 @@ export function NavClimb() {
   const label = says(route);
   return (
     <Link
-      to="/Climb"
+      to={TODAY_PATH}
       aria-label={label}
       aria-current={here ? "page" : undefined}
-      title="The climb (g then m)"
+      title="Today's way up (g then m)"
       data-testid="nav-climb"
       className={cn("mr-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full px-1.5 text-sm font-medium tabular-nums text-ink-800 outline-none transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-ink-200 min-[1400px]:pr-3.5", here && "bg-selected")}
     >
@@ -67,7 +68,7 @@ export function ClimbDoor({ className, small = false }) {
   const words = done ? "See the view" : route.at ? "Keep climbing" : "Start climbing";
   return (
     <Link
-      to="/Climb"
+      to={TODAY_PATH}
       aria-label={small ? words : undefined}
       title={small ? `${words}: ${route.name}` : undefined}
       data-testid="climb-door"
@@ -87,7 +88,7 @@ export function ClimbDoor({ className, small = false }) {
 export function TabRidge() {
   const { route, shown } = useClimb();
   const { pitch, seconds, left, over, resting } = usePitchClock();
-  const here = useLocation().pathname === "/Climb";
+  const here = useLocation().pathname === MOUNTAIN_PATH;
   if (here || (!shown && !pitch)) return null;
   const total = route.stops.length;
   const at = total ? route.at / total : 0;
@@ -101,8 +102,8 @@ export function TabRidge() {
       </svg>
       {/* Only the climber can be pressed: the rest of the slope lies over the page. */}
       <Link
-        to={pitch ? "/Climb?view=wall" : "/Climb"}
-        aria-label={pitch ? (over ? `Time's up: ${pitch.title}` : `On the wall: ${pitch.title}`) : says(route)}
+        to={pitch ? climbPath(pitch.taskId) : TODAY_PATH}
+        aria-label={pitch ? (over ? `Time's up: ${pitch.title}` : `Climbing: ${pitch.title}`) : says(route)}
         data-testid="tab-climb"
         className="pointer-events-auto absolute flex items-center gap-0.5 rounded-full px-2 pb-2 pt-1.5 outline-none transition-[left,top] duration-1000 touch-manipulation focus-visible:ring-2 focus-visible:ring-sun-400"
         style={{ left: `clamp(0px, calc(${x}% - 19px), calc(100% - 92px))`, top: `${24 - x * 0.15 - 31}px` }}

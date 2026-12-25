@@ -15,7 +15,7 @@ export function placeAlong(path) {
   if (view >= 0) return order.indexOf("/Active") + view * 0.2;
   const at = order.indexOf(path);
   if (at >= 0) return at;
-  return Object.keys(NAV_LABELS).length + ["/Climb", "/Expeditions", "/RecentlyDeleted", "/Settings"].indexOf(path) + 1;
+  return Object.keys(NAV_LABELS).length + ["/Mountain", "/RecentlyDeleted", "/Settings"].indexOf(path) + 1;
 }
 
 /**

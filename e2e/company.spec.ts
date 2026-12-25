@@ -167,7 +167,7 @@ test("ask the dog: it brings what matters most, with why, and it can be done, se
 
   await page.keyboard.press("f");
   await dog.getByRole("button", { name: "Do it now" }).click();
-  await expect(page).toHaveURL(/\/Climb\?view=wall&task=plants/);
+  await expect(page).toHaveURL(/\/Mountain\?climb=plants/);
   await expect(dog).toHaveCount(0);
 });
 
@@ -256,6 +256,6 @@ test("phone: the dog comes up above the tab bar, and nothing is wider than the s
   await expect.poll(async () => { const box = await page.getByTestId("fetch").boundingBox(); return box ? Math.round(box.y + box.height) : 0; }).toBeLessThanOrEqual(844 - 60);
   expect(card?.width).toBe(390);
   await page.getByRole("button", { name: "Do it now" }).click();
-  await expect(page).toHaveURL(/view=wall&task=bank/);
+  await expect(page).toHaveURL(/climb=bank/);
   expect(errors).toEqual([]);
 });

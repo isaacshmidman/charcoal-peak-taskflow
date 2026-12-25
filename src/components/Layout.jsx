@@ -32,6 +32,7 @@ import OfflineStatus from "@/components/nav/OfflineStatus";
 import { useNavCounts, useNavItems } from "@/components/nav/useNav";
 import Air from "@/components/company/Air";
 import { ClimbProvider } from "@/components/climb/ClimbContext";
+import { partOf } from "@/lib/world/parts";
 import { onAskDog } from "@/lib/climb/fetch";
 import { onUnfoldMap } from "@/lib/climb/unfold";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
@@ -61,7 +62,7 @@ const PAGE_WIDTH = {
 };
 
 /** Pages that open their own "new" form when asked (the others hand over to Today). */
-const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Climb", "/Expeditions", "/Mountain"]);
+const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Mountain"]);
 
 export default function Layout() {
   const { pathname, search } = useLocation();
@@ -104,11 +105,11 @@ export default function Layout() {
   };
 
   const whole = WHOLE.has(pathname);
-  // The climb and the expeditions are a world of their own: the page draws the whole window.
-  const climb = pathname === "/Climb" || pathname === "/Expeditions" || pathname === "/Mountain";
-  // On the wall there is one task and nothing else, the navigation included.
-  const part = climb ? new URLSearchParams(search).get("view") : "";
-  const alone = part === "wall";
+  // The mountain is a world of its own: the page draws the whole window.
+  const climb = pathname === "/Mountain";
+  // While one thing is being climbed there is nothing else, the navigation included.
+  const part = climb ? partOf(new URLSearchParams(search)).part : "";
+  const alone = part === "climb";
   const frame = climb ? "climb" : whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "book" : "paper";
   const addLabel = pathname === "/Notes" ? "New note" : "New task";
 
