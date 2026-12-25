@@ -18,15 +18,21 @@ export const light = {
   uDark: { value: 0 },
   uRise: { value: 1 },
   uTime: { value: 0 },
+  /** Where camp's fire is, and how much light it gives. */
+  uFire: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 const LIT = /* glsl */ `
   uniform vec3 uSun, uSunCol, uAmb, uHazeCol, uCloudCol;
   uniform float uHaze, uDark, uTime;
+  uniform vec4 uFire;
   varying vec3 vAt;
   vec3 lit(vec3 base, vec3 n, float shade) {
     float d = max(dot(n, uSun), 0.0) * shade;
     vec3 c = base * (uAmb * (0.7 + 0.3 * n.y) + uSunCol * d);
+    vec3 to = uFire.xyz - vAt;
+    float gone = dot(to, to);
+    c += (base * 0.85 + 0.05) * vec3(1.0, 0.56, 0.24) * uFire.w * (0.25 + 0.75 * max(dot(n, to / sqrt(gone + 0.01)), 0.0)) / (1.0 + gone * 0.035);
     return c;
   }
   vec3 haze(vec3 c) {

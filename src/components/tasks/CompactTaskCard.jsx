@@ -2,6 +2,7 @@ import { forwardRef, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import ClimbIt from "@/components/tasks/ClimbIt";
 import Flag, { FlaggedTitle } from "@/components/tasks/Flag";
 import { CalendarDays, Repeat } from "lucide-react";
 import { dayLabel, dayTimeLabel, lateLabel } from "@/lib/dates";
@@ -117,6 +118,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             {isRecurring && (
               <span title="Repeats" className="shrink-0 text-ink-500 dark:text-ink-400"><Repeat className="h-3 w-3" /></span>
             )}
+            <ClimbIt task={task} words className="gap-1 rounded px-1 py-0.5 text-ink-500 underline-offset-2 opacity-0 hover:underline focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-ink-300 [@media(hover:none)]:hidden" />
           </div>
         </div>
       </motion.div>
@@ -162,6 +164,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
       <Flag priority={priority} />
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <ClimbIt task={task} className="h-6 w-6 rounded text-ink-500 hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within/row:inline-flex [@media(hover:hover)]:group-hover/row:inline-flex [@media(hover:none)]:hidden" />
         {isRecurring && (
           <span title="Repeats" className="shrink-0 text-ink-400 dark:text-ink-500">
             <Repeat className="h-3 w-3" />

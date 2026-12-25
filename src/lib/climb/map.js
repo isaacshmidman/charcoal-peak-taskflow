@@ -233,8 +233,8 @@ export function wayBetween(trails, from, to) {
 /** The place on the map that a page is. @param {string} pathname @param {string} search */
 export function placeOf(pathname, search) {
   const params = new URLSearchParams(search);
-  const tag = params.get("tag") || (pathname === "/Expeditions" && params.get("to"));
+  const tag = params.get("tag") || (pathname === "/Mountain" && params.get("to"));
   if (tag) return `tag:${tag}`;
-  if (pathname === "/Climb") return { camp: "camp", range: "range" }[params.get("view") || ""] || "climb";
-  return { "/Today": "today", "/Active": "tasks", "/Groupings": "tasks", "/Completed": "completed", "/Calendar": "calendar", "/Notes": "notes", "/Expeditions": "expeditions", "/Settings": "settings", "/RecentlyDeleted": "deleted" }[pathname] || "home";
+  if (pathname === "/Mountain") return { camp: "camp", range: "range", expeditions: "expeditions" }[params.get("view") || ""] || "climb";
+  return { "/Today": "today", "/Active": "tasks", "/Groupings": "tasks", "/Completed": "completed", "/Calendar": "calendar", "/Notes": "notes", "/Settings": "settings", "/RecentlyDeleted": "deleted" }[pathname] || "home";
 }

@@ -14,7 +14,7 @@ import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
 import { useClimb } from "@/components/climb/ClimbContext";
-import { expeditionPath } from "@/components/climb/expedition/paths";
+import { expeditionPath } from "@/lib/world/parts";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSorted } from "./useSorted";
 

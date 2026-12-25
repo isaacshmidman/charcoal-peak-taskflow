@@ -105,8 +105,8 @@ describe("shortcuts core", () => {
         d: "/Completed",
         n: "/Notes",
         s: "/Settings",
-        m: "/Climb",
-        e: "/Expeditions",
+        m: "/Mountain?view=today",
+        e: "/Mountain?view=expeditions",
         o: "/Mountain",
       });
     });

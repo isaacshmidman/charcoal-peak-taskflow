@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ClearButton } from "@/components/ui/clear-button";
 import { useClimb } from "@/components/climb/ClimbContext";
+import { climbPath } from "@/lib/world/parts";
 import { FetchScene } from "@/components/climb/engine/company";
 import { useStage } from "@/components/climb/engine/stage";
 import Flag from "@/components/tasks/Flag";
@@ -128,7 +129,7 @@ export default function Fetch({ asked, onDone }) {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(`/Climb?view=wall&task=${encodeURIComponent(task.id)}`); }}>Do it now</Button>
+                <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(climbPath(task.id)); }}>Do it now</Button>
                 <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Something else</Button>
               </div>
             </>

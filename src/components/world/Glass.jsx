@@ -7,6 +7,7 @@
  * put over that, frame by frame (`follow`).
  */
 import { forwardRef, useImperativeHandle, useRef } from "react";
+import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,7 +21,7 @@ const put = (el, x, y, on = true) => {
   el.style.opacity = on ? "1" : "0";
 };
 
-const Glass = forwardRef(function Glass({ glance, place, lantern, phone, onOpen, onStand, onTick, onClose }, ref) {
+const Glass = forwardRef(function Glass({ glance, place, lantern, phone, climb, onOpen, onStand, onTick, onClose }, ref) {
   const root = useRef(null);
   const caption = useRef(null);
   const facts = useRef([]);
@@ -143,9 +144,10 @@ const Glass = forwardRef(function Glass({ glance, place, lantern, phone, onOpen,
             </div>
             {phone && <button type="button" onClick={onClose} aria-label="Put the glass down" className="-mr-2 -mt-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-full"><X className="h-4 w-4" /></button>}
           </div>
-          <div className="mt-2.5 flex gap-1.5">
-            <Button type="button" className="h-9 px-4 max-sm:h-11 max-sm:flex-1" onClick={onOpen}>{glance.open}</Button>
-            <Button type="button" variant="ghost" className="h-9 px-3.5 text-ink-50 max-sm:h-11" onClick={onStand}>Stand here</Button>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {climb && <Button asChild className="h-9 px-4 max-sm:h-11 max-sm:flex-1"><Link to={climb}>Climb it</Link></Button>}
+            <Button type="button" variant={climb ? "outline" : "default"} className="h-9 px-4 max-sm:h-11 max-sm:flex-1" onClick={onOpen}>{climb ? "Open" : glance.open}</Button>
+            {onStand && <Button type="button" variant="ghost" className="h-9 px-3.5 text-ink-50 max-sm:h-11" onClick={onStand}>Stand here</Button>}
           </div>
         </section>
       )}

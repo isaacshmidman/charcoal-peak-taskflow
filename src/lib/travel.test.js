@@ -14,7 +14,7 @@ describe("the way from one page to another", () => {
   it("puts the views of Tasks one after the other, and Settings at the far end", () => {
     expect(wayFrom("/Active", "/Groupings")).toBe(1);
     expect(wayFrom("/Completed", "/Active")).toBe(-1);
-    for (const path of ["/Home", "/Completed", "/Notes", "/Climb", "/RecentlyDeleted"]) expect(wayFrom(path, "/Settings")).toBe(1);
+    for (const path of ["/Home", "/Completed", "/Notes", "/Mountain", "/RecentlyDeleted"]) expect(wayFrom(path, "/Settings")).toBe(1);
     expect(placeAlong("/Groupings")).toBeGreaterThan(placeAlong("/Active"));
   });
 

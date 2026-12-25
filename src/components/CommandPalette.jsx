@@ -33,6 +33,7 @@ import { Ridge, Stars } from "@/components/sky/Scene";
 import { askDog } from "@/lib/climb/fetch";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { climbShown } from "@/lib/climb/shown";
+import { BOARD_PATH, CAMP_PATH, climbPath, RANGE_PATH, setOffPath, TODAY_PATH } from "@/lib/world/parts";
 import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
 import { skyVars } from "@/lib/sky";
 import { cn } from "@/lib/utils";
@@ -49,12 +50,12 @@ const NAV_COMMANDS = [
   { key: "nav:/Completed", label: "Go to Tasks: completed", icon: CheckCircle2, path: "/Completed" },
   { key: "nav:/RecentlyDeleted", label: "Go to Recently deleted", icon: Trash2, path: "/RecentlyDeleted" },
   { key: "nav:/Notes", label: "Go to Notes", icon: NotebookPen, path: "/Notes" },
-  { key: "nav:/Climb", label: "Go to the climb", icon: Mountain, path: "/Climb" },
-  { key: "nav:/Climb?view=wall", label: "Climb one thing (focus)", icon: Mountain, path: "/Climb?view=wall" },
-  { key: "nav:/Climb?view=camp", label: "Go to camp: end the day", icon: Tent, path: "/Climb?view=camp" },
-  { key: "nav:/Climb?view=range", label: "Go to your range: metres so far", icon: MountainSnow, path: "/Climb?view=range" },
-  { key: "nav:/Expeditions", label: "Go to expeditions: big goals", icon: FlagIcon, path: "/Expeditions" },
-  { key: "nav:/Expeditions?new", label: "Plan an expedition", icon: FlagIcon, path: "/Expeditions?new=" },
+  { key: "nav:climb", label: "Pick something to climb (focus timer)", icon: Mountain, path: climbPath() },
+  { key: "nav:today-up", label: "Stand on today's way up", icon: Mountain, path: TODAY_PATH },
+  { key: "nav:camp", label: "Go to camp: end the day", icon: Tent, path: CAMP_PATH },
+  { key: "nav:range", label: "Go to your range: metres so far", icon: MountainSnow, path: RANGE_PATH },
+  { key: "nav:expeditions", label: "Go to expeditions: big goals", icon: FlagIcon, path: BOARD_PATH },
+  { key: "nav:set-off", label: "Plan an expedition", icon: FlagIcon, path: setOffPath() },
   { key: "nav:/Settings", label: "Go to Settings", icon: Settings, path: "/Settings" },
 ];
 
@@ -65,7 +66,7 @@ const ACTION_COMMANDS = [
     key: "action:new-task",
     label: "New task",
     icon: Plus,
-    routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Climb", "/Expeditions"],
+    routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Mountain"],
     run: () => emitShortcut(SHORTCUT_EVENTS.newTask),
   },
   {

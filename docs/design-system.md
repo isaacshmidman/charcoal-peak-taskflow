@@ -228,7 +228,7 @@ its address so links and Back land where they meant.
 ## The climber and the dog
 
 They live on every page (`components/company/`), drawn by the same engine
-as the climb (`climb/engine/company.js`).
+as each other (`climb/engine/company.js`).
 
 - Put `<Company>` beside the `Ridge` they stand on, with the same numbers,
   and say what they are `doing` there. A new page gets a thing of its own
@@ -276,56 +276,57 @@ from camp to the flag, and the climber walks to the next with each tick.
 
 ## The climb
 
-`pages/Climb.jsx`, at `/Climb`. The place in the app that is there for the
-feeling of it, and where the rest of the app got its own from. It asks for nothing extra: the mountain is made of
-today's tasks, and is climbed by finishing them on any page.
+On the mountain (below), not a page of its own: `lib/world/parts.js` has the
+addresses, `components/world/parts/` the panels, and `engine/scene.js` what
+the land does meanwhile. The old `/Climb` and `/Expeditions` addresses lead
+there (`movedTo`). There is one mountain and one map; don't add another.
 
-- **The mountain** (`climb/Trail.jsx`): a ledge for every task today, late
-  ones nearest. The next one has a sign with a tick box, and the task's own
-  form behind its title. Every day has its own mountain and its own name.
-- **The wall** (`climb/Wall.jsx`): one task and its clock. The navigation
-  steps aside, and the climber in it carries the clock when you leave.
-- **Camp** (`climb/Camp.jsx`): the end of the day, always at night. What's
+- **Any task can be climbed** (`parts/Climbing.jsx`, `climbPath(id)`): from
+  the list on the mountain, or "Climb it" on the task (`tasks/ClimbIt.jsx`).
+  It has a clock, or none, and the climber goes up its day's side of the
+  mountain, or its expedition's own, for as long as you are at it. Each part
+  of it is a bolt on the way. The navigation steps aside, and the climber in
+  it carries the clock when you leave.
+- **Camp** (`parts/Camp.jsx`): the end of the day, always at night. What's
   left goes to tomorrow or loses its date, tomorrow's bag shows how heavy
   it is beside a usual day, and one line goes in the note "Climbing log".
   Whoever wants to can plan tomorrow's hours there, on a card
   (`climb/RouteCard.jsx`): an ordinary note with a schedule, that the bag
   is written onto, and that burns if it is thrown in the fire (with Undo).
-- **The range** (`climb/Range.jsx`): every day so far, and the real
-  mountains all of it adds up to.
+- **The range** (`parts/Range.jsx`): every day so far, and out over the
+  clouds the real mountains all of it adds up to.
 - **Metres are worked out, never stored** (`src/lib/climb/metres.js`): 60
   for anything, more for a long one, for its subtasks and for the top
   priority. So there is no score to lose, and undoing a tick takes them
   back.
 - **Nobody is told off.** No streaks and no lost points. Late is weather,
   an empty day is a rest day.
-- **How it's drawn**: `climb/engine/` is a canvas under the same sky as
-  everything else (`stage.js` reads the `--sky-*` and `--hill-*`
-  variables). It draws only while it can be seen. Anything to read or
-  press is ordinary HTML over it, so the keyboard and a screen reader get
-  all of it. With "reduce motion" each scene is a still picture.
-- **Kept on the device**: the pitch being climbed and the minutes on the
-  wall (`pitch.js`), sound (`sound.js`, off until turned on) and Settings →
+- **A panel never covers what matters**: it tells the scene how much of the
+  picture it takes (`useCover`) and the land moves over. The panels work
+  with no picture at all, which is what `Plain.jsx` does with them.
+- **It is drawn gently**: ten pictures a second while a clock runs and
+  nobody is moving, none with "reduce motion" but a new one every ten
+  seconds.
+- **Kept on the device**: what is being climbed and the minutes on the
+  clock (`pitch.js`), sound (`sound.js`, off until turned on) and Settings →
   Appearance → "Show the climb" (`shown.js`). Ask `climbShown()` before
   offering a way in.
 
 ## Expeditions
 
-`pages/Expeditions.jsx`, at `/Expeditions` (`g e`): a big goal that takes
-weeks, as a mountain of its own.
+`parts/Board.jsx` and `parts/Way.jsx`, on the mountain (`g e`): a big goal
+that takes weeks, as a mountain of its own.
 
 - **It is a tag.** Its steps are the tasks with that tag, so everything
   that works on tasks works on it. All that is stored is
   `saved_tags.expedition_json` (`backend/lib/expedition.js`): when it set
   off, the day to be at the top by, and the day it got there. The rest is
   worked out (`lib/climb/expedition.js`). Given up, it is a tag again.
-- **The mountain is as tall as the way is long** (`lib/climb/tall.js`,
-  `climb/expedition/Mountain.jsx`), and as high as a real one: a few steps
-  are a small peak, 58 or more are Everest. You scroll up through it, out of
-  the trees and into the snow. A long way has a camp every few steps.
-- **You and the plan.** The party climbs with each tick. A second, paler
-  climber is where the plan says you would be; being behind is said once,
-  in words, with a way to spread the days left over the steps left.
+- **It is its tag's mountain.** The way goes round it from foot to top, a
+  lantern to a step and a tent every few steps, and it is said to be as high
+  as a real one: 58 steps or more are Everest.
+- **You and the plan.** The party climbs with each tick. Being behind is
+  said once, in words, with a way to spread the days left over the steps left.
 - **Its flag is planted by hand**, at the top, and it stays in the list of
   those climbed.
 - **It is seen from elsewhere**: the next one stands on Home's horizon

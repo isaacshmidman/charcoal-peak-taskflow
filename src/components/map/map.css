@@ -203,3 +203,10 @@
 @media (prefers-reduced-motion: reduce) {
   .map-holder *, .map-behind { animation: none !important; transition: none !important; }
 }
+
+/* What is being climbed just now, with its clock. */
+.map-climbing { position: absolute; left: 50%; top: 2.1rem; z-index: 5; display: flex; max-width: min(22rem, 60%); align-items: center; gap: 0.5rem; padding: 0.4rem 1rem 0.4rem 0.6rem; border-radius: 999px; background: #ffc02e; color: #06222a; font-weight: 600; transform: translateX(-50%); outline: none; }
+.map-climbing b { font-variant-numeric: tabular-nums; }
+.map-climbing:focus-visible { box-shadow: 0 0 0 3px #06222a; }
+@media (max-width: 767px) { .map-climbing { left: 1rem; right: 1rem; top: auto; bottom: 1rem; max-width: none; transform: none; }
+  .map-climbing b { margin-left: auto; } }

@@ -16,6 +16,7 @@ import { routeFor } from "@/lib/climb/metres";
 import { setGloom } from "@/hooks/useSky";
 import { climbShown, subscribeToClimbShown } from "@/lib/climb/shown";
 import * as sound from "@/lib/climb/sound";
+import { partOf } from "@/lib/world/parts";
 import { tellCompany } from "@/components/company/company-news";
 import ExpeditionNews from "./expedition/ExpeditionNews";
 import FinishBurst from "./FinishBurst";
@@ -84,7 +85,7 @@ export function ClimbProvider({ children }) {
     const metres = route.climbed - was.climbed;
     if (metres <= 0) return;
     tellCompany("hooray");
-    if (window.location.pathname !== "/Climb") sound.ledge();
+    if (!["climb", "way"].includes(partOf(new URLSearchParams(window.location.search)).part)) sound.ledge();
     setBurst({ key: Date.now(), x: press.current.x, y: press.current.y, metres, top: route.at === route.stops.length, name: route.name, climbed: route.climbed });
   }, [route, ready, justPressed]);
 

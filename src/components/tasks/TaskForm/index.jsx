@@ -38,6 +38,7 @@ import { showDeleteToast } from "../DeleteToast.jsx";
 import { useWide } from "@/hooks/useWide";
 import { useAutosave } from "@/hooks/useAutosave";
 import { isReadOnlyTask } from "@/lib/task-filters";
+import ClimbIt from "../ClimbIt.jsx";
 import ReminderField from "./ReminderField.jsx";
 
 const defaultTask = {
@@ -274,6 +275,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       }}
       footerStart={
         task && onDelete && !isReadOnly ? (
+          <>
           <Button
             aria-label="Delete task"
             type="button"
@@ -285,6 +287,8 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          <ClimbIt task={task} words onClick={commitAndClose} className="h-10 gap-1.5 rounded-full px-3 text-sm font-medium text-ink-800 hover:bg-selected dark:text-ink-100" />
+          </>
         ) : null
       }
       footerEnd={

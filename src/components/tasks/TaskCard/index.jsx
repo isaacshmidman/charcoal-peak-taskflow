@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AlignLeft, Calendar, Paperclip, Repeat, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import ClimbIt from "@/components/tasks/ClimbIt";
 import Flag from "@/components/tasks/Flag";
 import { dayTimeLabel, fromDateStr, lateLabel, toDateStr } from "@/lib/dates";
 import TagsRow from "./TagsRow.jsx";
@@ -184,6 +185,8 @@ const TaskCard = forwardRef(function TaskCard({
 
             {/* Right side meta */}
             <div className="flex items-center gap-2 shrink-0 ml-1">
+              {/* On a phone it is in the task itself, where there is room to say so. */}
+              <ClimbIt task={task} className="h-7 w-7 rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-ink-900 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-ink-50 max-sm:hidden" />
               {/* Tags — desktop only */}
               <TagsRow tags={task.tags} />
 

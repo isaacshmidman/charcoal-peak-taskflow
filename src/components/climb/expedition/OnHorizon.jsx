@@ -12,7 +12,7 @@ import { timeLeft, whereabouts } from "@/lib/climb/expedition";
 import { SHAPES } from "@/lib/climb/mountains";
 import { cn } from "@/lib/utils";
 import MiniMountain from "./MiniMountain";
-import { expeditionPath } from "./paths";
+import { expeditionPath } from "@/lib/world/parts";
 
 /** The one to show: under way, and its summit day the nearest. */
 export function useOnHorizon() {

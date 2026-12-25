@@ -89,7 +89,7 @@ export function glanceOf(place, known) {
   }
   if (place.kind === "climb") {
     return {
-      ...base, open: "Go to the climb",
+      ...base, open: "Start up it",
       line: route.stops.length ? `${inMetres(route.climbed)} of ${inMetres(route.top)} climbed.` : "A rest day.",
       facts: kept([route.stops.length && { n: `${Math.round((route.climbed / (route.top || 1)) * 100)}%`, label: "of the way", tone: "done" }]),
     };

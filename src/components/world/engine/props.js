@@ -160,12 +160,22 @@ const BUILD = {
     for (let i = 0; i < 9; i += 1) kit.cone(["#bfe0ea", "#9ccbdc", "#e3f4f8"][i % 3], 0.5 + r() * 0.5, 1.6 + r() * 2.2, { at: [(r() - 0.5) * 11, 0.7, -2.4 - r() * 2.4], turn: [(r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6], glow: 0.25 }, 5);
   },
   camp(kit) {
-    fire(kit, 0, 0, 1.25);
+    // Its fire is a thing of its own (buildFire): it can be put out.
+    tent(kit, "#e2521f", 5.4, 3.4, -0.75, 1.1);
+    for (let i = 0; i < 8; i += 1) kit.stone("#7f8583", 0.42, { at: [Math.sin(i * 0.79) * 1.6, 0.12, Math.cos(i * 0.79) * 1.6] });
     kit.rod(WOOD, 0.42, 3, { at: [-2.9, 0.42, 0.6], turn: [Math.PI / 2, 0, 0.35] }, 7).rod(WOOD, 0.42, 3, { at: [2.8, 0.42, 0.4], turn: [Math.PI / 2, 0, -0.3] }, 7);
   },
   climb(kit) { flag(kit, "#e2521f", { h: 7, s: 1.7 }); kit.stone(ROCK, 1, { size: [1.2, 0.6, 1.2] }); },
   tag(kit) { kit.rod("#e9dfc8", 0.1, 2.2, { at: [0, 1.1, 0] }).stone("#ffffff", 0.34, { at: [0, 2.3, 0], glow: 0.7 }, 1); },
-  way(kit) { flag(kit, "#e2521f", { h: 4.4, s: 1.15 }); },
+  // A white one marks the goal; the red one is planted by hand, at the top.
+  way(kit) { flag(kit, "#ffffff", { h: 4.4, s: 1.15 }); },
+  reached(kit) { flag(kit, "#e2521f", { h: 5, s: 1.5 }); kit.stone("#ffc02e", 0.3, { at: [0, 5.1, 0], glow: 0.8 }, 1); },
+  tentlit(kit) { tent(kit, "#e2521f", 0, 0, 0, 0.62); },
+  tentdark(kit) { tent(kit, "#8d9491", 0, 0, 0, 0.62); },
+  // Where someone climbing has stopped for a rest.
+  rest(kit) { tent(kit, "#ffc02e", 0, 0, 0, 0.75); fire(kit, -1.9, 1.7, 0.42); },
+  bolt(kit) { flag(kit, "#ffffff", { h: 1.5, s: 0.42 }); },
+  clipped(kit) { flag(kit, "#ffc02e", { h: 1.5, s: 0.42 }); },
 };
 
 /** @param {string} kind */
@@ -185,6 +195,8 @@ export const LIGHTS = {
 export function buildTree() {
   return new Kit().rod("#6b4a30", 0.13, 0.7, { at: [0, 0.35, 0] }, 4).cone("#ffffff", 0.86, 1.5, { at: [0, 1.15, 0] }, 6).cone("#ffffff", 0.62, 1.3, { at: [0, 1.95, 0], turn: [0, 0.5, 0] }, 6).build();
 }
+/** A scrap of paper, or a spark. */
+export const buildBit = () => new Kit().box("#ffffff", 0.42, 0.05, 0.3, { glow: 1 }).build();
 export const buildStep = () => new Kit().box("#ffffff", 0.34, 0.07, 0.95).build();
 export const buildLantern = () => new Kit().rod("#6b4a30", 0.09, 1.7, { at: [0, 0.85, 0] }, 5).build();
 export const buildBulb = () => new Kit().stone("#ffffff", 0.52, { glow: 1.5 }, 2).build();
@@ -212,17 +224,67 @@ export function buildWord(word, colour = "#3a2a14") {
   return mesh;
 }
 
-/** The climber, in the person's own colours, holding the glass. */
+/**
+ * The climber, in the person's own colours, in pieces that move: the body,
+ * a leg and an arm (each hanging from where it turns), and the glass.
+ */
 export function buildHiker(dark) {
   const mine = look();
   const c = (all, id) => chosen(all, id)[dark ? "dark" : "light"] || chosen(all, id).light;
   const [jacket, hat, pack, skin] = [c(JACKETS, mine.jacket), c(HATS, mine.hat), c(PACKS, mine.pack), c(SKINS, mine.skin)];
+  const body = new Kit().rod(jacket, 0.46, 1.15, { at: [0, 1.5, 0], turn: [0.1, 0, 0] }, 8).box(pack, 0.76, 1, 0.46, { at: [0, 1.62, -0.55], turn: [0.1, 0, 0] });
+  body.rod("#e2521f", 0.17, 0.8, { at: [0, 2.2, -0.56], turn: [0, 0, Math.PI / 2] }, 7);
+  body.stone(skin, 0.36, { at: [0, 2.4, 0.08] }, 1).stone(hat, 0.39, { at: [0, 2.58, 0.02], size: [1, 0.75, 1] }, 1);
+  const leg = new Kit().rod("#3a4654", 0.17, 1, { at: [0, -0.5, 0] }).box("#4b2f1a", 0.32, 0.2, 0.52, { at: [0, -0.94, 0.09] });
+  const arm = new Kit().rod(jacket, 0.14, 0.95, { at: [0, -0.45, 0] }).stone(skin, 0.15, { at: [0, -0.95, 0] });
+  const glass = new Kit().add(new THREE.TorusGeometry(0.34, 0.06, 5, 14), "#ffc02e", { at: [0.44, 2.2, 0.98], glow: 0.7 }).rod(DARKWOOD, 0.06, 0.6, { at: [0.46, 1.68, 0.92] });
+  return { body: body.build(), leg: leg.build(), arm: arm.build(), glass: glass.build() };
+}
+
+/** The camp's fire, to be lit and put out. */
+export function buildFire() { const kit = new Kit(); fire(kit, 0, 0, 1.25); return kit.build(); }
+
+/**
+ * One of the real mountains (lib/climb/metres.js), standing out of the
+ * clouds a long way off: the same shape every time, snow on the tall ones.
+ * It is climbed on the side that faces you, `share` of the way so far.
+ */
+export function buildAlp({ high, seed, snow, share }) {
+  const r = rng(seed * 31 + 5);
+  const [rings, sides] = [8, 16];
+  const half = 13 + high * 0.72;
+  const rough = Array.from({ length: (rings + 1) * sides }, () => r() - 0.5);
+  const on = (ring, side) => {
+    const t = ring / rings;
+    const a = (side / sides) * Math.PI * 2;
+    const k = rough[ring * sides + (((side % sides) + sides) % sides)];
+    const out = half * (1 - t) ** 1.15 * (1 + k * 0.42) + (t < 1 ? 0.6 : 0);
+    return new THREE.Vector3(Math.sin(a) * out, high * t + (t && t < 1 ? k * high * 0.07 : 0), Math.cos(a) * out);
+  };
+  const [rock, dark, white, low] = ["#8f9a9c", "#77858a", "#ffffff", "#7d9a8c"];
   const kit = new Kit();
-  kit.rod("#3a4654", 0.17, 1, { at: [-0.22, 0.5, 0.06], turn: [0.12, 0, 0] }).rod("#3a4654", 0.17, 1, { at: [0.22, 0.5, -0.06], turn: [-0.12, 0, 0] });
-  kit.rod(jacket, 0.46, 1.15, { at: [0, 1.5, 0], turn: [0.1, 0, 0] }, 8).box(pack, 0.76, 1, 0.46, { at: [0, 1.62, -0.55], turn: [0.1, 0, 0] });
-  kit.rod(jacket, 0.14, 0.95, { at: [-0.52, 1.45, 0.12], turn: [0.2, 0, -0.2] }).rod(jacket, 0.14, 0.95, { at: [0.5, 1.72, 0.42], turn: [1.15, 0, 0.12] });
-  kit.stone(skin, 0.36, { at: [0, 2.4, 0.08] }, 1).stone(hat, 0.39, { at: [0, 2.58, 0.02], size: [1, 0.75, 1] }, 1);
-  kit.add(new THREE.TorusGeometry(0.34, 0.06, 5, 14), "#ffc02e", { at: [0.44, 2.2, 0.98], glow: 0.7 }).rod(DARKWOOD, 0.06, 0.6, { at: [0.46, 1.68, 0.92] });
+  const byColour = new Map();
+  for (let ring = 0; ring < rings; ring += 1) for (let side = 0; side < sides; side += 1) {
+    const [a, b, c, d] = [on(ring, side), on(ring, side + 1), on(ring + 1, side), on(ring + 1, side + 1)];
+    for (const three of [[a, b, c], [b, d, c]]) {
+      const mid = (three[0].y + three[1].y + three[2].y) / 3 / high;
+      const colour = mid > snow + rough[ring * sides + side] * 0.12 ? white : mid < 0.24 ? low : (ring + side) % 2 ? rock : dark;
+      if (!byColour.has(colour)) byColour.set(colour, []);
+      byColour.get(colour).push(...three.flatMap((v) => v.toArray()));
+    }
+  }
+  for (const [colour, points] of byColour) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3)); kit.add(g, colour); }
+  const steps = Math.round(26 * share);
+  for (let i = 1; i <= steps; i += 1) {
+    const t = (i / 26) * 0.98;
+    const side = Math.sin(t * 8) * 1.3 * (1 - t * 0.5);
+    const [ring, near] = [Math.min(rings - 1, Math.floor(t * rings)), Math.floor(side)];
+    const [f, k] = [t * rings - ring, side - near];
+    const p = on(ring, near).lerp(on(ring, near + 1), k).lerp(on(ring + 1, near).lerp(on(ring + 1, near + 1), k), f);
+    kit.stone("#ffc02e", 0.75, { at: [p.x, p.y + 0.3, p.z + 0.7], glow: 0.9 }, 1);
+    if (i === steps && share < 1) flag(kit, "#ffc02e", { x: p.x, y: p.y, z: p.z + 0.9, h: 7, s: 2 });
+  }
+  if (share >= 1) flag(kit, "#e2521f", { y: high - 0.6, h: 9, s: 3 });
   return kit.build();
 }
 

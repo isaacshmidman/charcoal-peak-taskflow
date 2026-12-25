@@ -6,6 +6,7 @@
  */
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { climbShown } from "@/lib/climb/shown";
+import { BOARD_PATH, TODAY_PATH } from "@/lib/world/parts";
 import { isMacLike } from "@/lib/shortcuts";
 import { isGoToShown, readHiddenViews, readNavOrder, shownPlaces } from "@/lib/navigation";
 
@@ -19,8 +20,8 @@ const GO_TO = [
   ["c", "/Calendar", "Go to Calendar"],
   ["d", "/Completed", "Go to completed tasks"],
   ["n", "/Notes", "Go to Notes"],
-  ["m", "/Climb", "Go to the climb"],
-  ["e", "/Expeditions", "Go to your expeditions"],
+  ["m", TODAY_PATH, "Stand on today's way up"],
+  ["e", BOARD_PATH, "Go to your expeditions"],
   ["s", "/Settings", "Go to Settings"],
 ];
 
