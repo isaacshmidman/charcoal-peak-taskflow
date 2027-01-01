@@ -214,6 +214,8 @@ export default function Groupings() {
       .map(tag => ({
         tag,
         tasks: topLevel.filter(t => t.tags?.includes(tag)),
+        // Its height, by the same rule as on the mountain and the map.
+        done: tasks.filter(t => !t.parent_id && t.status === "done" && t.tags?.includes(tag) && !hiddenCalendars.has(calendarKeyForTask(t))).length,
       }))
       .filter(g => g.tasks.length > 0);
   }, [savedTags, tasks, topLevel]);
@@ -322,7 +324,7 @@ export default function Groupings() {
         <div className="on-sky relative -mx-[var(--gutter)] mt-44 flex flex-1 flex-col" data-testid="groupings-no-tags">
           <HillSection title={search ? "No tagged tasks match your search" : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
             <p className="max-w-md text-[17px] text-ink-200">
-              {search ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more there is to do, the taller it stands."}
+              {search ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more you finish on it, the taller it stands."}
             </p>
           </HillSection>
         </div>

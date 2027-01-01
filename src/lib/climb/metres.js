@@ -121,6 +121,12 @@ export function routeFor({ tasks, priorities, hiddenCalendars, todayStart }) {
 }
 /** @typedef {ReturnType<typeof routeFor>} Route */
 
+/** What is left of a day: its own, and what is late. @param {Pick<Route, "stops" | "at" | "waiting" | "late">} route */
+export function leftOn(route) {
+  const all = route.stops.length - route.at + route.waiting;
+  return { all, today: all - route.late, late: route.late };
+}
+
 // ── Every day is its own mountain ───────────────────────────────────────
 
 const WORDS = ["Kettle", "Lantern", "Juniper", "Foxglove", "Marmalade", "Cinder", "Bramble", "Pocket", "Button", "Copper", "Sparrow", "Thistle", "Saddle", "Candle", "Pepper", "Tinder", "Willow", "Magpie", "Anchor", "Ember", "Biscuit", "Clover", "Feather", "Harbor", "Moth", "Otter", "Plum", "Raven", "Velvet", "Walnut", "Teacup", "Whistle", "Barley", "Cobble", "Drummer", "Ginger", "Hazel", "Ivory", "Mitten", "Nettle", "Pebble", "Quill", "Russet"];

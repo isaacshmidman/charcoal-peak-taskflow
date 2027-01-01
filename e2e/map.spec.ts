@@ -36,7 +36,7 @@ test("u unfolds it over the page, with every place and tag on it, and folds it a
   await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
   await page.keyboard.press("u");
   await expect(page.getByRole("dialog", { name: "The map" })).toHaveAttribute("data-phase", "open", { timeout: 20_000 });
-  for (const name of ["Home, base camp", "Today, 2 to go", "Calendar, the bridge", "Notes, the hut by the lake", "Settings, your pack", "Recently deleted, the crevasse", "work, 2 to do, 1 late", "garden, all 1 done", "Move house, 0 of 1 steps", "Unclimbed, plan an expedition"]) {
+  for (const name of ["Home", "Today, 1 today, 1 late", "Calendar", "Notes", "Camp", "Settings", "Recently deleted", "work, 2 to do, 1 late", "garden, all done", "Move house, 0 of 1 step"]) {
     await expect(places(page).getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(places(page).getByRole("link", { name: /^Calendar/ })).toHaveAttribute("aria-current", "page");
@@ -87,7 +87,7 @@ test("what is turned off in Settings isn't on it", async ({ page }) => {
   await expect(page.getByTestId("home-lead")).toContainText("today");
   await page.keyboard.press("u");
   await expect(places(page).getByRole("link", { name: /^Home/ })).toBeVisible();
-  for (const name of [/^Notes/, /^Completed/, /^Evening camp/, /^Expeditions/, /^Your range/, /^Unclimbed/]) await expect(places(page).getByRole("link", { name })).toHaveCount(0);
+  for (const name of [/^Notes/, /^Completed/, /^Camp/, /^Expeditions/, /^Your range/]) await expect(places(page).getByRole("link", { name })).toHaveCount(0);
   // An expedition is an ordinary tag to someone with the climb turned off.
   await expect(places(page).getByRole("link", { name: "Move house, 1 to do", exact: true })).toHaveAttribute("href", "/Active?tag=Move%20house");
 });

@@ -33,7 +33,7 @@ export const HOME_SIZE_LABELS = { third: "Narrow", half: "Medium", full: "Wide" 
 export const HOME_BLOCKS = [
   { id: "today", name: "Today" },
   { id: "schedule", name: "Schedule" },
-  { id: "overdue", name: "Overdue" },
+  { id: "overdue", name: "Late" },
   { id: "deadlines", name: "Deadlines" },
   { id: "notes", name: "Pinned notes" },
   { id: "week", name: "Next 7 days" },

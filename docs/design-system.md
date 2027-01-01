@@ -29,7 +29,7 @@ nothing is said only by the picture: the same thing is always in words too.
 | A cloud (`.cloud`) | Something with no date: a note, a task without a day. |
 | The sun or the moon | Now. On Today's day, the calendar's now-line, a schedule. |
 | A lit window | A task finished (Home, Completed). |
-| Height | How much: a tag's mountain is its open tasks, a month's is what was finished in it, the ground under a day in the calendar is what it has at no particular time, the ground in Files is the room used. |
+| Height | How much is finished: a tag's mountain on the board, the map and the 3D mountain alike (`grown()` in `lib/climb/map.js`; what is open is the number by its name), and a month's. Today's mountain and an expedition's are the work in them. Elsewhere it is how much there is: the ground under a day in the calendar is what it has at no particular time, the ground in Files is the room used. |
 | The path up the mountain (Tasks) | The open tasks in the list's order, late ones red; the flag at the top is an empty list. On a phone the path is the list's own, through its tick boxes. |
 | A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
 | Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
@@ -44,7 +44,6 @@ nothing is said only by the picture: the same thing is always in words too.
 | A constellation at camp | What was finished today, a star each. |
 | A mountain in the range | A day, as tall as what was finished on it. |
 | A mountain taller than the window, or alone on Home's horizon | An expedition: a big goal. A camp every few steps, lanterns lit at the ones reached. |
-| A mountain on the map | A tag, as big as all that was ever finished on it. |
 | A side of the 3D mountain | A day of the week ahead: today in front, tomorrow to its right, and so on round. |
 | A lantern on the mountain | A task on its day. Lit gold when it is finished, red when it is late. |
 | Cloud on the 3D mountain, or over a tag's | What is late there. |
@@ -141,7 +140,7 @@ Rules:
   fill there belongs to the day you picked, and two filled days in two
   colours read as two selections.
 - **Yellow highlight inside a note still means "this is a task."**
-- **Red is for trouble only**: overdue, delete, errors.
+- **Red is for trouble only**: late, delete, errors.
 - **Priority colours** belong to the person (they pick them in Settings).
   In a list each is a small flag after the title (`tasks/Flag.jsx`,
   `colorFlag`), an outline for the plain one; tick boxes are all one
@@ -247,14 +246,27 @@ as each other (`climb/engine/company.js`).
   Draw them with `kit()`, never with colours of your own.
 - Turning the climb off takes them away everywhere (`climbShown()`).
 
+## Said the same everywhere
+
+- **How much there is today** is "2 today, 2 late" (`countsSaid()` in
+  `lib/day-picture.js`), on Today, Home, the mountain and the map. The number
+  by "Today" in the navigation is the two together.
+- **Late** is the word. Not "overdue".
+- **What is next** is one rule, the dog's (`findsFor()` in
+  `lib/climb/fetch.js`, `hooks/useNext.js`), always with its reason. Today's
+  list keeps the order the person chose.
+- `e2e/agreement.spec.ts` compares the pages on these. A new place that says
+  any of them belongs in it.
+
 ## Today
 
 The list is the page. Beside it (above it, on a phone and a tablet) is the
 day itself, from sunrise to a while after sunset, with everything that has
 a time on it and the sun where it is now (`day/DayColumn.jsx`, `DayArc.jsx`;
 the arithmetic is `src/lib/day-picture.js`). What is left from before is
-on a nearer hill of its own, "Still with you", and one press brings it all
-to today, with Undo.
+on a nearer hill of its own, "Still with you": one press brings it all to
+today, or one of them, with Undo. `v` goes there. It is the only place for
+that; there is no pop-up.
 
 The ridge over the list is a trail with a stop for each of today's tasks,
 from camp to the flag, and the climber walks to the next with each tick.
@@ -266,7 +278,7 @@ from camp to the flag, and the climber walks to the next with each tick.
   another hill gets that day, one carried up to the clouds loses it; both
   can be undone. A long hill shows its first rows and says how many more.
 - **By tag** (`board/TagBoard.jsx`): a mountain for each tag, as tall as
-  its open tasks, side by side; the page never scrolls, the row does.
+  what is finished on it, side by side; the page never scrolls, the row does.
 - **Completed**: this week, last week and before, each a hill with a
   village, a window lit for each task.
 - **The calendar's month** is a hill to a week. **Week and day** are hours
@@ -374,9 +386,17 @@ going round it is going through the week.
 `map/TrailMap.jsx`: the whole app on one sheet of paper, unfolded over any
 page and folded away again. Pressing a place walks there.
 
-- **Everything keeps its place** (`lib/climb/map.js`). A new tag takes the
-  next free spot and moves nothing, so the map can be learned. After 16
-  tags the rest are listed in the margin.
+- **It is the mountain's land, seen from above.** Both pictures take what
+  stands where from one hook (`hooks/useLand.js`, `lib/world/world.js`), so
+  a place is on the same side of both, also after someone moves it, and its
+  drawing (`map/Glyph.jsx`) is of the landmark that stands there. Never
+  give the map spots of its own. `lib/climb/map.js` only puts that land on
+  the paper, and lets a place step aside where names would touch.
+- **Everything keeps its place.** A new tag takes the next free spot and
+  moves nothing, so the map can be learned. After 16 tags the rest are
+  listed in the margin.
+- **A place has one name**, its page's, with a number under it where there
+  is one worth knowing. No second names.
 - **It says what is true**: a tag's mountain is as big as everything
   finished on it, pages turned off in Settings aren't on it, and an
   expedition's route is drawn on its mountain.
@@ -427,7 +447,7 @@ itself.
   week lists the last few finished, which can be unticked there.
 - **The numbers** come from `src/lib/home-blocks.js`, plain functions
   over the tasks and notes already loaded, tested on their own. Today
-  plus Overdue is exactly the Today page's list. Add a block there
+  plus Late is exactly the Today page's list. Add a block there
   (`HOME_BLOCKS`, a function for its data) and in `Home.jsx` (`parts`).
 - **A mark always means one thing, and says so.** In Month a dot is tasks
   due that day, red once the day has passed with any still open, and a
@@ -451,7 +471,7 @@ itself.
   doesn't know what they mean, so a new setting needs no change there.
 - **Colour.** Bars and dots are ink (light, on the dark hill). Sun appears where it always means
   something: today's bar and today's date (now), the progress bar (done).
-  Red is an overdue day's dot. An event's stripe in Schedule is its
+  Red is a late day's dot. An event's stripe in Schedule is its
   calendar's own colour.
 - **No quick-add box.** There was one; it was removed (November 2026) as
   a second, lesser way to do what New task does. A layout saved with it

@@ -40,22 +40,9 @@ function noise(seed) {
   };
 }
 
-/** How far a point is from a line of points. */
-function farFrom(line, x, y) {
-  let best = Infinity;
-  for (let i = 1; i < line.length; i += 1) {
-    const [ax, ay] = line[i - 1];
-    const [bx, by] = line[i];
-    const [dx, dy] = [bx - ax, by - ay];
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2);
-  }
-  return Math.sqrt(best);
-}
-
 /** The height of the ground at a point, and how much of a lake it is (over 1 is water). */
 export function groundOf(sheet) {
-  const { W, H, places, river, lakes, wide } = sheet;
+  const { W, H, places, lakes, wide } = sheet;
   const n = noise(7);
   const rough = noise(23);
   const peaks = places.filter((p) => p.r);
@@ -78,8 +65,6 @@ export function groundOf(sheet) {
         const t = Math.max(0, 1 - (d / reach) * (1 - ridge * Math.min(1, d / 26)) + crag * 0.1 * Math.min(1, d / 30) * (d / reach < 0.8 ? 1 : 0));
         h += p.high * t ** 1.75;
       }
-      const wet = farFrom(river, x, y);
-      if (wet < 52) h -= 0.09 * (1 - wet / 52) ** 2;
       return Math.max(0.01, h);
     },
     lake(x, y) {
@@ -95,13 +80,13 @@ export function groundOf(sheet) {
 
 /**
  * Everything about the ground that takes working out.
- * @param {{ sheet: { W: number, H: number, wide: boolean, places: { x: number, y: number, r?: number, high?: number }[], river: [number, number][], lakes: any[] },
+ * @param {{ sheet: { W: number, H: number, wide: boolean, places: { x: number, y: number, r?: number, high?: number }[], lakes: any[] },
  *   dark: boolean, scale: number, edge: number, clear: { x: number, y: number } }} job
  * @returns {{ out: Uint8ClampedArray, w: number, h: number, x0: number, y0: number, trees: { x: number, y: number, s: number }[] }}
  *   the pixels inside the margin, and where they go
  */
 export function workOut({ sheet, dark, scale, edge, clear }) {
-  const { W, H, places, river } = sheet;
+  const { W, H, places } = sheet;
   const c = COLOURS[dark ? "dark" : "light"];
   // ── The ground, on a grid of points, then every pixel between them ──
   const STEP = 5;
@@ -195,7 +180,7 @@ export function workOut({ sheet, dark, scale, edge, clear }) {
     const [x, y] = [edge + r() * (W - edge * 2), edge + 8 + r() * (H - edge * 2 - 10)];
     // Thick in the middle of a wood, thinning out to its edge.
     const thick = (wood(x / 118, y / 118) * 0.8 + wood(x / 40 + 7, y / 40) * 0.2 - 0.53) * 7;
-    if (r() > thick || near(high, x, y) > 0.46 || near(wet, x, y) > 0.85 || farFrom(river, x, y) < 13) continue;
+    if (r() > thick || near(high, x, y) > 0.46 || near(wet, x, y) > 0.85) continue;
     if (x < clear.x && y < clear.y) continue;
     if (places.some((p) => Math.abs(p.x - x) < 66 && y > p.y - (p.r ? 44 : 34) && y < p.y + 48)) continue;
     trees.push({ x, y, s: 3 + r() * 1.6 + Math.min(1, thick) * 1.4 });

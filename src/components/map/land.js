@@ -38,7 +38,7 @@ function smooth(ctx, points) {
  * @returns {Promise<HTMLCanvasElement>}
  */
 export async function drawLand(sheet, { dark, scale, folds, edge, clear }) {
-  const { W, H, places, trails, river } = sheet;
+  const { W, H, places, trails } = sheet;
   const c = COLOURS[dark ? "dark" : "light"];
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(W * scale);
@@ -48,7 +48,7 @@ export async function drawLand(sheet, { dark, scale, folds, edge, clear }) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const { out, w, h, x0, y0, trees } = await ground({
-    sheet: { W, H, wide: sheet.wide, places: places.map(({ x, y, r, high }) => ({ x, y, r, high })), river, lakes: sheet.lakes }, dark, scale, edge, clear,
+    sheet: { W, H, wide: sheet.wide, places: places.map(({ x, y, r, high }) => ({ x, y, r, high })), lakes: sheet.lakes }, dark, scale, edge, clear,
   });
   ctx.putImageData(new ImageData(out, w, h), x0, y0);
 
@@ -60,19 +60,6 @@ export async function drawLand(sheet, { dark, scale, folds, edge, clear }) {
   ctx.clip();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-
-  // The river, wider as it goes.
-  for (const [colour, more] of [[c.shore, 1.6], [c.water, 0]]) {
-    ctx.strokeStyle = colour;
-    for (let i = 1; i < river.length - 1; i += 1) {
-      const [a, b, d] = [river[i - 1], river[i], river[i + 1]];
-      ctx.lineWidth = 1.6 + (i / river.length) * 5 + more;
-      ctx.beginPath();
-      ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-      ctx.quadraticCurveTo(b[0], b[1], (b[0] + d[0]) / 2, (b[1] + d[1]) / 2);
-      ctx.stroke();
-    }
-  }
 
   ctx.fillStyle = c.wood;
   for (const { x: tx, y: ty, s } of trees) {
@@ -91,7 +78,6 @@ export async function drawLand(sheet, { dark, scale, folds, edge, clear }) {
   for (let y = square; y < H; y += square) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   for (const trail of trails) {
     const to = places.find((p) => p.id === trail.to);
-    if (to.kind === "unclimbed") continue;
     const route = to.kind === "way";
     smooth(ctx, trail.points);
     ctx.setLineDash([]);

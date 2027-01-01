@@ -102,7 +102,7 @@ const getAgenda = {
       return `${label} you have ${open.length === 1 ? "one thing" : `${open.length} things`}: ${speakList(open.map(speakTask))}.`;
     });
     if (overdue.length) {
-      spokenDays.push(`Also ${overdue.length} overdue: ${speakList(overdue.map((t) => t.title), 5)}.`);
+      spokenDays.push(`Also ${overdue.length} late: ${speakList(overdue.map((t) => t.title), 5)}.`);
     }
 
     return {

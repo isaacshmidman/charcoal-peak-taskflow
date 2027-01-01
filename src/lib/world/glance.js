@@ -7,9 +7,9 @@
  * Every number is counted by the same functions as the page it stands for
  * (lib/home-blocks.js, lib/task-views.js), so the two can't disagree.
  */
-import { finishedOn, inMetres } from "@/lib/climb/metres";
+import { finishedOn, inMetres, leftOn } from "@/lib/climb/metres";
 import { toDateStr } from "@/lib/dates";
-import { clock } from "@/lib/day-picture";
+import { clock, countsSaid } from "@/lib/day-picture";
 import { dayAgenda, finishedThisWeek, scheduleToday, weekProgress } from "@/lib/home-blocks";
 import { openTasks } from "@/lib/task-views";
 
@@ -22,8 +22,8 @@ import { openTasks } from "@/lib/task-views";
  */
 /**
  * @typedef {{ route: import("@/lib/climb/metres").Route, faces: import("./world").Face[], tasks: any[], everything: any[], notes: any[] | null, deleted: any[] | null,
- *   hidden: Set<string>, todayStart: Date, minutes: number, ways: any[] }} Known
- *   `tasks`: without calendar events; `everything`: with them. `notes` and `deleted`: null until they have loaded
+ *   hidden: Set<string>, todayStart: Date, minutes: number, ways: any[], finds: import("@/lib/climb/fetch").Find[] }} Known
+ *   `finds`: what to do next, the best first (lib/climb/fetch.js). `tasks`: without calendar events; `everything`: with them. `notes` and `deleted`: null until they have loaded
  */
 
 const many = (/** @type {number} */ n, /** @type {string} */ one, more = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
@@ -61,11 +61,11 @@ export function nextUp({ everything, todayStart, hidden, minutes }) {
  * @returns {Glance}
  */
 export function glanceOf(place, known) {
-  const { route, faces, tasks, everything, notes, deleted, hidden, todayStart, ways } = known;
+  const { route, faces, tasks, everything, notes, deleted, hidden, todayStart, ways, finds } = known;
   const open = openTasks(tasks, hidden);
   const today = toDateStr(todayStart);
-  const left = route.stops.length - route.at + route.waiting;
-  const dueToday = open.filter((t) => t.due_date === today).length;
+  const left = leftOn(route);
+  const counts = [{ n: n(left.today), label: "today" }, left.late ? { n: n(left.late), label: "late", tone: "late" } : null];
   const base = { title: place.name, open: `Open ${place.name}`, facts: /** @type {Glance["facts"]} */ ([]) };
   const next = nextUp(known);
 
@@ -73,17 +73,16 @@ export function glanceOf(place, known) {
     const week = weekProgress(tasks, open, todayStart, hidden);
     return {
       ...base,
-      line: next ? `Next, ${next}.` : left ? `${many(left, "thing")} left today.` : "The day is clear.",
-      facts: kept([{ n: n(dueToday), label: "due today" }, route.late && { n: n(route.late), label: "late", tone: "late" }, { n: n(week.done), label: "done this week", tone: "done" }]),
+      line: next ? `Next, ${next}.` : left.all ? `${countsSaid(left.today, left.late)}.` : "The day is clear.",
+      facts: kept([...counts, { n: n(week.done), label: "done this week", tone: "done" }]),
       columns: lastSevenDays(tasks, todayStart),
     };
   }
   if (place.kind === "today") {
-    const first = route.stops[route.at];
     return {
       ...base,
-      line: first ? `First, ${titleOf(first.task)}.` : route.stops.length ? "All of it done." : "Nothing on it today.",
-      facts: kept([{ n: n(left), label: "to go" }, route.at && { n: n(route.at), label: "done", tone: "done" }, route.late && { n: n(route.late), label: "late", tone: "late" }]),
+      line: left.all && finds.length ? `Next, ${titleOf(finds[0].task)}. ${finds[0].why}` : route.stops.length ? "All of it done." : "Nothing on it today.",
+      facts: kept([...counts, route.at && { n: n(route.at), label: "done", tone: "done" }]),
       ring: route.stops.length ? route.at / (route.stops.length + route.waiting) : null,
     };
   }
@@ -144,11 +143,12 @@ export function glanceOf(place, known) {
     };
   }
   if (place.kind === "tag" || place.kind === "way") {
-    const mine = open.filter((t) => (t.tags || []).includes(place.name)).sort((a, b) => String(a.due_date || "9").localeCompare(String(b.due_date || "9")));
+    // An expedition is climbed in its own order; anything else by the rule for what is next.
+    const mine = place.way ? place.way.steps.find((/** @type {any} */ t) => t.status !== "done") : finds.find(({ task }) => (task.tags || []).includes(place.name))?.task;
     const all = (place.open || 0) + (place.done || 0);
     return {
       ...base,
-      line: mine.length ? `Next, ${titleOf(mine[0])}.` : "Everything on it is done.",
+      line: mine ? `Next, ${titleOf(mine)}.` : all ? "Everything on it is done." : "Nothing on it yet.",
       facts: kept([{ n: n(place.open || 0), label: "to do" }, place.done && { n: n(place.done), label: "done", tone: "done" }, place.late && { n: n(place.late), label: "late", tone: "late" }]),
       ring: all ? (place.done || 0) / all : null,
     };
@@ -160,7 +160,7 @@ export function glanceOf(place, known) {
       facts: deleted ? [{ n: n(deleted.length), label: deleted.length === 1 ? "thing" : "things" }] : [],
     };
   }
-  if (place.kind === "camp") return { ...base, open: "Sit by the fire", line: left ? `${many(left, "thing")} to put away before the day is over.` : "The day is done. Come and sit.", facts: [] };
+  if (place.kind === "camp") return { ...base, open: "Sit by the fire", line: left.all ? `${countsSaid(left.today, left.late)}, to put away before the day is over.` : "The day is done. Come and sit.", facts: [] };
   if (place.kind === "range") return { ...base, open: "See your range", line: "Every day so far, as mountains.", facts: [{ n: n(new Set(tasks.map(finishedOn).filter(Boolean)).size), label: "days climbed", tone: "done" }] };
   return { ...base, line: "How it looks, how it opens, and what it connects to.", facts: [] };
 }

@@ -91,7 +91,7 @@ test("Today has its day beside the list, and what's left from before comes to to
   await page.getByTestId("task-form-cancel").click();
 
   await expect(page.getByTestId("still-here")).toContainText("Still with you 2");
-  await page.getByRole("button", { name: "Bring to today" }).click();
+  await page.getByRole("button", { name: "Bring all to today" }).click();
   const dates = async () => (await api.getState()).tasks.filter((t: any) => t.id.startsWith("late")).map((t: any) => t.due_date);
   await expect.poll(dates).toEqual(["2026-12-16", "2026-12-16"]);
   await expect(page.getByTestId("still-here")).toHaveCount(0);

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
@@ -8,10 +8,9 @@ import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { Button } from "@/components/ui/button";
-import OverdueDialog from "@/components/OverdueDialog";
 import { computeOverdue } from "@/lib/reviewStats";
 import { Plus, Sunrise } from "lucide-react";
-import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
+import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
@@ -25,6 +24,7 @@ import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { isDueByToday, isOverdue, openTasks } from "@/lib/task-views";
+import { countsSaid } from "@/lib/day-picture";
 import { scheduleToday } from "@/lib/home-blocks";
 import { toDateStr } from "@/lib/dates";
 import DayArc from "@/components/day/DayArc";
@@ -33,6 +33,7 @@ import Company from "@/components/company/Company";
 import { ClimbDoor } from "@/components/climb/MiniClimb";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { cn } from "@/lib/utils";
+import { useReducedMotion } from "framer-motion";
 import VillageRow, { VILLAGE } from "@/components/day/VillageRow";
 import { useMedia } from "@/hooks/useMedia";
 import { flagColour } from "@/lib/colors";
@@ -67,17 +68,22 @@ export default function Today() {
   const [addSubtaskParent, setAddSubtaskParent] = useState(null);
   const [editingSubtask, setEditingSubtask] = useState(null);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
+  const still = useReducedMotion();
   const [recurringDeleteTask, setRecurringDeleteTask] = useState(null);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
-  const [showReview, setShowReview] = useState(false);
+  /** The part of the page with what is late on it. */
+  const lateRef = useRef(null);
 
   // Keyboard shortcuts (parsed centrally in useGlobalShortcuts).
   useShortcutEvent(SHORTCUT_EVENTS.newTask, () => {
     setEditingTask(null); setAddSubtaskParent(null); setShowForm(true);
   });
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
-  useShortcutEvent(SHORTCUT_EVENTS.review, () => { if (overdueTasks.length) setShowReview(true); });
+  useShortcutEvent(SHORTCUT_EVENTS.review, () => {
+    lateRef.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    lateRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  });
 
   // The phone's + button, pressed on a page with no task form of its own
   // (Settings, Completed), lands here asking for a new task.
@@ -205,10 +211,8 @@ export default function Today() {
   const lateCount = useMemo(() => todayAndPast.filter((t) => isOverdue(t, todayStart)).length, [todayAndPast, todayStart]);
   const todayCount = todayAndPast.length - lateCount;
 
-  // Overdue tasks for the Overdue dialog, ordered by the same sort settings.
-  // Hidden calendars drop out here exactly as they do for the list above —
-  // these two used to disagree, so hiding a calendar cleaned up Today while
-  // the Overdue button kept counting everything it held.
+  // What "Bring all to today" moves: late tasks only, never a calendar's own
+  // events (lib/reviewStats.js), less the calendars hidden in Settings.
   const overdueTasks = useMemo(() => {
     return computeOverdue(tasks)
       .filter((t) => !hiddenCalendars.has(calendarKeyForTask(t)))
@@ -241,9 +245,9 @@ export default function Today() {
   }, [route.stops, priorities]);
   const way = { doing: "trail", stops, at: route.at };
 
-  /** Everything late, dated today, with a way back to where each one was. */
-  const bringToToday = () => {
-    const before = overdueTasks.map((task) => ({ id: task.id, due_date: task.due_date }));
+  /** Late tasks, dated today, with a way back to where each one was. */
+  const bringToToday = (late) => {
+    const before = late.map((task) => ({ id: task.id, due_date: task.due_date }));
     const today = toDateStr(todayStart);
     before.forEach(({ id }) => updateTask(id, { due_date: today }));
     showDeleteToast({
@@ -253,7 +257,7 @@ export default function Today() {
   };
 
   /** Tasks standing on a hill. */
-  const rows = (shown) => (
+  const rows = (shown, aside) => (
     <div className="ds-list max-w-5xl">
       <RowPresence mode="popLayout">
         {shown.map((task) => (
@@ -270,6 +274,7 @@ export default function Today() {
             onEditSubtask={handleEditSubtask}
             onReorderSubtasks={handleReorderSubtasks}
             hideMenu
+            aside={aside?.(task)}
           />
         ))}
       </RowPresence>
@@ -281,7 +286,7 @@ export default function Today() {
     <div className="flex flex-1 flex-col">
       <PageHeader
         title="Today"
-        sub={isLoading ? NO_COUNT_YET : <>{todayAndPast.length} task{todayAndPast.length !== 1 ? "s" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET : countsSaid(todayCount, lateCount)}
         // Under the title on a phone or a tablet, the same day as an arc.
         band={
           <div className="on-sky relative !mt-0 -mx-[var(--gutter)] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
@@ -294,18 +299,6 @@ export default function Today() {
         }
       >
         <ClimbDoor small />
-        {overdueTasks.length > 0 && (
-          <Button aria-label="Overdue tasks"
-            variant="ghost"
-            size="icon"
-            className={headerIconButton}
-            title="Overdue tasks (v)"
-            data-testid="overdue-button"
-            onClick={() => setShowReview(true)}
-          >
-            <Sunrise className="w-4 h-4" />
-          </Button>
-        )}
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="today" />
       </PageHeader>
@@ -331,7 +324,7 @@ export default function Today() {
         </section>
 
         {lateCount > 0 && !isLoading && (
-          <section aria-label="Still with you from before" data-testid="still-here" className="land dark land-5 relative flex-1 px-[var(--gutter)] pb-28 pt-1 sm:pb-12">
+          <section ref={lateRef} aria-label="Still with you from before" data-testid="still-here" className="scroll-mt-16 land dark land-5 relative flex-1 px-[var(--gutter)] pb-28 pt-1 sm:pb-12">
             <Ridge on={5} seed={25} height={34} trees={14} treeHeight={26} />
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-1.5">
               <h2 className="text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">
@@ -339,12 +332,16 @@ export default function Today() {
               </h2>
               {/* Not while searching: this is about all of them. */}
               {!search && (
-                <Button type="button" variant="outline" className="h-9" onClick={bringToToday}>
-                  Bring to today
+                <Button type="button" variant="outline" className="h-9" onClick={() => bringToToday(overdueTasks)}>
+                  Bring {lateCount === 1 ? "it" : "all"} to today
                 </Button>
               )}
             </div>
-            {rows(list.shown.filter((task) => isOverdue(task, todayStart)))}
+            {rows(list.shown.filter((task) => isOverdue(task, todayStart)), lateCount > 1 ? (task) => (
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Bring ${task.title || "Untitled"} to today`} title="Bring to today" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); bringToToday([task]); }}>
+                <Sunrise className="h-4 w-4" />
+              </Button>
+            ) : undefined)}
             {marker}
           </section>
         )}
@@ -385,18 +382,6 @@ export default function Today() {
           setRecurringDeleteTask(null);
         }}
         onDeleteAll={() => { deleteWithUndo(recurringDeleteTask, {}); setRecurringDeleteTask(null); }}
-      />
-
-      <OverdueDialog
-        open={showReview}
-        onOpenChange={setShowReview}
-        overdueTasks={overdueTasks}
-        priorities={priorities}
-        onMoveToToday={(ids) => {
-          const today = new Date();
-          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-          ids.forEach((id) => updateTask(id, { due_date: todayStr }));
-        }}
       />
 
       <TaskForm

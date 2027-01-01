@@ -204,7 +204,7 @@ export default function DefaultsSection() {
 
       <SettingsSection
         label="Places and views"
-        hint={`Turn off anything you don't use. It leaves the navigation, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
+        hint={`Turn off anything you don't use. It leaves ${byMountain ? "the mountain, the map" : "the navigation, the phone's tabs"}, search and the go-to keys, but a link to it still works.${byMountain ? "" : ` What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}`}
       >
         <div className="ds-list" data-testid="nav-order">
           {navOrder.map((path, idx) => {
@@ -219,7 +219,7 @@ export default function DefaultsSection() {
                 <div className="flex min-h-[2.75rem] items-center gap-3 py-1.5 pl-4 pr-2">
                   {Icon ? <Icon className={cn("h-[18px] w-[18px] shrink-0", on ? "text-ink-500 dark:text-ink-400" : "text-ink-300 dark:text-ink-600")} /> : null}
                   <span className={cn("min-w-0 flex-1 truncate text-sm font-medium", on ? "text-ink-900 dark:text-ink-100" : "text-ink-400 dark:text-ink-500")}>{label}</span>
-                  {on && places.indexOf(path) > -1 && places.indexOf(path) < PHONE_TABS && <span className={settingsTag}>Phone tab</span>}
+                  {!byMountain && on && places.indexOf(path) > -1 && places.indexOf(path) < PHONE_TABS && <span className={settingsTag}>Phone tab</span>}
                   <span title={on && !offAllowed ? LAST_ONE : undefined}>
                     <Switch
                       checked={on}

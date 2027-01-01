@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { worldFor } from "@/lib/world/world";
 import { grown, mapFor, placeOf, ROOM, tagsOnMap, trailsOf, wayBetween } from "./map";
 
-const ALL = ["home", "today", "climb", "tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted", "unclimbed"];
-const pages = ALL.map((id) => ({ id, name: id, sub: "", to: `/${id}` }));
+const ALL = ["home", "today", "climb", "tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted"];
+const NAMES = { deleted: "Recently deleted", climb: "Kettle Peak" };
+const pages = ALL.map((id) => ({ id, name: NAMES[id] || id, sub: "", to: `/${id}` }));
 const tag = (name, i = 0, more = {}) => ({ name, since: `2026-01-${String(i + 1).padStart(2, "0")}`, open: 3, done: 10 * i, late: 0, ...more });
-const make = (more = {}) => mapFor({ width: 1400, height: 820, tags: [], pages, route: { name: "Kettle Peak", at: 1, stops: [{}, {}] }, tagPath: (t) => `/Active?tag=${t}`, ...more });
+const landOf = ({ tags = [], on = pages, spots = {} } = {}) => worldFor({ pages: on, tags, arrangement: { tags: null, spots }, tagPath: (t) => `/Active?tag=${t}`, wayPath: (t) => `/w/${t}` });
+/** @param {any} [given] */
+const make = ({ width = 1400, height = 820, ...land } = {}) => mapFor({ width, height, land: landOf(land) });
+const SCREENS = [[1400, 820], [1900, 1040], [1024, 700], [780, 1140], [378, 830], [830, 370]];
 
 describe("tagsOnMap", () => {
   const today = "2026-12-16";
@@ -28,12 +33,11 @@ describe("tagsOnMap", () => {
 
 describe("mapFor", () => {
   it("puts every page and tag on the sheet, apart from each other, on any screen", () => {
-    for (const [width, height] of [[1400, 820], [1900, 1040], [1024, 700], [780, 1140], [378, 830], [830, 370]]) {
+    for (const [width, height] of SCREENS) {
       for (const count of [0, 1, 7, ROOM]) {
         const tags = Array.from({ length: count }, (_, i) => tag(`t${i}`, i));
         const sheet = make({ width, height, tags });
-        const missing = count === ROOM && sheet.wide ? 1 : 0;
-        expect(sheet.places).toHaveLength(ALL.length + count - missing);
+        expect(sheet.places).toHaveLength(ALL.length + count);
         expect(sheet.H).toBeGreaterThanOrEqual(height);
         for (const p of sheet.places) {
           expect(p.x, `${p.id} across`).toBeGreaterThan(24);
@@ -42,8 +46,24 @@ describe("mapFor", () => {
           expect(p.y, `${p.id} down`).toBeLessThan(sheet.H - 40);
         }
         sheet.places.forEach((a, i) => sheet.places.slice(i + 1).forEach((b) => {
-          expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} and ${b.id} at ${width}`).toBeGreaterThan(52);
+          expect(Math.abs(a.x - b.x) >= 87 || Math.abs(a.y - b.y) >= 89, `${a.id} and ${b.id} at ${width}x${height}, ${count} tags`).toBe(true);
         }));
+      }
+    }
+  });
+
+  it("is the mountain's own land: everything on the same side of everything, wherever it was moved to", () => {
+    const tags = Array.from({ length: 9 }, (_, i) => tag(`t${i}`, i));
+    for (const spots of [{}, { notes: [80, 10], "tag:t2": [0, -90], calendar: [-70, -40] }]) {
+      const land = landOf({ tags, spots });
+      for (const [width, height] of SCREENS) {
+        const sheet = mapFor({ width, height, land });
+        const on = new Map(sheet.places.map((p) => [p.id, p]));
+        for (const a of land.places) for (const b of land.places) {
+          const say = `${a.id} and ${b.id} at ${width}x${height}`;
+          if (b.x - a.x > 60) expect(on.get(b.id).x, say).toBeGreaterThan(on.get(a.id).x);
+          if (b.z - a.z > 50) expect(on.get(b.id).y, say).toBeGreaterThan(on.get(a.id).y);
+        }
       }
     }
   });
@@ -64,8 +84,9 @@ describe("mapFor", () => {
   });
 
   it("leaves the climb's places off for someone who turned it off", () => {
-    const sheet = make({ route: null, pages: pages.filter((p) => ["home", "today", "tasks"].includes(p.id)) });
+    const sheet = make({ on: pages.filter((p) => ["home", "today", "tasks"].includes(p.id)) });
     expect(sheet.places.map((p) => p.id)).toEqual(["home", "today", "tasks"]);
+    expect(sheet.lakes).toEqual([]);
   });
 });
 

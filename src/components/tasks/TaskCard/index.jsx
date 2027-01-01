@@ -63,6 +63,8 @@ const TaskCard = forwardRef(function TaskCard({
   settled = false,
   // Its place on the path, in a list that is one (TrailLine.jsx).
   trail,
+  // Something of the page's own to do with it, before its date.
+  aside,
 }, ref) {
   const [dateOpen, setDateOpen] = useState(false);
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -222,6 +224,8 @@ const TaskCard = forwardRef(function TaskCard({
                   {task.attachment_count}
                 </span>
               )}
+
+              {aside}
 
               {/* Due date — inline popover */}
               <Popover open={dateOpen} onOpenChange={setDateOpen}>

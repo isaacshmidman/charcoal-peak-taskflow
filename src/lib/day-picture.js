@@ -104,10 +104,15 @@ export function greeting(minutes) {
   return minutes < 1050 ? "Good afternoon" : "Good evening";
 }
 
-/** @param {number} count */
-const inWords = (count) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][count] ?? String(count);
-/** @param {string} text */
-const sentence = (text) => `${text[0].toUpperCase()}${text.slice(1)}.`;
+/**
+ * How much there is, said the same way on every page: "2 today, 2 late".
+ * @param {number} today  open and due today, the late ones not among them
+ * @param {number} late
+ */
+export function countsSaid(today, late) {
+  const n = (/** @type {number} */ count) => count.toLocaleString("en-US");
+  return [today && `${n(today)} today`, late && `${n(late)} late`].filter(Boolean).join(", ") || "Nothing due today";
+}
 
 /**
  * The day in two short sentences: what the clock says next, and how much
@@ -122,10 +127,7 @@ export function dayLead({ rows, minutes, today, late }) {
   if (during) first = `${during.title} until ${clock(Number(during.end))}.`;
   else if (next) first = Number(next.start) - minutes > 45 ? `Nothing until ${next.title} at ${clock(Number(next.start))}.` : `${next.title} at ${clock(Number(next.start))}.`;
   else if (timed.length) first = "Nothing more on the clock.";
-  const things = today ? `${inWords(today)} ${today === 1 ? "thing" : "things"} today` : "";
-  const before = late ? `${inWords(late)} still with you from before` : "";
-  const second = things || before ? sentence([things, before].filter(Boolean).join(", and ")) : "Nothing due today.";
-  return [first, second].filter(Boolean).join(" ");
+  return [first, `${countsSaid(today, late)}.`].filter(Boolean).join(" ");
 }
 
 /**
