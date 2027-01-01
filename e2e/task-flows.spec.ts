@@ -1304,5 +1304,7 @@ test("while a list is on its way a page shows the outline of it, never \"nothing
   // (The copy is written once things have been quiet for a moment: lib/offlineCache.js.)
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 1400 });
+  // Counted from when the page itself is up: the dev server can be slow to hand over its code.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 700 });
 });
