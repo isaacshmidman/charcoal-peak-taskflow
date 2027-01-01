@@ -316,7 +316,8 @@ export default function MonthCalendar({
               </span>
             )}
             <Ridge on={week.land} seed={5 + index * 7} height={30} trees={week.land === 4 ? 30 : week.land === 3 ? 14 : 0} treeHeight={20} />
-            {week.land === 4 && standing != null && <Company doing="lookout" on={4} seed={5 + index * 7} height={30} spot={0.03 + ((standing + (phone ? 0.45 : 0.62)) / 7) * 0.94} size={phone ? 0.5 : 0.62} pressable={false} />}
+            {/* A phone's weeks are too low for anyone to stand in without covering a number. */}
+            {!phone && week.land === 4 && standing != null && <Company doing="lookout" on={4} seed={5 + index * 7} height={30} spot={0.03 + ((standing + 0.62) / 7) * 0.94} size={0.62} pressable={false} />}
             {week.days.map((d) => {
           const ds = toDateStr(d);
           const dayTasks = tasksByDate.get(ds) || [];

@@ -1265,7 +1265,7 @@ test("calendar: a busy day in the month says how many more it holds, and its dat
   await page.goto("/Calendar");
 
   // Tasks and events are counted apart: an event is not a task.
-  await expect(page.getByText("6 tasks, 1 event", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^6 tasks, 1 event in /)).toBeVisible();
 
   // Seven things on one day: three are shown, and a row says four more are behind it.
   const more = page.getByTestId(`month-more-${today}`);

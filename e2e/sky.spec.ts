@@ -88,7 +88,7 @@ test("Today has its day beside the list, and what's left from before comes to to
   await expect(day.getByTestId("day-now")).toBeVisible();
   await day.getByTestId("day-row-slides").click();
   await expect(page.getByTestId("task-form-title")).toHaveValue("Finish the slides");
-  await page.getByTestId("task-form-cancel").click();
+  await page.getByTestId("task-form-close").click();
 
   await expect(page.getByTestId("still-here")).toContainText("Still with you 2");
   await page.getByRole("button", { name: "Bring all 2 to today" }).click();

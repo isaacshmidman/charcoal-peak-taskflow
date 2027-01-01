@@ -158,7 +158,7 @@ test("ask the dog: it brings what matters most, with why, and it can be done, se
   // Its name opens it, and closing that leaves the dog where it was.
   await page.getByTestId("fetch-title").click();
   await expect(page.getByTestId("task-form-title")).toHaveValue("Water the plants");
-  await page.getByTestId("task-form-cancel").click();
+  await page.getByTestId("task-form-close").click();
   await expect(page.getByTestId("task-form-title")).toHaveCount(0);
   await expect(dog).toBeVisible();
   await dog.focus();

@@ -47,7 +47,7 @@ export default function GoneLink() {
     const name = truncateToastTitle(kind === "note" ? noteName(record) : record.title || "Untitled");
     const restore = async () => {
       // The message stays while Recently deleted is looked at, where it may be brought back first.
-      const kept = queryClient.getQueryData([key]);
+      const kept = /** @type {{ id: string }[] | undefined} */ (queryClient.getQueryData([key]));
       if (kept && !kept.some((one) => one.id === record.id)) {
         showDeleteToast({ label: `“${name}” is already back` });
         return;

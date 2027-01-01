@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FlaggedTitle } from "@/components/tasks/Flag";
+import { flaggedPriority } from "@/lib/everyday-priority";
 import { Hills, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { fromDateStr, lateLabel } from "@/lib/dates";
 import { quickDays } from "@/lib/quick-days";
@@ -107,7 +108,7 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
                   <Checkbox className="mt-1" checked={isTicked(task.id)} onCheckedChange={() => toggle(task.id)} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[17px] font-medium leading-6 text-ink-50 [overflow-wrap:anywhere]">
-                      <FlaggedTitle title={task.title} priority={priorities.find((p) => p.id === task.priority_id)} />
+                      <FlaggedTitle title={task.title} priority={flaggedPriority(priorities, task.priority_id)} />
                     </span>
                     <span className="block text-[13px] text-sun-300">{leftBehind(task.due_date)}</span>
                   </span>

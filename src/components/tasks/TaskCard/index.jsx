@@ -356,8 +356,8 @@ const TaskCard = forwardRef(function TaskCard({
                       "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md py-0.5 pl-1.5 pr-1 text-xs tabular-nums transition-colors hover:bg-selected",
                       isOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300"
                         : passed ? "font-medium text-sun-700 dark:text-sun-300" : "text-ink-500 dark:text-ink-400",
-                      // Nothing to say but the day, which is said: the sign comes under the pointer.
-                      !dateText && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-data-[marked]:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60"
+                      // Nothing to say but the day, which is said: a faint sign, so the row's end stays in line.
+                      !dateText && "opacity-50 focus-visible:opacity-100 group-hover:opacity-100 group-data-[marked]:opacity-100 data-[state=open]:opacity-100"
                     )}
                   >
                     {passed && !unsaid && <span className="sr-only">was </span>}

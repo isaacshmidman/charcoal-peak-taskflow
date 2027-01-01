@@ -50,14 +50,14 @@ it("with more than ten late, says so kindly and starts with none ticked", () => 
 const late = (n) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, due_date: "2026-01-05" }));
 
 function Dialog({ count, onMove, onOpenChange }) {
-  const [tasks, setTasks] = useState(() => late(count));
+  const [left, setLeft] = useState(() => late(count));
   return (
     <OverdueDialog
       open
       onOpenChange={onOpenChange}
-      overdueTasks={tasks}
+      overdueTasks={left}
       onMoveToToday={() => {}}
-      onMove={(task, day) => { onMove(task.id, day); setTasks((was) => was.filter((each) => each.id !== task.id)); }}
+      onMove={(task, day) => { onMove(task.id, day); setLeft((was) => was.filter((each) => each.id !== task.id)); }}
     />
   );
 }
