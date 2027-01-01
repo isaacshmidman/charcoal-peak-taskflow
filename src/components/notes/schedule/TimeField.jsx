@@ -2,20 +2,20 @@
 /**
  * @file A time you change by typing, for the Schedule Builder. Click the
  * hour or the minute and type two digits; click AM/PM (or type A or P) to
- * flip it. No list of fixed times to scroll through.
+ * flip it. No list of fixed times to scroll through. With the 24-hour
+ * clock (Settings) the hour runs 0 to 23 and there is no AM/PM.
  *
  * Typing: a first digit that can't begin a two-digit value finishes the
  * part at once (hour 2–9 → 2–9 o'clock, minute 6–9 → :06–:09). A finished
  * hour moves on to the minutes, finished minutes to AM/PM. Arrow keys
  * step the part, Left/Right move between parts, Esc puts the time back.
  *
- * A typed hour lands on the side of the day nearest the time already
- * there: 11 over midnight at the end of the day is 11 PM, 1 over 11:00 AM
- * is 1 PM, 7 over 8:00 AM stays AM. Without this, typing an evening end
- * over "12:00 AM" gave a morning time, or one before the start that was
- * quietly refused. AM/PM shows what was chosen, and flips with a click.
- * Where times run past midnight (`resolve`), the day is chosen the same
- * way: 1 over 11:00 PM is 1 AM the next day.
+ * An hour typed without AM or PM means the sensible one: 7 to 11 is the
+ * morning, 12 to 6 the afternoon, and an end is always after its start (9
+ * typed as the end of an 8 PM slot is 9 PM). It is worked out again as the
+ * minutes come, so 7, then 30, after a 7:00 start is 7:30 AM. An hour from
+ * 13 to 19 typed on the 12-hour clock, or "20:30" with its colon, is meant
+ * as the 24-hour time it is.
  *
  * Nothing changes the schedule until the time is finished: the minutes
  * typed in full, AM/PM flipped, Enter, or leaving the field. Only a time
@@ -30,11 +30,17 @@
  * typed a moment ago, not the one from the last render.
  */
 import { useEffect, useReducer, useRef } from "react";
-import { clockParts, partsToMinutes } from "@/lib/schedule";
+import { is24Hour } from "@/lib/clock";
+import { DAY, clockParts, dayOf, partsToMinutes } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
-const PARTS = ["hour", "minute", "ampm"];
 const NOTHING = { part: null, digit: "" };
+
+/** 7 to 11 is the morning; 12 to 6 the afternoon. */
+const usualHalf = (hour) => hour === 12 || hour <= 6;
+/** 13:00 as a field's parts: 1, in the afternoon. */
+const from24 = (hour) => ({ hour: hour % 12 || 12, pm: hour >= 12 });
+const to24 = ({ hour, pm }) => (hour % 12) + (pm ? 12 : 0);
 
 /**
  * @param {{
@@ -43,8 +49,8 @@ const NOTHING = { part: null, digit: "" };
  *   resolve?: (parts: { hour: number, minute: number, pm: boolean }) => number,
  *                                         // which day a clock time is on, for times that run past
  *                                         // midnight; the value's own day when left out
- *   near?: (parts: { hour: number, minute: number, pm: boolean }) => number,
- *                                         // the same, for choosing between AM and PM (resolve when left out)
+ *   after?: number,                       // an end's start: a typed hour lands after it
+ *   before?: number,                      // a start's end: a typed hour lands before it where it can
  *   label: string,                        // e.g. "Start of 7:00 AM – 8:00 AM"
  *   validate?: (minutes: number) => string | null,
  *   onCommit: (minutes: number) => string | null,   // a refusal comes back as a sentence
@@ -53,7 +59,7 @@ const NOTHING = { part: null, digit: "" };
  *   className?: string,
  * }} props
  */
-export default function TimeField({ value, end = false, resolve = (parts) => partsToMinutes(parts, { end }), near = resolve, label, validate, onCommit, onProblem, testId, className }) {
+export default function TimeField({ value, end = false, resolve = (parts) => partsToMinutes(parts, { end }), after, before, label, validate, onCommit, onProblem, testId, className }) {
   const [, rerender] = useReducer((n) => n + 1, 0);
   // The time being edited; null while showing `value`.
   const draftRef = useRef(null);
@@ -64,11 +70,39 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
   const refs = { hour: useRef(null), minute: useRef(null), ampm: useRef(null) };
   const groupRef = useRef(null);
 
+  const full = is24Hour();
+  const order = full ? ["hour", "minute"] : ["hour", "minute", "ampm"];
+  // The hour just finished by a lone "2", which a colon can still make 2x.
+  const twoRef = useRef(false);
+
+  /**
+   * The minutes a typed time means. `loose`: the hour came without AM or PM,
+   * so that is chosen here, from the hour and the minutes as they stand.
+   */
+  const meant = (time) => {
+    if (!time.loose) return resolve(time);
+    const pm = usualHalf(time.hour);
+    const usual = { ...time, pm };
+    const other = { ...time, pm: !pm };
+    if (after != null) {
+      // The usual one on the start's own day, or else the first after it.
+      const day = dayOf(after) * DAY;
+      const first = partsToMinutes(usual) + day;
+      if (first > after) return first;
+      const later = [usual, other].flatMap((choice) => [day, day + DAY].map((d) => partsToMinutes(choice) + d));
+      return Math.min(...later.filter((at) => at > after));
+    }
+    const at = resolve(usual);
+    const bad = validate?.(at) || (before != null && at >= before);
+    const flipped = resolve(other);
+    return bad && !validate?.(flipped) && !(before != null && flipped >= before) ? flipped : at;
+  };
+
   const saved = clockParts(value);
   const draft = draftRef.current;
   const pending = pendingRef.current;
-  const parts = draft || saved;
-  const problem = draft ? validate?.(resolve(draft)) ?? null : null;
+  const parts = draft ? (draft.loose ? { ...draft, pm: clockParts(meant(draft)).pm } : draft) : saved;
+  const problem = draft ? validate?.(meant(draft)) ?? null : null;
 
   // A new value from outside (a cascade, Undo) shows unless mid-edit.
   useEffect(() => {
@@ -94,18 +128,14 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     const { part, digit } = pendingRef.current;
     if (!part) return base;
     const n = Number(digit);
-    if (part === "hour") return n >= 1 ? withHour(base, n) : base;
+    if (part === "hour") return full ? { ...base, ...from24(n), loose: false } : n >= 1 ? withHour(base, n) : base;
     return { ...base, minute: n };
   };
 
-  /** A typed hour, on the side of the day nearest the time already there. */
-  const withHour = (base, hour) => {
-    const am = { ...base, hour, pm: false };
-    const pm = { ...base, hour, pm: true };
-    const away = (choice) => Math.abs(near(choice) - value);
-    const [a, p] = [away(am), away(pm)];
-    return a === p ? { ...base, hour } : a < p ? am : pm;
-  };
+  /** A typed hour. Which half of the day it is waits for `meant`. */
+  const withHour = (base, hour) => ({ ...base, hour, loose: true });
+  /** An hour said outright, 0 to 23. */
+  const withExactHour = (base, hour) => ({ ...base, ...from24(hour), loose: false });
 
   const takePending = () => {
     if (!pendingRef.current.part) return;
@@ -126,7 +156,7 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
    * it isn't valid yet (so the edit carries on).
    */
   const commit = (next) => {
-    const at = resolve(next);
+    const at = meant(next);
     if (at !== value) {
       if (validate?.(at)) return false;
       const refused = onCommit(at);
@@ -142,7 +172,7 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     const next = current();
     pendingRef.current = NOTHING;
     if (!touched) return rerender();
-    const at = resolve(next);
+    const at = meant(next);
     const bad = at === value ? null : validate?.(at);
     if (bad) {
       setDraft(null);
@@ -152,28 +182,38 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     commit(next);
   };
 
+  /** The hour is in: on to the minutes. */
+  const hourDone = (next) => {
+    setDraft(next);
+    focusPart("minute");
+    return "minute";
+  };
+
   /** One digit into `part`; returns the part the next digit goes to. */
   const typeDigit = (part, digit) => {
     const d = Number(digit);
     const { part: waiting, digit: first } = pendingRef.current;
     if (part === "hour") {
+      twoRef.current = false;
       if (waiting === "hour") {
         const n = Number(first + digit);
         pendingRef.current = NOTHING;
-        if (n >= 1 && n <= 12) {
-          setDraft(withHour(current(), n));
+        if (full) {
+          if (n <= 23) return hourDone(withExactHour(current(), n));
+          // "2" then "4" or more: it was 2 o'clock, and this is a minute.
+          setDraft(withExactHour(current(), Number(first)));
           focusPart("minute");
-          return "minute";
+          return typeDigit("minute", digit);
         }
+        if (n >= 1 && n <= 12) return hourDone(withHour(current(), n));
+        if (n === 0 || (n >= 13 && n <= 23)) return hourDone(withExactHour(current(), n));
       }
       takePending();
-      if (d <= 1) {
+      if (d <= (full ? 2 : 1)) {
         setPending({ part: "hour", digit });
         return "hour";
       }
-      setDraft(withHour(current(), d));
-      focusPart("minute");
-      return "minute";
+      return hourDone(full ? withExactHour(current(), d) : withHour(current(), d));
     }
     if (part !== "minute") return part;
     let next;
@@ -188,11 +228,27 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
       }
       next = { ...current(), minute: d };
     }
+    twoRef.current = false;
     setDraft(next);
     // The minutes are the last thing typed: a good time goes in now.
     commit(next);
+    if (full) return "minute";
     focusPart("ampm");
     return "ampm";
+  };
+
+  /** "20:30" on the 12-hour clock: the colon says the 2 and the 0 were one hour. */
+  const colon = (part) => {
+    if (part === "hour") {
+      takePending();
+      focusPart("minute");
+      return;
+    }
+    const { part: waiting, digit } = pendingRef.current;
+    if (!twoRef.current || waiting !== "minute" || Number(digit) > 3) return;
+    twoRef.current = false;
+    pendingRef.current = NOTHING;
+    setDraft(withExactHour(draftRef.current || clockParts(value), 20 + Number(digit)));
   };
 
   /** Several digits at once (pasted, dictated, a phone's suggestion), in order. */
@@ -201,17 +257,29 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     for (const digit of digits) at = typeDigit(at, digit);
   };
 
+  /** A whole time pasted or dictated: "14:30", "2:15". */
+  const typeTime = (hour, minute) => {
+    if (hour > 23 || minute > 59) return;
+    pendingRef.current = NOTHING;
+    const base = { ...(draftRef.current || clockParts(value)), minute };
+    const next = full || hour === 0 || hour > 12 ? withExactHour(base, hour) : withHour(base, hour);
+    setDraft(next);
+    commit(next);
+  };
+
   const step = (part, by) => {
     takePending();
-    const now = current();
-    if (part === "hour") setDraft({ ...now, hour: ((now.hour - 1 + by + 12) % 12) + 1 });
+    const held = current();
+    // Stepping starts from the half of the day it shows.
+    const now = held.loose ? { ...held, pm: clockParts(meant(held)).pm, loose: false } : held;
+    if (part === "hour") setDraft(full ? withExactHour(now, (to24(now) + by + 24) % 24) : { ...now, hour: ((now.hour - 1 + by + 12) % 12) + 1 });
     else if (part === "minute") setDraft({ ...now, minute: (now.minute + by + 60) % 60 });
     else setMeridiem(!now.pm);
   };
 
   const setMeridiem = (pm) => {
     takePending();
-    const next = { ...current(), pm };
+    const next = { ...current(), pm, loose: false };
     setDraft(next);
     commit(next);
   };
@@ -220,15 +288,21 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     const { key } = event;
     if (/^\d$/.test(key) && part !== "ampm") {
       event.preventDefault();
+      // Remembered for a colon: see `colon`.
+      const lone2 = !full && part === "hour" && key === "2" && !pendingRef.current.part;
       typeDigit(part, key);
+      if (lone2) twoRef.current = true;
+    } else if (key === ":" && part !== "ampm") {
+      event.preventDefault();
+      colon(part);
     } else if (key === "ArrowUp" || key === "ArrowDown") {
       event.preventDefault();
       step(part, key === "ArrowUp" ? 1 : -1);
     } else if (key === "ArrowLeft" || key === "ArrowRight") {
-      const at = PARTS.indexOf(part) + (key === "ArrowRight" ? 1 : -1);
-      if (at >= 0 && at < PARTS.length) {
+      const at = order.indexOf(part) + (key === "ArrowRight" ? 1 : -1);
+      if (at >= 0 && at < order.length) {
         event.preventDefault();
-        focusPart(PARTS[at]);
+        focusPart(order[at]);
       }
     } else if (key === "Enter") {
       event.preventDefault();
@@ -258,6 +332,8 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
   const onChange = (part) => (event) => {
     const shown = part === "hour" ? hourText : minuteText;
     const typed = event.target.value;
+    const whole = /(\d{1,2}):(\d{2})\s*$/.exec(typed);
+    if (whole) return typeTime(Number(whole[1]), Number(whole[2]));
     const added = (typed.startsWith(shown) ? typed.slice(shown.length) : typed).replace(/\D/g, "");
     if (added) typeDigits(part, added);
     else rerender();
@@ -278,10 +354,10 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
     finish();
   };
 
-  const hourText = pending.part === "hour" ? pending.digit : String(parts.hour);
+  const hourText = pending.part === "hour" ? pending.digit : full ? String(to24(parts)).padStart(2, "0") : String(parts.hour);
   const minuteText = pending.part === "minute" ? pending.digit : String(parts.minute).padStart(2, "0");
   const partClass =
-    "rounded-[3px] bg-transparent p-0 text-inherit caret-transparent outline-none selection:bg-transparent focus:bg-ink-200 focus:text-ink-900 dark:focus:bg-night-high dark:focus:text-ink-100";
+    "rounded-[3px] bg-transparent p-0 text-inherit caret-transparent outline-none selection:bg-transparent focus:bg-ink-200 focus:text-ink-900 dark:focus:bg-night-high dark:focus:text-ink-100 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-w-7";
   // The digits are 16px on phones (iOS zooms into any smaller field) and
   // 14px wider; AM/PM sits smaller beside them, like a clock.
   const digitClass = "text-base tabular-nums md:text-sm";
@@ -326,18 +402,20 @@ export default function TimeField({ value, end = false, resolve = (parts) => par
         onFocus={onFocus("minute")}
         className={cn(partClass, digitClass, "w-[2ch] text-left")}
       />
-      <button
-        ref={refs.ampm}
-        type="button"
-        aria-label={`${label}, ${parts.pm ? "PM" : "AM"}`}
-        data-part="ampm"
-        onClick={() => setMeridiem(!current().pm)}
-        onKeyDown={onKeyDown("ampm")}
-        onFocus={onFocus("ampm")}
-        className={cn(partClass, "ml-[0.3ch] px-[1px] text-xs")}
-      >
-        {parts.pm ? "PM" : "AM"}
-      </button>
+      {!full && (
+        <button
+          ref={refs.ampm}
+          type="button"
+          aria-label={`${label}, ${parts.pm ? "PM" : "AM"}`}
+          data-part="ampm"
+          onClick={() => setMeridiem(!current().pm)}
+          onKeyDown={onKeyDown("ampm")}
+          onFocus={onFocus("ampm")}
+          className={cn(partClass, "ml-[0.3ch] px-[1px] text-xs")}
+        >
+          {parts.pm ? "PM" : "AM"}
+        </button>
+      )}
       {problem && (
         <span
           role="alert"

@@ -139,12 +139,12 @@ test("ask the dog: it brings what matters most, with why, and it can be done, se
   await expect(page.getByTestId("fetch-why")).toHaveText("It's for today, and it's marked High.");
   await expect(dog).toBeFocused();
 
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Water the plants");
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Finish the slides");
   await expect(page.getByTestId("fetch-why")).toHaveText("It isn't until 2:00 PM, but it could be done early.");
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(dog).toContainText("That's everything there is.");
   await dog.getByRole("button", { name: "Start again" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Call the bank");
@@ -158,7 +158,7 @@ test("ask the dog: it brings what matters most, with why, and it can be done, se
   // Its name opens it, and closing that leaves the dog where it was.
   await page.getByTestId("fetch-title").click();
   await expect(page.getByTestId("task-form-title")).toHaveValue("Water the plants");
-  await page.getByTestId("task-form-cancel").click();
+  await page.getByTestId("task-form-close").click();
   await expect(page.getByTestId("task-form-title")).toHaveCount(0);
   await expect(dog).toBeVisible();
   await dog.focus();
@@ -195,6 +195,8 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
   await installMockBackend(page, { tasks, priorities });
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  const unfold = () => page.getByRole("button", { name: "The climber and the dog" }).click();
+  await unfold();
   await expect(page.getByTestId("look-preview").getByTestId("company")).toHaveAttribute("data-doing", "show");
   const jackets = page.getByRole("radiogroup", { name: "Jacket" });
   await expect(jackets.getByRole("radio", { checked: true })).toHaveCount(1);
@@ -205,6 +207,7 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
 
   await page.reload();
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  await unfold();
   await expect(lake).toBeChecked();
   await expect(page.getByLabel("The dog's name")).toHaveValue("Biscuit");
   await page.goto("/Home");
@@ -213,6 +216,7 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
 
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  await unfold();
   await page.getByRole("button", { name: "Change back" }).click();
   await expect(lake).not.toBeChecked();
   await expect(page.getByLabel("The dog's name")).toHaveValue("");

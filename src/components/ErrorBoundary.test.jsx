@@ -31,7 +31,7 @@ describe("ErrorBoundary", () => {
   it("shows a way out instead of a blank page, and tells the server", () => {
     render(<ErrorBoundary resetKey="/Today"><Page /></ErrorBoundary>);
     expect(screen.getByRole("alert").textContent).toContain("This page stopped working");
-    expect(screen.getByRole("alert").textContent).toContain("Everything you saved is safe");
+    expect(screen.getByRole("alert").textContent).toContain("What you've written is kept");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ kind: "render", message: "tasks.map is not a function" });
   });
@@ -41,6 +41,17 @@ describe("ErrorBoundary", () => {
     broken = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText("The page")).toBeTruthy();
+  });
+
+  it("after a second failure offers the details to copy", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "test", onLine: true });
+    render(<ErrorBoundary resetKey="/Today"><Page /></ErrorBoundary>);
+    expect(screen.queryByRole("button", { name: "Copy the details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the details" }));
+    expect(writeText.mock.calls[0][0]).toContain("tasks.map is not a function");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
   });
 
   it("going to another page clears it", () => {

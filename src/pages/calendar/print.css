@@ -1,0 +1,119 @@
+/*
+ * The calendar on paper: what is on it in dark words on white, without the
+ * navigation, the buttons or the picture behind. Everything here is tied to
+ * the calendar page, so other pages print as they did.
+ */
+@page calendar {
+  size: landscape;
+  margin: 10mm;
+}
+
+@media print {
+  [data-calendar-page] {
+    page: calendar;
+    /* Peaks and the like are drawn in greys. */
+    --hill-2: #bbb;
+    --hill-3: #999;
+    --hill-4: #777;
+    --edge-2: #ddd;
+    --edge-3: #ccc;
+    --edge-4: #bbb;
+    --snow: #fff;
+  }
+
+  body:has([data-calendar-page]),
+  body:has([data-calendar-page]) [data-frame] {
+    background: #fff !important;
+    min-height: 0 !important;
+  }
+
+  /* The navigation, what floats over the page, and the climber. */
+  body:has([data-calendar-page]) > :not(#root),
+  body:has([data-calendar-page]) [data-frame] > :not(main),
+  body:has([data-calendar-page]) main {
+    margin: 0 !important;
+    padding-top: 0 !important;
+    min-height: 0 !important;
+  }
+
+  body:has([data-calendar-page]) > :not(#root),
+  body:has([data-calendar-page]) [data-frame] > :not(main),
+  [data-calendar-page] .ds-page-head,
+  [data-calendar-page] .ds-page-head ~ .sky-band,
+  [data-calendar-page] [data-print-hide],
+  [data-calendar-page] canvas,
+  [data-calendar-page] svg:not([data-testid="year-range"] *, [data-testid="year-range"]) {
+    display: none !important;
+  }
+
+  [data-calendar-page] * {
+    color: #111 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Lines between hours, days and weeks, and round each thing on them. */
+  [data-calendar-page] .cal-line,
+  [data-calendar-page] [data-print-cell] {
+    border-color: #ccc !important;
+  }
+
+  [data-calendar-page] [data-print-cell] {
+    border-width: 1px 0 0 1px;
+    border-style: solid;
+    break-inside: avoid;
+  }
+
+  [data-calendar-page] [data-chip] {
+    border-top-color: #999 !important;
+    border-right-color: #999 !important;
+    border-bottom-color: #999 !important;
+  }
+
+  [data-calendar-page] [data-testid^="calendar-tick-"] {
+    display: none !important;
+  }
+
+  /* The whole range, not the middle of it. */
+  [data-calendar-page] [data-print-range] {
+    height: auto !important;
+    aspect-ratio: 1440 / 300;
+  }
+
+  [data-calendar-page] [data-print-mark] {
+    background-color: #ddd !important;
+  }
+
+  /* The hours all come out, not only the ones that were in view. */
+  [data-calendar-page] [data-print-scroll],
+  [data-calendar-page] [data-print-scroll] * {
+    max-height: none !important;
+  }
+
+  [data-calendar-page] [data-print-scroll] {
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    zoom: 0.62;
+  }
+
+  /* The day's two columns grow with what is in them. */
+  [data-calendar-page] .ds-panes,
+  [data-calendar-page] .ds-panes > div {
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  [data-calendar-page] .ds-panes > div > div {
+    flex: none !important;
+  }
+
+  [data-calendar-page] [data-print-scroll] .sticky {
+    position: static !important;
+  }
+}

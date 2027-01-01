@@ -51,12 +51,14 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import RecentlyDeleted from "@/pages/RecentlyDeleted";
+import { unsentWords } from "@/lib/forget-device";
 import IntegrationsPanel from "@/components/settings/IntegrationsPanel";
 import NotificationsPanel from "@/components/settings/NotificationsPanel";
 import AdvancedNotificationSettings from "@/components/settings/AdvancedNotificationSettings";
@@ -107,6 +109,8 @@ export default function Settings() {
   const scrollPosRef = useRef(0);
   const pendingScrollRestoreRef = useRef(null);
   const { user, logout } = useAuth();
+  // Logging out clears this device, so unsent changes are said first.
+  const [unsent, setUnsent] = useState("");
   const location = useLocation();
   const { isPlus } = useBilling();
 
@@ -347,7 +351,7 @@ export default function Settings() {
           />
           {/* Log out is a row like the others, not a red button in the
               header: it is the last thing here, and it asks first. */}
-          <AlertDialog>
+          <AlertDialog onOpenChange={(open) => { if (open) unsentWords().then(setUnsent); }}>
             <AlertDialogTrigger asChild>
               <button
                 type="button"
@@ -360,6 +364,11 @@ export default function Settings() {
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Log out of Zephyrly?</AlertDialogTitle>
+                {unsent ? (
+                  <AlertDialogDescription className="text-red-700 dark:text-red-300">
+                    Still to be sent: {unsent}. Logging out now would lose what was not sent.
+                  </AlertDialogDescription>
+                ) : null}
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>

@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * @file Drag an event's bottom edge to change when it ends (Day and Week).
+ * @file Drag an event's bottom edge to change when it ends (Day and Week),
+ * or, on a block a finger has chosen, its top edge to change when it starts.
  *
  * Plain pointer events rather than dnd-kit: this isn't moving the task,
  * just stretching it. The handle sits beside the card (TimedEventBlock),
@@ -34,14 +35,33 @@ export function resizedEnd({ startMin, originalEnd, deltaY, hourHeight }) {
 }
 
 /**
+/**
+ * The same for the start: snapped, at least 15 minutes before the end, and
+ * not before midnight.
+ *
+ * @param {{ originalStart: number, endMin: number, deltaY: number, hourHeight: number }} args
+ */
+export function resizedStart({ originalStart, endMin, deltaY, hourHeight }) {
+  const raw = originalStart + (deltaY / hourHeight) * 60;
+  const snapped = Math.round(raw / RESIZE_SNAP_MINUTES) * RESIZE_SNAP_MINUTES;
+  return Math.max(0, Math.min(endMin - RESIZE_SNAP_MINUTES, snapped));
+}
+
+/**
  * @param {{
  *   startMin: number,
  *   endMin: number,
  *   hourHeight: number,
- *   onResize?: (endMin: number) => void,
- * }} options
+ *   edge?: "start" | "end",
+ *   onResize?: (minutes: number) => void,
+ * }} options  `onResize` gets the new time of the edge that was moved.
  */
-export function useResizeDuration({ startMin, endMin, hourHeight, onResize }) {
+export function useResizeDuration({ startMin, endMin, hourHeight, edge = "end", onResize }) {
+  const from = edge === "start" ? startMin : endMin;
+  /** @param {number} deltaY */
+  const moved = (deltaY) => (edge === "start"
+    ? resizedStart({ originalStart: startMin, endMin, deltaY, hourHeight })
+    : resizedEnd({ startMin, originalEnd: endMin, deltaY, hourHeight }));
   /** @type {import("react").MutableRefObject<{ startY: number, pointerId: number } | null>} */
   const dragRef = useRef(null);
   const [previewEnd, setPreviewEnd] = useState(/** @type {number | null} */ (null));
@@ -78,15 +98,15 @@ export function useResizeDuration({ startMin, endMin, hourHeight, onResize }) {
       e.preventDefault();
       e.currentTarget.setPointerCapture?.(e.pointerId);
       dragRef.current = { startY: e.clientY, pointerId: e.pointerId };
-      previewRef.current = endMin;
-      setPreviewEnd(endMin);
+      previewRef.current = from;
+      setPreviewEnd(from);
     },
     /** @param {import("react").PointerEvent<HTMLElement>} e */
     onPointerMove(e) {
       const drag = dragRef.current;
       if (!drag || e.pointerId !== drag.pointerId) return;
       e.stopPropagation();
-      const next = resizedEnd({ startMin, originalEnd: endMin, deltaY: e.clientY - drag.startY, hourHeight });
+      const next = moved(e.clientY - drag.startY);
       if (next !== previewRef.current) {
         previewRef.current = next;
         setPreviewEnd(next);
@@ -99,7 +119,7 @@ export function useResizeDuration({ startMin, endMin, hourHeight, onResize }) {
       e.stopPropagation();
       const next = previewRef.current;
       stop();
-      if (next != null && next !== endMin) onResize?.(next);
+      if (next != null && next !== from) onResize?.(next);
     },
     onPointerCancel() {
       stop();
@@ -114,8 +134,8 @@ export function useResizeDuration({ startMin, endMin, hourHeight, onResize }) {
       e.preventDefault();
       e.stopPropagation();
       const minutes = (e.shiftKey ? 60 : RESIZE_SNAP_MINUTES) * (e.key === "ArrowDown" ? 1 : -1);
-      const next = resizedEnd({ startMin, originalEnd: endMin, deltaY: (minutes / 60) * hourHeight, hourHeight });
-      if (next !== endMin) onResize?.(next);
+      const next = moved((minutes / 60) * hourHeight);
+      if (next !== from) onResize?.(next);
     },
     /** @param {import("react").MouseEvent<HTMLElement>} e */
     onClick(e) {
@@ -126,5 +146,6 @@ export function useResizeDuration({ startMin, endMin, hourHeight, onResize }) {
     },
   };
 
+  // `previewEnd` is the moved edge, whichever it is.
   return { previewEnd, resizing, handleProps };
 }

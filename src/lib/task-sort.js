@@ -8,7 +8,7 @@
  * are NOT this: they sort differently shaped records, with their own date
  * rules (completion time, deletion time), so they keep their own.
  */
-import { compareDueDateTime } from "@/lib/sort-helpers";
+import { compareDueDateTime, compareTaskTime } from "@/lib/sort-helpers";
 import { compareByCalendarOrder } from "@/lib/calendar-order";
 
 /**
@@ -39,6 +39,9 @@ export function compareTasks(a, b, key, { priorityOrderMap = {}, calendarIndexBy
       return compareDueDateTime(a, b, "asc");
     case "date_desc":
       return compareDueDateTime(a, b, "desc");
+    // Things with a time first, by the time, whatever the day; then the rest.
+    case "time_asc":
+      return compareTaskTime(a.task_time, b.task_time);
     case "tag_az":
       return blanksLast(a.tags?.[0] || "", b.tags?.[0] || "");
     case "recurrence":
@@ -89,4 +92,37 @@ function blanksLast(x, y) {
   if (!x && y) return 1;
   if (x && !y) return -1;
   return x.localeCompare(y);
+}
+
+/** What each order is called in a page's small line. */
+const ORDER_WORDS = /** @type {Record<string, string>} */ ({
+  time_asc: "by time",
+  date_asc: "by date",
+  date_desc: "by date, latest first",
+  priority_asc: "by priority",
+  priority_desc: "by priority, lowest first",
+  tag_az: "by tag",
+  recurrence: "by how it repeats",
+  calendar_order: "by calendar",
+  completed_first: "finished first",
+  uncompleted_first: "unfinished first",
+});
+
+/** @param {string[]} sorts */
+const realSorts = (sorts) => sorts.filter((key) => key !== "none");
+
+/**
+ * How a list is ordered, in a few words, when that isn't the page's usual
+ * order; "" when it is. Someone who set an order and forgot is told.
+ * @param {string[]} sorts
+ * @param {string[]} usual
+ */
+export function orderWords(sorts, usual) {
+  const now = realSorts(sorts);
+  if (now.join() === realSorts(usual).join()) return "";
+  if (!now.length) return "in no order";
+  const [first, second] = now;
+  // Where the first is the usual first, the second is what was changed.
+  if (first === realSorts(usual)[0] && second) return `${ORDER_WORDS[first]}, then ${ORDER_WORDS[second].replace(/^by /, "")}`;
+  return ORDER_WORDS[first] ?? "in your own order";
 }

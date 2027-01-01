@@ -2,7 +2,9 @@ import React from "react";
 import { fireEvent, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
-import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { hearShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { keepEarlyKeys } from "@/lib/early-keys";
+import { describe, expect, it, vi } from "vitest";
 
 function Harness() {
   useGlobalShortcuts();
@@ -47,5 +49,19 @@ describe("Groupings board shortcuts", () => {
   it("does nothing on other pages, or while typing", () => {
     expect(press("/Today", "t").groupingsView).toBeUndefined();
     expect(press("/Groupings", "t", "a text box").groupingsView).toBeUndefined();
+  });
+});
+
+describe("keys pressed while the app was opening", () => {
+  it("does them once it is up, waiting for the page", () => {
+    keepEarlyKeys();
+    window.history.replaceState(null, "", "/Today");
+    fireEvent.keyDown(document.body, { key: "/" });
+    const view = render(<MemoryRouter initialEntries={["/Today"]}><Harness /></MemoryRouter>);
+    const search = vi.fn();
+    const stop = hearShortcut(SHORTCUT_EVENTS.search, search);
+    expect(search).toHaveBeenCalledTimes(1);
+    stop();
+    view.unmount();
   });
 });

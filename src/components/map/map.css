@@ -34,6 +34,16 @@
 }
 @media (max-width: 639px) {
   .map-holder { padding: 0.4rem; }
+  /* Small lines stay readable on a phone, in print and by hand. */
+  .map-holder .map-name i { font-size: max(13px, 0.95rem); }
+  .map-holder .map-name u, .map-holder .map-title p { font-size: max(13px, 0.85rem); }
+  /* Lesser lines wait until you come closer. What is late, and where you are, are always said. */
+  .map-frame:not([data-closer]) .map-link:not([aria-current], :focus-visible) :is(.map-name u, .map-name i:not(:has(em))) { display: none; }
+}
+/* The letter that goes there, where there is a keyboard to press it on. */
+.map-letter { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .map-letter { display: inline-block; min-width: 1.15rem; margin-left: 0.3rem; padding: 0 0.25rem; border: 1px solid color-mix(in srgb, var(--map-soft) 55%, transparent); border-radius: 0.3rem; background: var(--map-paper); color: var(--map-soft); font-size: 0.72rem; font-weight: 500; line-height: 1.25; text-shadow: none; vertical-align: 0.1em; }
 }
 .map-frame { position: relative; width: 100%; height: 100%; }
 

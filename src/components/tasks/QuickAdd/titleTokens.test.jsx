@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React, { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -93,6 +94,12 @@ describe("completedTokenAt", () => {
   it("respects the grammar", () => {
     expect(completedTokenAt("x #tag", 6, { tags: false, priority: true })).toBeNull();
     expect(completedTokenAt("x !high", 7, { tags: true, priority: false }, PRIORITIES)).toBeNull();
+  });
+
+  it('keeps "#4" as words, unless quoted', () => {
+    for (const text of ["issue #4", "see #12.", "room #7,"]) expect(completedTokenAt(text, text.length, ALL, PRIORITIES)).toBeNull();
+    expect(completedTokenAt("x #4k", 5, ALL, PRIORITIES)?.fields).toEqual({ tags: ["4k"] });
+    expect(completedTokenAt('x #"4"', 6, ALL, PRIORITIES)?.fields).toEqual({ tags: ["4"] });
   });
 
   it("ignores ordinary words entirely", () => {

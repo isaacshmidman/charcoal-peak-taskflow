@@ -7,9 +7,15 @@
  * Natural-language scheduling — "thursday at 7pm", "tomorrow", "every
  * monday" — used to be parsed out of titles too, and was removed on
  * purpose: a title that happened to mention a day or a time silently
- * rescheduled its task. Dates, times and recurrence are set with their own
- * controls and nowhere else. Do not reintroduce them here.
+ * rescheduled its task. Do not reintroduce it here. A day or time at the end
+ * of a title is only ever offered, and taken by the person (lib/title-when.js).
  */
+
+/**
+ * "#4" is a number said the usual way ("issue #4"), not a tag, even with the
+ * stop or bracket that follows it. `#"4"` still makes that tag on purpose.
+ */
+export const isNumberSign = (/** @type {string} */ query) => /^\d+[.,:;)\]?!]*$/.test(query);
 
 /** Levenshtein distance, bailing out early past the threshold we use. */
 function editDistance(a, b) {
@@ -87,7 +93,7 @@ export function completedTokenAt(text, end, grammar, priorities = []) {
 
   if (grammar.tags) {
     const tag = /^#([^\s#!"]+)$/.exec(token);
-    if (tag) return { start, end, fields: { tags: [tag[1]] } };
+    if (tag && !isNumberSign(tag[1])) return { start, end, fields: { tags: [tag[1]] } };
   }
 
   if (grammar.priority) {

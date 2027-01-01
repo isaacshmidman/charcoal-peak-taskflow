@@ -6,7 +6,8 @@
  *
  * Behavior:
  *   - Debounced search input (250ms). Empty query lists the most-recent
- *     attachments (a "browse all" view).
+ *     attachments (a "browse all" view). With none at all, there is
+ *     nothing to search: it says so once, and how a file gets there.
  *   - Each result: thumbnail (image) or file icon, filename, parent
  *     task title, size, and a download button.
  *   - Click an image's thumbnail → in-app lightbox.
@@ -19,13 +20,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Download, FileText, Image as ImageIcon, ImageOff, Loader2, Search } from "lucide-react";
+import { Download, FileText, Image as ImageIcon, ImageOff, Loader2, Paperclip, Search } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { Input } from "@/components/ui/input";
 import { ClearButton } from "@/components/ui/clear-button";
 import { settingsHint, settingsLabel } from "./parts";
 import { cn } from "@/lib/utils";
 import AttachmentLightbox from "@/components/tasks/AttachmentLightbox.jsx";
+
+/** Said wherever files are listed, or would be. */
+const PRIVATE = "Only you can open these.";
 
 function formatSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
@@ -134,13 +138,25 @@ export default function FilesSection() {
     [debounced]
   );
 
+  // No files anywhere (not merely none by that name).
+  if (!error && !isLoading && !debounced && !rawQuery && results.length === 0) {
+    return (
+      <div id="set-files" data-testid="files-empty" className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+        <Paperclip className="h-8 w-8 text-ink-400 dark:text-ink-500" />
+        <p className="text-base font-medium text-ink-900 dark:text-ink-100">No files yet</p>
+        <p className="text-sm text-ink-500 dark:text-ink-400">Open a task and press “Add files”.</p>
+        <p className="text-sm text-ink-500 dark:text-ink-400">{PRIVATE}</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-3">
+    <div id="set-files" className="space-y-3">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-400 dark:text-ink-500 pointer-events-none" />
         <Input
           ref={searchRef}
-          autoFocus
+          autoFocus={!window.matchMedia?.("(pointer: coarse)").matches}
           value={rawQuery}
           onChange={(e) => setRawQuery(e.target.value)}
           placeholder="Search files by name…"
@@ -153,6 +169,8 @@ export default function FilesSection() {
           />
         ) : null}
       </div>
+
+      <p className={settingsHint}>{PRIVATE}</p>
 
       {error ? (
         <p className="text-xs text-amber-600 dark:text-amber-300">
@@ -171,11 +189,7 @@ export default function FilesSection() {
               Loading…
             </div>
           ) : results.length === 0 ? (
-            <p className={settingsHint}>
-              {debounced
-                ? "No files match that name."
-                : "No files yet. Add one to any task and it shows up here."}
-            </p>
+            <p className={settingsHint}>No files match that name.</p>
           ) : (
             <ul className="ds-list">
               {results.map((att) => (

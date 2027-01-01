@@ -13,6 +13,8 @@ async function openConnectedApps(page) {
   await page.goto("/Settings");
   await page.getByText("Connected apps").click();
   await expect(page.getByRole("heading", { name: "AI apps", exact: true })).toBeVisible();
+  // Making a token is folded away until asked for.
+  await page.getByRole("button", { name: "Set up an app yourself" }).click();
 }
 
 test("making a token shows it once with setup lines, then the connection can be allowed changes and disconnected", async ({ page }) => {
@@ -38,7 +40,10 @@ test("making a token shows it once with setup lines, then the connection can be 
   await expect(page.getByTestId("ai-siri-add-url")).toHaveText(/\/api\/v1\/tools\/create_task$/);
   await expect(page.getByTestId("ai-siri-authorization")).toHaveText("Bearer zeph_pat_e2e1");
 
+  // Not copied yet, so it asks before the token goes for good.
   await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Have you copied it?");
+  await page.getByRole("button", { name: "Yes, done" }).click();
   await expect(token).toHaveCount(0);
 
   // Read-only unless allowed: the box was left unticked.
@@ -64,6 +69,7 @@ test("a token made with changes allowed says so", async ({ page }) => {
   await page.getByTestId("ai-token-allow-changes").click();
   await page.getByTestId("ai-token-create").click();
   await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Yes, done" }).click();
   await expect(page.getByTestId("ai-grant-grant-1")).toContainText("Can read and change tasks");
 });
 
@@ -182,6 +188,7 @@ test("changes ticked by mistake can be unticked, so the app stays read-only", as
   await expect(tokenBox).toHaveAttribute("aria-checked", "false");
   await page.getByTestId("ai-token-create").click();
   await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Yes, done" }).click();
   await expect(page.getByTestId("ai-grant-grant-1")).toContainText("Can read");
   await expect(page.getByTestId("ai-grant-grant-1")).not.toContainText("change tasks");
 

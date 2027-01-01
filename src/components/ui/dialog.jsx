@@ -3,9 +3,23 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 
+import { useBackCloses } from "@/hooks/useBackCloses"
 import { cn } from "@/lib/utils"
 
-const Dialog = DialogPrimitive.Root
+/**
+ * Radix's Root, with the browser's Back closing it (hooks/useBackCloses.js).
+ * @param {import("react").ComponentPropsWithoutRef<typeof DialogPrimitive.Root>} props
+ */
+function Dialog({ open, defaultOpen = false, onOpenChange, ...props }) {
+  const [own, setOwn] = React.useState(defaultOpen)
+  const isOpen = open ?? own
+  const change = (next) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
+  useBackCloses(isOpen, () => change(false))
+  return <DialogPrimitive.Root {...props} open={isOpen} onOpenChange={change} />
+}
 
 const DialogTrigger = DialogPrimitive.Trigger
 

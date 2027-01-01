@@ -53,18 +53,18 @@ test("With the day: light while the sun is up, dark once it has set, from the fi
   await page.getByRole("button", { name: /^Appearance/ }).click();
   await page.getByRole("button", { name: "With the day theme" }).click();
   await expect(page.getByRole("button", { name: "With the day theme" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Today it rises at about 7:14 AM and sets at about 4:30 PM.")).toBeVisible();
+  await expect(page.getByText("With the day: the sun is up from 7:14 AM to 4:30 PM.")).toBeVisible();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 
   await at(page, "20:00");
   // Before any of the app has run, so there is no flash of the wrong one.
   await page.reload({ waitUntil: "commit" });
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Appearance");
   await expect(page.locator("html")).toHaveClass(/dark/);
   await at(page, "10:00", "2026-12-17");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Appearance");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 
@@ -88,10 +88,10 @@ test("Today has its day beside the list, and what's left from before comes to to
   await expect(day.getByTestId("day-now")).toBeVisible();
   await day.getByTestId("day-row-slides").click();
   await expect(page.getByTestId("task-form-title")).toHaveValue("Finish the slides");
-  await page.getByTestId("task-form-cancel").click();
+  await page.getByTestId("task-form-close").click();
 
   await expect(page.getByTestId("still-here")).toContainText("Still with you 2");
-  await page.getByRole("button", { name: "Bring to today" }).click();
+  await page.getByRole("button", { name: "Bring all 2 to today" }).click();
   const dates = async () => (await api.getState()).tasks.filter((t: any) => t.id.startsWith("late")).map((t: any) => t.due_date);
   await expect.poll(dates).toEqual(["2026-12-16", "2026-12-16"]);
   await expect(page.getByTestId("still-here")).toHaveCount(0);
@@ -132,7 +132,7 @@ test("the task form's hills and its Date row are one and the same date", async (
   await expect(hills.getByRole("button", { name: /^Another day/ })).toContainText("Wed, Dec 30, in 14 days");
   // And the row moves the flag.
   await row.click();
-  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+  await page.locator("[data-radix-popper-content-wrapper]").getByRole("button", { name: /^Tomorrow/ }).click();
   await expect(hills.getByRole("button", { name: /^Tomorrow/ })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByTestId("task-form-submit").click();

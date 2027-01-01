@@ -1,30 +1,46 @@
 // @ts-nocheck
-import { useEffect, useMemo, useRef, useState } from "react";
+/**
+ * @file Completed: what was finished, a hill for each week with a window lit
+ * for everything on it. This week and last are divided by day, what is older
+ * by month, and each row says when it was finished: the hour under a day's
+ * heading, the day under a month's.
+ *
+ * The months along the top go to where each begins, and rows can be picked
+ * to open again or delete together.
+ */
+import { useEffect, useMemo, useState } from "react";
 import { RowPresence } from "@/components/ui/row-presence";
 import { useQuery } from "@tanstack/react-query";
 import { useGrowingList } from "@/hooks/useGrowingList";
-import { Trash2 } from "lucide-react";
+import { useVillage } from "@/lib/village";
+import { Copy, RotateCcw, Trash2 } from "lucide-react";
+import { format } from "date-fns/format";
 import { apiClient } from "@/api/apiClient";
-import { formatDeleteLabel, restoreDeletionSnapshots, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
+import { formatDeleteLabel, restoreDeletionSnapshots, truncateToastTitle } from "@/hooks/useDeleteWithUndo";
 import { useDeletedTasks } from "@/hooks/useDeletedTasks";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { buildCompletedItems, buildCompletedTaskItem, sortCompletedItems } from "@/lib/completedItems";
+import { useTaskActions } from "@/hooks/useTaskActions";
+import { buildCompletedItems, completedAsText, weeksOfCompleted } from "@/lib/completedItems";
+import { nothingMatches, searchLine, wasClose } from "@/lib/search-tasks";
+import { useChoosing } from "@/hooks/useChoosing";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { sayDateTime } from "@/lib/clock";
+import { placePath } from "@/lib/navigation";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { SearchEverything, SearchWords } from "@/components/search/Found";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { useWeekStart } from "@/lib/device-prefs";
+import { count, keptFor } from "@/lib/retention";
 import { Button } from "@/components/ui/button";
-import PageHeader, { PageSearch } from "@/components/PageHeader";
+import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
+import NavTip from "@/components/nav/NavTip";
+import { lightRow } from "@/lib/light-row";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import TaskCard from "@/components/tasks/TaskCard";
+import { cn } from "@/lib/utils";
 import TaskForm from "@/components/tasks/TaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { useNavigate } from "react-router-dom";
-import { startOfWeek } from "date-fns/startOfWeek";
-import { subWeeks } from "date-fns/subWeeks";
 import HillSection from "@/components/sky/HillSection";
 import { Ridge } from "@/components/sky/Scene";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -48,6 +64,20 @@ const WEEKS = [
 /** Houses on a week's ridge: enough for its lights, with a few still dark. */
 const homesFor = (lights) => Math.min(26, Math.max(9, lights + 4));
 
+/**
+ * What a row says of when it was finished: the time under a day's heading,
+ * the day under a month's. The whole of it, and the due date, on hover.
+ * @param {any} item
+ * @param {boolean} underADay
+ */
+function finishedOn(item, underADay) {
+  const when = new Date(item.completedAt);
+  if (Number.isNaN(when.getTime())) return { label: "", title: "" };
+  const day = (date) => format(date, date.getFullYear() === new Date().getFullYear() ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  const due = item.dueDate ? `. It was due ${day(new Date(`${item.dueDate}T00:00:00`))}` : "";
+  return { label: underADay ? sayDateTime(when) : day(when), title: `Finished ${day(when)} at ${sayDateTime(when)}${due}` };
+}
+
 export default function Completed() {
   const navigate = useNavigate();
   // Narrowed to one tag when the navigation's tag link brought us here.
@@ -55,13 +85,11 @@ export default function Completed() {
   const [editingTask, setEditingTask] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePageSearch();
   const [showSearch, setShowSearch] = useState(false);
 
   // Keyboard shortcut: "/" opens search (no New task on this page).
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
-  const [undoingItems, setUndoingItems] = useState([]);
-  const undoingTimersRef = useRef(new Map());
   const [sorts, setSorts] = useState(() => {
     try {
       const saved = localStorage.getItem("sorts_completed");
@@ -77,9 +105,9 @@ export default function Completed() {
     localStorage.setItem("sorts_completed", JSON.stringify(newSorts));
   };
 
-  const { updateTask, deleteTask, deleteTasks, createTask } = useOfflineMutation();
-  const { permanentlyDelete, permanentlyDeleteMany } = useDeletedTasks();
-  const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
+  const actions = useTaskActions();
+  const { updateTask, deleteTasks, createTask } = actions;
+  const { permanentlyDelete } = useDeletedTasks();
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -118,95 +146,94 @@ export default function Completed() {
     return map;
   }, [tasks]);
 
-  useEffect(() => {
-    return () => {
-      undoingTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
-      undoingTimersRef.current.clear();
-    };
-  }, []);
+  const keep = useMemo(() => (tag ? (task) => hasTag(task, tag) : undefined), [tag]);
+  const completedItems = useMemo(
+    () => buildCompletedItems({ tasks, search, sorts, priorityOrderMap, hiddenCalendars, calendarIndexByKey, keep }),
+    [priorityOrderMap, search, sorts, tasks, hiddenCalendars, calendarIndexByKey, keep],
+  );
+  // How many there are with no search on.
+  const all = useMemo(() => buildCompletedItems({ tasks, hiddenCalendars, keep }).length, [tasks, hiddenCalendars, keep]);
 
-  const completedItems = useMemo(() => {
-    const liveItems = buildCompletedItems({
-      tasks, search, sorts, priorityOrderMap,
-      hiddenCalendars, calendarIndexByKey,
-    });
-    const liveIds = new Set(liveItems.map((item) => item.id));
-    const visibleUndoingItems = undoingItems.filter((item) => !liveIds.has(item.id));
-    const all = [...liveItems, ...visibleUndoingItems];
-    return sortCompletedItems(
-      tag ? all.filter((item) => item.task && hasTag(item.task, tag)) : all,
-      sorts,
-      priorityOrderMap,
-      calendarIndexByKey
-    );
-  }, [priorityOrderMap, search, sorts, tasks, undoingItems, hiddenCalendars, calendarIndexByKey, tag]);
-  // By the week each was finished in, and in the chosen order within it.
+  // By the week each was finished in, by day or month within it, and in the
+  // chosen order within that.
   const isPhone = useIsMobile();
   const todayStart = useTodayStart();
-  const weeks = useMemo(() => {
-    const thisWeek = startOfWeek(todayStart, { weekStartsOn: 0 });
-    const lastWeek = subWeeks(thisWeek, 1);
-    const byWeek = { this: [], last: [], before: [] };
-    completedItems.forEach((item) => {
-      const when = new Date(item.completedAt || 0);
-      byWeek[when >= thisWeek ? "this" : when >= lastWeek ? "last" : "before"].push(item);
-    });
-    return byWeek;
-  }, [completedItems, todayStart]);
-  const inOrder = useMemo(() => [...weeks.this, ...weeks.last, ...weeks.before], [weeks]);
+  const weekStartsOn = useWeekStart();
+  const weeks = useMemo(
+    () => weeksOfCompleted(completedItems, { today: todayStart, weekStartsOn, oldestFirst: sorts[0] === "date_asc" }),
+    [completedItems, todayStart, weekStartsOn, sorts],
+  );
+  const inOrder = useMemo(() => [...weeks.this, ...weeks.last, ...weeks.before].flatMap((group) => group.items), [weeks]);
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(inOrder);
   const drawn = useMemo(() => new Set(list.shown.map((item) => item.id)), [list.shown]);
-  const shownWeeks = WEEKS.filter(({ key }) => weeks[key].some((item) => drawn.has(item.id)));
+  const shownWeeks = WEEKS.filter(({ key }) => weeks[key].some((group) => group.items.some((item) => drawn.has(item.id))));
 
-  const handleToggleDone = (task) => {
-    // Subtask: toggle its status independently — do not touch parent.
-    if (task.parent_id) {
-      const next = task.status === "done" ? "todo" : "done";
-      updateTask(task.id, {
-        status: next,
-        completed_at: next === "done" ? new Date().toISOString() : "",
-      });
-      return;
-    }
+  // A house pressed goes to its day in the list.
+  const village = useVillage({ weeks, inOrder, drawn, reach: list.reach });
 
-    const itemId = `task:${task.id}`;
-    const undoingTask = {
-      ...task,
-      status: "todo",
-      completed_at: "",
-    };
-
-    setUndoingItems((current) => {
-      const next = current.filter((item) => item.id !== itemId);
-      // Still where it was while it fades: in the week it was finished.
-      next.push({ ...buildCompletedTaskItem(undoingTask), completedAt: task.completed_at || "" });
-      return next;
+  // The months there is anything in, latest first.
+  const months = useMemo(() => {
+    const thisYear = String(todayStart.getFullYear());
+    const found = new Set(inOrder.map((item) => format(new Date(item.completedAt || 0), "yyyy-MM")));
+    return [...found].sort().reverse().map((key) => {
+      const first = new Date(`${key}-01T00:00:00`);
+      return { key, label: format(first, key.startsWith(thisYear) ? "MMM" : "MMM yyyy"), name: format(first, "MMMM yyyy") };
     });
+  }, [inOrder, todayStart]);
+  // A month pressed: draw as far as it, then bring its heading under the header.
+  const [going, setGoing] = useState(null);
+  const goTo = (month) => {
+    const at = inOrder.findIndex((item) => format(new Date(item.completedAt || 0), "yyyy-MM") === month);
+    list.reach(at + 40);
+    setGoing(month);
+  };
+  useEffect(() => {
+    const heading = going && document.querySelector(`[data-month="${going}"]`);
+    if (!heading) return;
+    const edge = document.querySelector(".ds-page-head")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollTo(0, window.scrollY + heading.getBoundingClientRect().top - edge - 8);
+    heading.focus({ preventScroll: true });
+    setGoing(null);
+  }, [going, drawn]);
 
-    const existingTimer = undoingTimersRef.current.get(itemId);
-    if (existingTimer) {
-      window.clearTimeout(existingTimer);
+  const picked = useChoosing(useMemo(() => inOrder.map((item) => item.task), [inOrder]));
+
+  /** Take the tick off every chosen one, with one Undo for them all. */
+  const openAgain = (chosen) => {
+    const before = chosen.map((task) => ({ id: task.id, status: task.status, completed_at: task.completed_at || "" }));
+    before.forEach(({ id }) => updateTask(id, { status: "todo", completed_at: "" }));
+    let undone = null;
+    showDeleteToast({
+      label: chosen.length === 1 ? `Open again: “${truncateToastTitle(chosen[0].title || "Untitled")}”` : `${count(chosen.length, "task")} open again`,
+      undone: chosen.length === 1 ? `“${truncateToastTitle(chosen[0].title || "Untitled")}” is done again` : `${count(chosen.length, "task")} done again`,
+      onUndo: () => {
+        lightRow(before.map(({ id }) => id));
+        return (undone ||= Promise.all(before.map(({ id, ...was }) => updateTask(id, was))));
+      },
+    });
+  };
+
+  // The same tick as everywhere, but here taking it off is what's asked.
+  const handleToggleDone = (task) => actions.toggleDone(task);
+
+  const copy = async (groups) => {
+    try {
+      await navigator.clipboard.writeText(completedAsText(groups));
+      showDeleteToast({ label: "Copied" });
+    } catch {
+      showDeleteToast({ label: "That couldn't be copied" });
     }
-
-    const timerId = window.setTimeout(() => {
-      setUndoingItems((current) => current.filter((item) => item.id !== itemId));
-      undoingTimersRef.current.delete(itemId);
-    }, 140);
-
-    undoingTimersRef.current.set(itemId, timerId);
-    updateTask(task.id, { status: "todo", completed_at: "" });
   };
 
   const deleteAll = async () => {
-    setShowDeleteAllDialog(false);
-
     const liveTaskItems = completedItems.filter((item) => item.kind === "task");
     const taskDeletions = await deleteTasks(liveTaskItems.map((item) => item.task.id));
 
     if (completedItems.length > 0) {
       showDeleteToast({
         label: formatDeleteLabel({ scenario: "task_bulk", count: completedItems.length }),
+        undone: completedItems.length === 1 ? "The task is back" : `${completedItems.length} tasks are back`,
         onUndo: async () => {
           await restoreDeletionSnapshots(taskDeletions, { createTask, permanentlyDelete });
         },
@@ -218,49 +245,61 @@ export default function Completed() {
     <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]">
       <PageHeader
         title={tag || "Tasks"}
-        sub={isLoading ? NO_COUNT_YET : <>{completedItems.length} completed{tag ? " with this tag" : ""}{completedItems.length && !tag && !search ? ", each a light left on" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET
+          : search.trim() ? searchLine({ words: search, found: completedItems.length, all, close: wasClose(completedItems.map((item) => item.task), tasks, search) })
+          : completedItems.length > 0 && <>{completedItems.length} completed{tag ? " with this tag" : ", each a light left on"}</>}
         back={tag ? () => navigate("/Completed") : undefined}
         backLabel="All completed tasks"
-        below={<div className="mt-3 flex"><TasksViewSwitch className="flex-1 sm:flex-none" /></div>}
+        below={
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <TasksViewSwitch className="flex-1 sm:flex-none" />
+            {months.length > 1 && (
+              <nav aria-label="Months" className="flex min-w-0 max-w-full gap-1 overflow-x-auto [scrollbar-width:none]">
+                {months.map(({ key, label, name }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={`Go to ${name}`}
+                    onClick={() => goTo(key)}
+                    className="h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-ink-700 outline-none hover:bg-selected hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:text-ink-200 dark:hover:text-ink-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </div>
+        }
       >
-        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
+        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search finished tasks" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="completed" />
         {completedItems.length > 0 && !tag && (
-          <Dialog open={showDeleteAllDialog} onOpenChange={setShowDeleteAllDialog}>
-            <Button aria-label="Delete all completed"
-              variant="ghost"
-              size="icon"
-              // Quiet until it is reached for: red is for trouble, not for a button at rest.
-              className="h-9 w-9 text-ink-500 hover:bg-red-50 hover:text-red-600 dark:text-ink-400 dark:hover:bg-night-danger dark:hover:text-red-300"
-              title="Delete all completed"
-              onClick={() => setShowDeleteAllDialog(true)}
-            >
-              <Trash2 className="w-4 h-4" />
-            </Button>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>Delete all completed tasks?</DialogTitle>
-              </DialogHeader>
-              <div className="flex flex-col gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => { deleteAll(); setShowDeleteAllDialog(false); }}
-                  className="w-full h-12 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-medium shadow-sm transition-colors"
-                >
-                  Delete all
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteAllDialog(false)}
-                  className="w-full h-12 rounded-xl bg-ink-100 dark:bg-night-raised hover:bg-ink-200 dark:hover:bg-night-high text-ink-700 dark:text-ink-200 text-sm font-medium shadow-sm transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </DialogContent>
-          </Dialog>
+          <Button aria-label="Delete all completed"
+            variant="ghost"
+            size="icon"
+            // Quiet until it is reached for: red is for trouble, not for a button at rest.
+            className="h-9 w-9 text-ink-500 hover:bg-red-50 hover:text-red-600 dark:text-ink-400 dark:hover:bg-night-danger dark:hover:text-red-300"
+            title="Delete all completed"
+            onClick={() => setShowDeleteAllDialog(true)}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
         )}
       </PageHeader>
+
+      <ConfirmDialog
+        open={showDeleteAllDialog}
+        onOpenChange={setShowDeleteAllDialog}
+        title="Delete all completed tasks?"
+        confirm="Delete all"
+        danger
+        onConfirm={deleteAll}
+      >
+        {search.trim()
+          ? `${count(completedItems.length, "task")}, only what your search found.`
+          : `${count(completedItems.length, "finished task")}.`}{" "}
+        {completedItems.length === 1 ? "It waits" : "They wait"} in Recently deleted for {keptFor()}.
+      </ConfirmDialog>
 
       {/* The valley: a hill for each week, with a window lit on it for
           everything finished then. */}
@@ -272,52 +311,92 @@ export default function Completed() {
             <TaskRowsPlaceholder />
           </HillSection>
         ) : completedItems.length === 0 ? (
-          <HillSection title={search ? "No light by that name" : tag ? "Nothing finished with this tag" : "The village is waiting"} on={4} seed={24} homes={9} trees={16} last>
+          <HillSection title={search ? nothingMatches(search) : tag ? "Nothing finished with this tag" : "The village is waiting"} on={4} seed={24} homes={9} trees={16} last>
             <p className="max-w-md text-[17px] text-ink-200">
               {search ? "Try another word, or clear the search." : "Everything you finish leaves a light on here."}
             </p>
+            <SearchEverything words={search} />
+            {!search && (
+              <Button type="button" className="mt-4 h-10 px-5" onClick={() => navigate(placePath("/Today"))}>See what's on today</Button>
+            )}
           </HillSection>
         ) : (
-          shownWeeks.map(({ key, title, on, seed }, i) => (
-            <HillSection
-              key={key}
-              title={title}
-              count={weeks[key].length}
-              on={on}
-              seed={seed}
-              homes={homesFor(weeks[key].length)}
-              lights={weeks[key].length}
-              trees={12}
-              doing={i === 0 ? "stroll" : undefined}
-              last={i === shownWeeks.length - 1}
-              data-testid={`finished-${key}`}
-            >
-              <div className="ds-list max-w-5xl">
-                <RowPresence mode="popLayout">
-                  {weeks[key].filter((item) => drawn.has(item.id)).map((item) => (
-                    <TaskCard
-                      key={item.id}
-                      task={item.task}
-                      priorities={priorities}
-                      subtasks={subtaskMap[item.task.id] || []}
-                      onToggleDone={handleToggleDone}
-                      onEdit={(task) => {
-                        setEditingTask(task);
-                        setShowForm(true);
-                      }}
-                      onDelete={(task) => deleteWithUndo(task, { isSubtask: !!task.parent_id })}
-                      settled
-                      hideMenu
-                    />
+          <SearchWords words={search}>
+            {shownWeeks.map(({ key, title, on, seed }, i) => {
+              const lit = weeks[key].reduce((n, group) => n + group.items.length, 0);
+              return (
+                <HillSection
+                  key={key}
+                  title={title}
+                  count={lit}
+                  on={on}
+                  seed={seed}
+                  homes={homesFor(lit)}
+                  lights={lit}
+                  {...village(key, homesFor(lit))}
+                  trees={12}
+                  doing={i === 0 ? "stroll" : undefined}
+                  last={i === shownWeeks.length - 1}
+                  data-testid={`finished-${key}`}
+                  beside={(
+                    <NavTip label="Copy as text">
+                      <Button type="button" variant="ghost" size="icon" className={cn(headerIconButton, "h-8 w-8 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10")} aria-label={`Copy ${title.toLowerCase()} as text`} onClick={() => copy(weeks[key])}>
+                        <Copy className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </NavTip>
+                  )}
+                >
+                  {weeks[key].filter((group) => group.items.some((item) => drawn.has(item.id))).map((group, index) => (
+                    <div key={group.key}>
+                      <h3
+                        data-month={group.key.slice(0, 7)}
+                        data-day={group.key}
+                        tabIndex={-1}
+                        className={cn("rounded pb-0.5 text-[13px] font-medium text-ink-600 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-ink-300", index > 0 && "pt-3")}
+                      >
+                        {group.title}
+                      </h3>
+                      <div className="ds-list max-w-5xl">
+                        <RowPresence>
+                          {group.items.filter((item) => drawn.has(item.id)).map((item) => (
+                            <TaskCard
+                              key={item.id}
+                              task={item.task}
+                              priorities={priorities}
+                              subtasks={subtaskMap[item.task.id] || []}
+                              onToggleDone={handleToggleDone}
+                              onEdit={(task) => {
+                                setEditingTask(task);
+                                setShowForm(true);
+                              }}
+                              onDelete={actions.remove}
+                              finished={finishedOn(item, group.key.length > 7)}
+                              settled
+                              hideTag={tag || undefined}
+                              hideMenu
+                              {...picked.rowProps(item.task)}
+                            />
+                          ))}
+                        </RowPresence>
+                      </div>
+                    </div>
                   ))}
-                </RowPresence>
-              </div>
-              {list.more && i === shownWeeks.length - 1 && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
-            </HillSection>
-          ))
+                  {list.more && i === shownWeeks.length - 1 && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
+                </HillSection>
+              );
+            })}
+          </SearchWords>
         )}
       </div>
 
+      <ChooseBar
+        picked={picked}
+        buttons={[
+          { label: "Open again", icon: RotateCcw, run: openAgain },
+          { label: "Delete", icon: Trash2, run: actions.many.remove, danger: true },
+        ]}
+      />
+      {actions.dialogs}
       <TaskForm
         open={showForm}
         onOpenChange={(open) => {
@@ -326,15 +405,10 @@ export default function Completed() {
         }}
         task={editingTask}
         existingSubtasks={editingTask ? subtaskMap[editingTask.id] || [] : []}
-        onToggleSubtask={(subtask) =>
-          updateTask(subtask.id, {
-            status: subtask.status === "done" ? "todo" : "done",
-            completed_at: subtask.status === "done" ? "" : new Date().toISOString(),
-          })
-        }
-        onDeleteSubtask={(subtask) => deleteWithUndo(subtask, { isSubtask: true })}
+        onToggleSubtask={actions.toggleDone}
+        onDeleteSubtask={(subtask) => actions.deleteWithUndo(subtask, { isSubtask: true })}
         onDelete={(task) => {
-          deleteWithUndo(task);
+          actions.remove(task);
           setEditingTask(null);
         }}
         onSubmit={async (data, subtaskTitles = [], existingId = null) => {

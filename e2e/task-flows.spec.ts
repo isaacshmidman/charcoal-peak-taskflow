@@ -45,14 +45,10 @@ const getPendingMutationCount = (page: Page) =>
     return JSON.parse(localStorage.getItem(key || "") || "[]").length;
   });
 
-async function swipeTaskCard(page: Page, card: Locator) {
-  const box = await card.boundingBox();
-  if (!box) throw new Error("Task card bounds were unavailable");
-
-  await page.mouse.move(box.x + box.width * 0.82, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.08, box.y + box.height / 2, { steps: 18 });
-  await page.mouse.up();
+/** With a mouse a row is not swiped: it has a Delete button. */
+async function deleteFromRow(card: Locator) {
+  await card.hover();
+  await card.getByRole("button", { name: /^Delete / }).click();
 }
 
 test("delete this reminder only skips to the next recurring instance", async ({ page }) => {
@@ -65,7 +61,7 @@ test("delete this reminder only skips to the next recurring instance", async ({ 
   const card = taskCardByTitle(page, "Series task");
   await expect(card).toBeVisible();
 
-  await swipeTaskCard(page, card);
+  await deleteFromRow(card);
   await expect(page.getByText("Delete recurring task")).toBeVisible();
   await page.getByTestId("recurring-delete-this").click();
 
@@ -124,7 +120,7 @@ test("delete dialogs close when clicking outside without deleting anything", asy
   });
 
   await page.goto("/Today");
-  await swipeTaskCard(page, taskCardByTitle(page, "Series task"));
+  await deleteFromRow(taskCardByTitle(page, "Series task"));
   await expect(page.getByText("Delete recurring task")).toBeVisible();
   await dismissByClickingOutside(page, "Delete recurring task");
   await expect(taskCardByTitle(page, "Series task")).toBeVisible();
@@ -282,7 +278,7 @@ test("delete all future reminders removes the series and undo restores it across
   const card = taskCardByTitle(page, "Series task");
   await expect(card).toBeVisible();
 
-  await swipeTaskCard(page, card);
+  await deleteFromRow(card);
   const toast = await holdToast(page);
   await page.getByTestId("recurring-delete-all").click();
 
@@ -516,24 +512,23 @@ test("offline priority edits queue under the legacy key and replay when connecti
   await context.close();
 });
 
-test("the task form submit is disabled without a title and without a date", async ({ page }) => {
-  await installMockBackend(page, { tasks: [], priorities: [defaultPriority] });
+test("Create pressed too soon says what is missing, and a task needs no date", async ({ page }) => {
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority] });
 
   await page.goto("/Today");
   await page.getByRole("button", { name: /new task/i }).click();
 
   const submit = page.getByTestId("task-form-submit");
-  // Empty title → disabled.
-  await expect(submit).toBeDisabled();
+  await submit.click();
+  await expect(page.getByTestId("task-form-dialog")).toContainText("Give it a name first.");
+  await expect(page.getByTestId("task-form-title")).toBeFocused();
 
-  // Title filled; new tasks default to today's date → enabled.
-  await page.getByTestId("task-form-title").fill("needs a date");
-  await expect(submit).toBeEnabled();
-
-  // Clear the date → disabled again (every task must be scheduled).
+  // New tasks start on today; "No date" takes the date away and still saves.
+  await page.getByTestId("task-form-title").fill("some day");
   await page.getByTestId("task-form-date-trigger").click();
   await page.getByTestId("task-form-clear-date").click();
-  await expect(submit).toBeDisabled();
+  await submit.click();
+  await expect.poll(async () => (await api.getState()).tasks.find((t) => t.title === "some day")?.due_date).toBe("");
 });
 
 test("email sign-in and settings logout return to the login screen", async ({ page }) => {
@@ -629,13 +624,11 @@ test("editing an existing task still autosaves without pressing anything", async
   // No button pressed, yet the edit is already persisted.
   expect((await api.getState()).tasks.find((t) => t.id === "edit-me")?.title).toBe("after");
 
-  // Edit mode has a Cancel too, but it CLOSES rather than reverts — the
-  // fields were already autosaved above, and this pins that difference so
-  // nobody later mistakes it for a discard.
+  // Cancel means "as it was": what autosave wrote is put back.
   await expect(page.getByTestId("task-form-cancel")).toHaveCount(1);
   await page.getByTestId("task-form-cancel").click();
   await expect(page.getByTestId("task-form-dialog")).toBeHidden();
-  expect((await api.getState()).tasks.find((t) => t.id === "edit-me")?.title).toBe("after");
+  await expect.poll(async () => (await api.getState()).tasks.find((t) => t.id === "edit-me")?.title).toBe("before");
 });
 
 test("clicking empty calendar time opens a new task there; the all-day strip makes an all-day one", async ({ page }) => {
@@ -753,7 +746,7 @@ test("dragging an event's bottom edge changes when it ends, and nothing else", a
 });
 
 test("a task can have its own reminder", async ({ page }) => {
-  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority] });
+  const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notificationSettings: { enabled: true } });
   await page.goto("/Today");
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByTestId("task-form-title").fill("Dentist");
@@ -816,6 +809,8 @@ test("a very long link in the task form wraps instead of making the form scroll 
   // itself in one line.
   expect((await title.boundingBox())!.height).toBeGreaterThan(60);
 
+  // On a phone the details are under More.
+  await page.getByTestId("task-form-dialog").getByRole("button", { name: /^More/ }).first().click();
   await page.getByTestId("task-form-dialog").locator(".tiptap-prose").click();
   await page.keyboard.insertText(long);
   await page.getByLabel("Add a tag").fill(long.slice(0, 120));
@@ -989,7 +984,7 @@ test("the date pop-up fills only the day you pick, and closes when you pick it",
   // Today is the picked day: one filled cell, and it is the selected one.
   expect(await filled()).toEqual(["true"]);
 
-  await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+  await page.locator("[data-radix-popper-content-wrapper]").getByRole("button", { name: /^Tomorrow/ }).click();
   await expect(trigger).toContainText("Tomorrow");
   // Picking closed the pop-up.
   await expect(page.locator('[role="gridcell"]')).toHaveCount(0);
@@ -1210,7 +1205,7 @@ test("search: an x appears once something is typed, and empties the box without 
   await page.keyboard.press("/");
   // Wait for the box to be open with the caret in it: it opens a moment
   // after the key, and letters typed before that go nowhere.
-  const box = page.getByPlaceholder("Search...");
+  const box = page.getByPlaceholder("Search today");
   await expect(box).toBeFocused();
   const clear = page.getByRole("button", { name: "Clear search" });
   await expect(clear).toHaveCount(0);
@@ -1270,7 +1265,7 @@ test("calendar: a busy day in the month says how many more it holds, and its dat
   await page.goto("/Calendar");
 
   // Tasks and events are counted apart: an event is not a task.
-  await expect(page.getByText("6 tasks, 1 event", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^6 tasks, 1 event in /)).toBeVisible();
 
   // Seven things on one day: three are shown, and a row says four more are behind it.
   const more = page.getByTestId(`month-more-${today}`);
@@ -1307,7 +1302,11 @@ test("while a list is on its way a page shows the outline of it, never \"nothing
   await expect(outline).toHaveCount(0);
   await expect(page.getByText("1 task", { exact: true })).toBeVisible();
 
-  // Opened again, the copy this device kept is shown at once: no outline.
+  // Opened again, the copy this device kept is shown at once, before the list could arrive again.
+  // (The copy is written once things have been quiet for a moment: lib/offlineCache.js.)
+  await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 1000 });
+  // Counted from when the page itself is up: the dev server can be slow to hand over its code.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 700 });
 });

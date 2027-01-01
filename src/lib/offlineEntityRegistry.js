@@ -183,12 +183,12 @@ export function permanentReplayFailure(error, mutation) {
  * @param {Record<string, string>} [seedTaskRemap]  transitional: ids from a
  *   replay loop that still lives outside the registry, merged into the map
  *   named "Task" so `remapFields` resolves during the migration.
- * @returns {Promise<{ refused: Array<{ entity: string, type: string, title: string, message: string }> }>}
+ * @returns {Promise<{ refused: Array<{ entity: string, type: string, title: string, message: string, data?: Record<string, any> }> }>}
  */
 export async function replayRegisteredEntities(queryClient, seedTaskRemap = {}) {
   /** entity name → { offlineId: realId } produced during THIS run */
   const remapsByEntity = { Task: { ...seedTaskRemap } };
-  /** @type {Array<{ entity: string, type: string, title: string, message: string }>} */
+  /** @type {Array<{ entity: string, type: string, title: string, message: string, data?: Record<string, any> }>} */
   const refused = [];
 
   for (const handle of registry.values()) {
@@ -257,6 +257,8 @@ export async function replayRegisteredEntities(queryClient, seedTaskRemap = {}) 
             type: m.type,
             title: String(m.data?.title || m.data?.name || ""),
             message: String(/** @type {any} */ (error)?.message || ""),
+            // A new task's words are handed back, so they aren't lost with it.
+            ...(def.name === "Task" && m.type === "create" ? { data: remapped(m.data) } : {}),
           });
         }
       }

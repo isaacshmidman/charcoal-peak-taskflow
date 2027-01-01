@@ -18,6 +18,10 @@
  *   pendingFiles: Array<{ tempId, file, status, error? }>
  *   status ∈ "queued" | "uploading" | "error"
  *
+ * Removing a file can be undone; a saved one is only really removed when
+ * the message has gone (lib/attachment-removal.js). While anything is going
+ * up, closing the tab asks first (lib/upload-guard.js).
+ *
  * "queued" is used for NEW-task flow (file is staged until Save).
  * "uploading" + "error" are used for EXISTING-task flow (live upload).
  *
@@ -31,12 +35,17 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns/format";
 import { Paperclip, Upload } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
+import { sayDateTime } from "@/lib/clock";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import * as attachmentQueue from "@/lib/attachmentQueue";
+import { removeFileLater, useHiddenFiles } from "@/lib/attachment-removal";
+import { holdTab } from "@/lib/upload-guard";
+import { showDeleteToast } from "./DeleteToast.jsx";
 import { cn } from "@/lib/utils";
-import AttachmentChip from "./AttachmentChip.jsx";
+import AttachmentChip, { mediaKind } from "./AttachmentChip.jsx";
 import AttachmentLightbox from "./AttachmentLightbox.jsx";
 
 // SI units (10^6) to match the backend cap so error messages line up.
@@ -97,6 +106,52 @@ export function sortPickedFiles(files, existingCount) {
   return { accepted, problems };
 }
 
+/** How long a file already there stays lit, in milliseconds. */
+const LIT_FOR = 1600;
+
+/**
+ * Which picked files are already on the task, by name and size.
+ * @param {File[]} files
+ * @param {{ key: string, name: string, size: number }[]} here
+ * @returns {{ fresh: File[], again: File[], keys: string[] }}
+ */
+export function alreadyHere(files, here) {
+  const fresh = [];
+  const again = [];
+  const keys = [];
+  for (const file of files) {
+    const twin = here.find((other) => other.name === file.name && other.size === file.size);
+    if (twin) { again.push(file); keys.push(twin.key); } else fresh.push(file);
+  }
+  return { fresh, again, keys };
+}
+
+/** What a browser calls a picture that came off the clipboard with no name of its own. */
+const NAMELESS = /^image\.(png|jpe?g|gif|webp)$/i;
+
+/**
+ * Pasted pictures are all "image.png". Each is named for when it arrived,
+ * "Screenshot, Dec 15, 10.20 AM.png" (a dot, as a file name can't hold a
+ * colon), with a number after it if that name is taken.
+ *
+ * @param {File[]} files
+ * @param {string[]} taken  names already on the task
+ * @param {Date} [now]
+ * @returns {File[]}
+ */
+export function namePasted(files, taken, now = new Date()) {
+  const used = new Set(taken);
+  return files.map((file) => {
+    const ext = NAMELESS.exec(file.name)?.[1];
+    if (!ext) return file;
+    const stem = `Screenshot, ${format(now, "MMM d")}, ${sayDateTime(now).replace(":", ".")}`;
+    let name = `${stem}.${ext}`;
+    for (let n = 2; used.has(name); n += 1) name = `${stem} (${n}).${ext}`;
+    used.add(name);
+    return new File([file], name, { type: file.type, lastModified: file.lastModified });
+  });
+}
+
 /** True when a drag or a paste is carrying files (not text, not a link). */
 const carriesFiles = (dataTransfer) => Array.from(dataTransfer?.types || []).includes("Files");
 
@@ -120,11 +175,21 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
   const [dragOver, setDragOver] = useState(false);
   const [previewing, setPreviewing] = useState(null);
   const [topLevelError, setTopLevelError] = useState("");
+  // Files picked that are there already, until the next pick or "Add anyway".
+  const [again, setAgain] = useState(/** @type {File[]} */ ([]));
+  const [lit, setLit] = useState(/** @type {string[]} */ ([]));
+  useEffect(() => {
+    if (!lit.length) return undefined;
+    rootRef.current?.querySelector("[data-lit]")?.scrollIntoView?.({ block: "nearest" });
+    const timer = setTimeout(() => setLit([]), LIT_FOR);
+    return () => clearTimeout(timer);
+  }, [lit]);
 
   // Files queued in IndexedDB while offline, for THIS task. The replay
   // driver (useAttachmentQueue, mounted in Layout) uploads them on
   // reconnect and invalidates this query.
-  const { data: offlineQueued = [] } = useQuery({
+  const hidden = useHiddenFiles();
+  const { data: queued = [] } = useQuery({
     queryKey: ["offlineAttachments", taskId],
     queryFn: () => attachmentQueue.listForTask(taskId),
     enabled: !!taskId,
@@ -156,11 +221,20 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
     }
   };
 
-  const { data: serverAttachments = [] } = useQuery({
+  const { data: stored = [] } = useQuery({
     queryKey: ["taskAttachments", taskId],
     queryFn: () => apiClient.attachments.list(taskId),
     enabled: !!taskId,
   });
+
+  const serverAttachments = stored.filter((a) => !hidden.has(a.id));
+  const offlineQueued = queued.filter((item) => !hidden.has(item.id));
+  const namesRef = useRef(/** @type {string[]} */ ([]));
+  namesRef.current = [
+    ...serverAttachments.map((a) => a.filename),
+    ...(pendingFiles || []).map((p) => p.file.name),
+    ...offlineQueued.map((item) => item.filename),
+  ];
 
   const totalCount =
     (serverAttachments?.length || 0) +
@@ -186,6 +260,7 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
    */
   const startUploadInBackground = async (file, tempId, { bumpCount = false } = {}) => {
     setTopLevelError("");
+    const release = holdTab();
     if (bumpCount) patchCachedTaskCount(queryClient, taskId, +1);
     // Stay "queued" until a slot frees up, then flip to "uploading".
     patchPending(tempId, { status: "queued", error: undefined, progress: 0 });
@@ -210,12 +285,14 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
       patchCachedTaskCount(queryClient, taskId, -1);
     } finally {
       releaseSlot();
+      release();
     }
   };
 
-  const handleFiles = (files) => {
+  const handleFiles = (files, { anyway = false } = {}) => {
     setTopLevelError("");
-    const fileList = Array.from(files || []);
+    setAgain([]);
+    let fileList = Array.from(files || []);
     if (!fileList.length) return;
 
     // A task that doesn't exist on the server yet can't take files while
@@ -224,6 +301,17 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
     if (!online && (!taskId || String(taskId).startsWith("offline_"))) {
       setTopLevelError("You're offline. Save this task, then add its files once you're back online.");
       return;
+    }
+
+    if (!anyway) {
+      const found = alreadyHere(fileList, [
+        ...serverAttachments.map((a) => ({ key: a.id, name: a.filename, size: a.size_bytes })),
+        ...(pendingFiles || []).map((p) => ({ key: p.tempId, name: p.file.name, size: p.file.size })),
+        ...offlineQueued.map((item) => ({ key: item.id, name: item.filename, size: attachmentQueue.toFile(item).size })),
+      ]);
+      fileList = found.fresh;
+      setAgain(found.again);
+      setLit(found.keys);
     }
 
     const { accepted, problems } = sortPickedFiles(fileList, totalCount);
@@ -293,9 +381,11 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
       if (!data?.files?.length || !inForm(event)) return;
       // Copying from a document or a spreadsheet puts a picture of the
       // selection on the clipboard next to the text. That paste is text.
-      if (data.getData("text/plain")) return;
+      // A copied file may bring its own name as text; that is still a file.
+      const text = data.getData("text/plain").trim();
+      if (text && !Array.from(data.files).some((file) => text.endsWith(file.name))) return;
       event.preventDefault();
-      handleFilesRef.current(data.files);
+      handleFilesRef.current(namePasted(Array.from(data.files), namesRef.current));
     };
 
     window.addEventListener("dragover", onDragOver);
@@ -312,27 +402,49 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
     };
   }, [readOnly]);
 
-  /** Remove an offline-queued (not-yet-uploaded) file from IndexedDB. */
-  const removeOfflineQueued = async (id) => {
-    await attachmentQueue.remove(id);
-    queryClient.invalidateQueries({ queryKey: ["offlineAttachments", taskId] });
+  /** A file still waiting on this device to upload. */
+  const removeOfflineQueued = (item) => {
+    removeFileLater({
+      id: item.id,
+      name: item.filename,
+      commit: async () => {
+        await attachmentQueue.remove(item.id);
+        queryClient.invalidateQueries({ queryKey: ["offlineAttachments", taskId] });
+      },
+    });
   };
 
-  /** Existing-task path: instant remove, roll back on error. */
-  const handleDelete = async (id) => {
+  /** A file not uploaded anywhere yet: off the list, and back where it was. */
+  const removeLocal = (tempId) => {
+    const index = pendingFiles.findIndex((p) => p.tempId === tempId);
+    const taken = pendingFiles[index];
+    if (!taken) return;
+    removePending(tempId);
+    showDeleteToast({
+      label: `Removed “${taken.file.name}”`,
+      onUndo: () => setPendingFiles((current = []) => [...current.slice(0, index), taken, ...current.slice(index)]),
+    });
+  };
+
+  /** A saved file: gone from the list now, from the server when the message goes. */
+  const handleDelete = (file) => {
     setTopLevelError("");
-    const prev = queryClient.getQueryData(["taskAttachments", taskId]) || [];
-    const removed = prev.find((a) => a.id === id);
-    if (!removed) return;
-    queryClient.setQueryData(["taskAttachments", taskId], prev.filter((a) => a.id !== id));
     patchCachedTaskCount(queryClient, taskId, -1);
-    try {
-      await apiClient.attachments.delete(id);
-    } catch (err) {
-      queryClient.setQueryData(["taskAttachments", taskId], (curr = []) => [...curr, removed]);
-      patchCachedTaskCount(queryClient, taskId, +1);
-      setTopLevelError(err?.message || "Couldn't remove that file.");
-    }
+    removeFileLater({
+      id: file.id,
+      name: file.filename,
+      onUndo: () => patchCachedTaskCount(queryClient, taskId, +1),
+      commit: async () => {
+        try {
+          await apiClient.attachments.delete(file.id);
+          queryClient.setQueryData(["taskAttachments", taskId], (prev = []) => prev.filter((a) => a.id !== file.id));
+        } catch (err) {
+          patchCachedTaskCount(queryClient, taskId, +1);
+          // The form may be closed by now, so it is said in a message.
+          showDeleteToast({ label: err?.message || "Couldn't remove that file.", duration: 8000 });
+        }
+      },
+    });
   };
 
   return (
@@ -384,6 +496,15 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
         }}
       />
 
+      {again.length > 0 && (
+        <p role="status" className="mt-2 text-xs text-ink-600 dark:text-ink-300">
+          Already here: {again.length === 1 ? `“${again[0].name}”` : `${again.length} files`}.{" "}
+          <button type="button" onClick={() => handleFiles(again, { anyway: true })} className="relative rounded font-semibold text-ink-900 underline underline-offset-2 after:absolute after:-inset-2 dark:text-ink-100">
+            Add anyway
+          </button>
+        </p>
+      )}
+
       {topLevelError && (
         <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{topLevelError}</p>
       )}
@@ -401,13 +522,15 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
             <AttachmentChip
               key={att.id}
               attachment={att}
-              onPreview={(a) => a.is_image && setPreviewing(a)}
-              onDelete={readOnly ? undefined : () => handleDelete(att.id)}
+              lit={lit.includes(att.id)}
+              onPreview={(a) => (a.is_image || mediaKind(a)) && setPreviewing(a)}
+              onDelete={readOnly ? undefined : () => handleDelete(att)}
             />
           ))}
           {pendingFiles.map(({ tempId, file, status, error, progress }) => (
             <AttachmentChip
               key={tempId}
+              lit={lit.includes(tempId)}
               attachment={null}
               localFile={file}
               // A new task's files wait for Save; nothing is in flight.
@@ -418,16 +541,17 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
               onRetry={status === "error" && taskId
                 ? () => startUploadInBackground(file, tempId, { bumpCount: true })
                 : undefined}
-              onDelete={readOnly ? undefined : () => removePending(tempId)}
+              onDelete={readOnly ? undefined : () => removeLocal(tempId)}
             />
           ))}
           {offlineQueued.map((item) => (
             <AttachmentChip
               key={item.id}
+              lit={lit.includes(item.id)}
               attachment={null}
               localFile={attachmentQueue.toFile(item)}
               offlineQueued
-              onDelete={readOnly ? undefined : () => removeOfflineQueued(item.id)}
+              onDelete={readOnly ? undefined : () => removeOfflineQueued(item)}
             />
           ))}
         </div>
@@ -435,6 +559,8 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
 
       <AttachmentLightbox
         attachment={previewing}
+        all={serverAttachments}
+        onShow={setPreviewing}
         onClose={() => setPreviewing(null)}
       />
     </div>
@@ -456,6 +582,7 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
 export async function flushPendingUploads(taskId, pending) {
   if (!taskId || !pending?.length) return [];
   const results = [];
+  const release = holdTab();
   for (const { file } of pending) {
     try {
       await apiClient.attachments.upload(taskId, file);
@@ -466,6 +593,7 @@ export async function flushPendingUploads(taskId, pending) {
       results.push({ file, ok: false, error: msg, status: err?.status });
     }
   }
+  release();
   return results;
 }
 

@@ -8,6 +8,8 @@
  * Kept on this device: a climb is something you are doing here and now.
  */
 import { useSyncExternalStore } from "react";
+import { format } from "date-fns/format";
+import { sayDateTime } from "@/lib/clock";
 import { toDateStr } from "@/lib/dates";
 
 const KEY = "climbPitch";
@@ -62,6 +64,18 @@ export function howFar(pitch, now = Date.now()) {
   const seconds = climbedFor(pitch, now);
   if (!pitch.minutes) return 1 - Math.exp(-seconds / 1500);
   return Math.min(1, seconds / (pitch.minutes * 60));
+}
+
+/**
+ * "Paused since 2:15 PM", with the day when it was not today; nothing while
+ * the clock runs.
+ * @param {Pitch | null} pitch @param {number} [now]
+ */
+export function pausedSince(pitch, now = Date.now()) {
+  if (!pitch?.restingSince) return "";
+  const then = new Date(pitch.restingSince);
+  const day = toDateStr(then) === toDateStr(new Date(now)) ? "" : `${format(then, "EEE, MMM d")}, `;
+  return `Paused since ${day}${sayDateTime(then)}`;
 }
 
 /** "24:07" @param {number} seconds */

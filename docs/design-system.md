@@ -31,7 +31,7 @@ nothing is said only by the picture: the same thing is always in words too.
 | A lit window | A task finished (Home, Completed). |
 | Height | How much: a tag's mountain is its open tasks, a month's is what was finished in it, the ground under a day in the calendar is what it has at no particular time, the ground in Files is the room used. |
 | The path up the mountain (Tasks) | The open tasks in the list's order, late ones red; the flag at the top is an empty list. On a phone the path is the list's own, through its tick boxes. |
-| A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). |
+| A small flag after a title | Its priority, in the person's own colour (`tasks/Flag.jsx`). In a row, the everyday priority (the middle of the list, which a new task gets) has none. |
 | Mist (Recently deleted) | Soon gone: the fewer days left, the farther and paler. |
 | Night with a lighthouse | Search. |
 | The climber (the climb, the navigation, Today, the path in Tasks) | You, today: how far along is how much of today is finished. The yellow rope is what's done. |
@@ -138,7 +138,7 @@ Rules:
   button (moonlight). One picked out of a few is ink (`bg-chosen`), and a
   row under the pointer a quiet tint (`bg-selected`).
   In the small pop-up date picker, today is a sun *dot*, not a fill: the
-  fill there belongs to the day you picked, and two filled days in two
+  ink fill there belongs to the day you picked, and two filled days in two
   colours read as two selections.
 - **Yellow highlight inside a note still means "this is a task."**
 - **Red is for trouble only**: overdue, delete, errors.

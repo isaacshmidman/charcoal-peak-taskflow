@@ -1,9 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiClient } from "@/api/apiClient";
 import { appConfig, getStoredAccessToken, getStoredLocalSession, removeAccessToken, removeLocalSession, saveLocalSession } from "@/lib/app-config";
-import { syncOfflineQueryCache } from "@/lib/query-client";
+import { queryClientInstance, syncOfflineQueryCache } from "@/lib/query-client";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { logger } from "@/lib/logger";
+import { forgetThisDevice, stopReminders } from "@/lib/forget-device";
+// Both must be listening from the first moment: this device's choices go on
+// the page, and the browser offers installing only once.
+import "@/lib/device-prefs";
+import "@/lib/install";
+import "@/lib/print-map";
 
 /**
  * @typedef {{
@@ -51,6 +57,45 @@ import { logger } from "@/lib/logger";
  * }} ApiError
  */
 
+/** Set when a session ends by itself, so the sign-in page can say so. For this tab only. */
+const SIGNED_OUT_KEY = "signedOut";
+
+export function wasSignedOut() {
+  try { return window.sessionStorage.getItem(SIGNED_OUT_KEY) === "1"; } catch { return false; }
+}
+
+/** @param {boolean} ended */
+function noteSignedOut(ended) {
+  try {
+    if (ended) window.sessionStorage.setItem(SIGNED_OUT_KEY, "1");
+    else window.sessionStorage.removeItem(SIGNED_OUT_KEY);
+  } catch { /* the page just greets them as usual */ }
+}
+
+/** Set when the person logged out themselves, for the sign-in page. For this tab only. */
+const LOGGED_OUT_KEY = "loggedOut";
+/** Logged out with no connection: the server's session is still to be ended. */
+const LOGOUT_PENDING_KEY = "logoutPending";
+
+export function wasLoggedOut() {
+  try { return window.sessionStorage.getItem(LOGGED_OUT_KEY) === "1"; } catch { return false; }
+}
+
+function forgetLoggingOut() {
+  try {
+    window.sessionStorage.removeItem(LOGGED_OUT_KEY);
+    window.localStorage.removeItem(LOGOUT_PENDING_KEY);
+  } catch { /* nothing was kept */ }
+}
+
+async function finishLoggingOut() {
+  try {
+    if (!navigator.onLine || !window.localStorage.getItem(LOGOUT_PENDING_KEY)) return;
+    window.localStorage.removeItem(LOGOUT_PENDING_KEY);
+  } catch { return; }
+  await apiClient.auth.logout(false);
+}
+
 const AuthContext = createContext(/** @type {AuthContextValue | undefined} */ (undefined));
 
 /** @param {{ children: import("react").ReactNode }} props */
@@ -78,6 +123,8 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthError(null);
+      noteSignedOut(false);
+      forgetLoggingOut();
       saveLocalSession(currentUser);
       syncOfflineQueryCache();
       return { currentUser, errorType: null };
@@ -89,6 +136,7 @@ export const AuthProvider = ({ children }) => {
 
       if (authCheckError.status === 401 || authCheckError.status === 403) {
         if (navigator.onLine) {
+          if (getStoredLocalSession()) noteSignedOut(true);
           apiClient.setToken(null, false);
           removeAccessToken();
           removeLocalSession();
@@ -118,6 +166,8 @@ export const AuthProvider = ({ children }) => {
     setAuthError(null);
 
     try {
+      // Before anyone asks who we are, or the old session would answer.
+      await finishLoggingOut();
       syncStoredToken();
       // Both are asked at once, but the sign-in check is always heard out
       // before the settings are. With no connection both fail, and each
@@ -186,9 +236,10 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth, syncStoredToken]);
 
   const loginWithEmailPassword = useCallback(/** @param {string} email @param {string} password */ async (email, password) => {
-    setAuthError(null);
-    setIsLoadingAuth(true);
+    // Not through isLoadingAuth: that puts the whole app behind the loading
+    // screen, and the sign-in page would come back with its boxes empty.
     const normalizedEmail = email.trim().toLowerCase();
+    forgetLoggingOut();
 
     try {
       const response = await apiClient.auth.loginWithEmailPassword(normalizedEmail, password);
@@ -224,13 +275,10 @@ export const AuthProvider = ({ children }) => {
 
       setUser(null);
       setIsAuthenticated(false);
-      setAuthError({
-        type: loginError.status === 401 || loginError.status === 403 ? "auth_required" : "unknown",
-        message: loginError.message || "Sign-in failed",
-      });
+      // The sign-in page says what went wrong. Any other kind of error here
+      // would put "Couldn't load Zephyrly" in the page's place.
+      setAuthError({ type: "auth_required", message: loginError.message || "Sign-in failed" });
       throw error;
-    } finally {
-      setIsLoadingAuth(false);
     }
   }, [completeLogin]);
 
@@ -238,27 +286,55 @@ export const AuthProvider = ({ children }) => {
     checkAppState();
   }, [checkAppState]);
 
+  // Signed out while the app is open: the first thing refused asks who we
+  // are, and if nobody, the app goes to sign in and comes back here after.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let asking = false;
+    return queryClientInstance.getQueryCache().subscribe(async (event) => {
+      if (asking || event.type !== "updated" || /** @type {any} */ (event.action).error?.status !== 401) return;
+      asking = true;
+      try {
+        await apiClient.auth.me();
+      } catch (error) {
+        if (/** @type {ApiError} */ (error).status === 401) await checkUserAuth({ manageLoading: false });
+      }
+      asking = false;
+    });
+  }, [isAuthenticated, checkUserAuth]);
+
   /** @param {boolean} [shouldRedirect] */
   const logout = async (shouldRedirect = true) => {
-    setUser(null);
-    setIsAuthenticated(false);
-    setAuthError(null);
+    const email = user?.email;
+    const online = navigator.onLine;
+    await stopReminders();
+    await apiClient.auth.logout(false);
+    noteSignedOut(false);
     removeLocalSession();
-    syncOfflineQueryCache();
-
-    const loginUrl = new URL("/login", window.location.origin).toString();
-    if (shouldRedirect) {
-      await apiClient.auth.logout(loginUrl);
-      window.location.href = loginUrl;
-    } else {
-      await apiClient.auth.logout(false);
+    // Leaving for the sign-in page anyway: drawing the app once more, signed
+    // out, would only have it fetch and keep things again.
+    if (!shouldRedirect) {
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(null);
     }
+    // The lists in memory first, then everything kept.
+    queryClientInstance.clear();
+    await forgetThisDevice(email);
+    try {
+      window.sessionStorage.setItem(LOGGED_OUT_KEY, "1");
+      if (!online) window.localStorage.setItem(LOGOUT_PENDING_KEY, "1");
+    } catch { /* the sign-in page just greets them as usual */ }
+
+    // In place of this entry, so Back never lands on the sign-in page.
+    if (shouldRedirect) window.location.replace(new URL("/login", window.location.origin).toString());
   };
 
   const navigateToLogin = useCallback(/** @param {string} [nextUrl] */ (nextUrl = window.location.href) => {
     const loginUrl = new URL("/login", window.location.origin);
     loginUrl.searchParams.set("next", nextUrl);
-    window.location.href = loginUrl.toString();
+    // In place of the page that sent them, so Back after signing in leaves.
+    window.location.replace(loginUrl.toString());
   }, []);
 
   return (

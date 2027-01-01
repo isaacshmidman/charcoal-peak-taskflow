@@ -26,7 +26,7 @@ export default function RecurringDeleteDialog({ open, onOpenChange, task, onDele
         <DialogHeader>
           <DialogTitle>Delete recurring task</DialogTitle>
           <DialogDescription className="sr-only">
-            Choose whether to delete only this occurrence of {task?.title || "this recurring task"} or all future occurrences.
+            Skip only this one of “{task?.title || "this repeating task"}”, or delete them all.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 pt-2">
@@ -36,7 +36,7 @@ export default function RecurringDeleteDialog({ open, onOpenChange, task, onDele
             onClick={() => { onDeleteThis(); onOpenChange(false); }}
             className="w-full h-12 rounded-full bg-primary hover:bg-[var(--primary-hover)] text-primary-foreground text-sm font-medium shadow-sm transition-colors"
           >
-            Delete this task only
+            Skip this one
           </button>
           <button
             type="button"
@@ -44,7 +44,7 @@ export default function RecurringDeleteDialog({ open, onOpenChange, task, onDele
             onClick={() => { onDeleteAll(); onOpenChange(false); }}
             className="w-full h-12 rounded-full bg-red-500 hover:bg-red-600 text-white text-sm font-medium shadow-sm transition-colors"
           >
-            Delete this and all future tasks
+            Delete them all
           </button>
           <button
             type="button"

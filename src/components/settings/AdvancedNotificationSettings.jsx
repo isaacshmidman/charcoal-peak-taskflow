@@ -30,9 +30,9 @@ import SettingsToggle from "@/components/settings/SettingsToggle";
 import { settingsHint } from "@/components/settings/parts";
 
 /** A single toggle row in a SettingBox. Greys out when unsupported. */
-function OptionRow({ title, description, checked, onChange, disabled, supported = true }) {
+function OptionRow({ id, title, description, checked, onChange, disabled, supported = true }) {
   return (
-    <div className={cn(
+    <div id={id} className={cn(
       "flex items-center justify-between gap-4 px-4 py-2.5",
       !supported && "opacity-60"
     )}>
@@ -121,52 +121,56 @@ export default function AdvancedNotificationSettings() {
 
   return (
     <div className="space-y-3">
-      <p className={settingsHint}>
-        How a reminder looks and behaves when it arrives. What this device can't do is greyed out.
-      </p>
+      <p className={settingsHint}>What this device can't do is greyed out.</p>
 
       <div className="ds-list">
         <OptionRow
+          id="set-persist"
           title="Persistence"
-          description="Notifications stay visible until you dismiss them."
+          description="Stays until you dismiss it"
           checked={draft.requireInteraction}
           onChange={(next) => patch({ requireInteraction: next })}
           disabled={!online}
         />
         <OptionRow
+          id="set-vibrate"
           title="Vibration"
-          description="Vibrate the device when a notification arrives."
+          description="The device vibrates"
           checked={draft.vibrate}
           onChange={(next) => patch({ vibrate: next })}
           disabled={!online}
           supported={capabilities.vibrate}
         />
         <OptionRow
+          id="set-preview"
           title="Preview"
-          description="Include the task description in the notification body."
+          description="Shows the task's description"
           checked={draft.showDescription}
           onChange={(next) => patch({ showDescription: next })}
           disabled={!online}
         />
         <OptionRow
+          id="set-mute"
           title="Mute sound"
-          description="Send notifications silently, with no chime."
+          description="Arrives without a chime"
           checked={draft.silent}
           onChange={(next) => patch({ silent: next })}
           disabled={!online}
           supported={capabilities.silent}
         />
         <OptionRow
+          id="set-snooze"
           title="Snooze button"
-          description="Add a “Snooze 10m” button to the notification (opens the app)."
+          description="“Snooze 10m”, which opens the app"
           checked={draft.snoozeAction}
           onChange={(next) => patch({ snoozeAction: next })}
           disabled={!online}
           supported={capabilities.actions}
         />
         <OptionRow
+          id="set-done-button"
           title="Mark done button"
-          description="Add a “Mark done” button to the notification (opens the app)."
+          description="“Mark done”, which opens the app"
           checked={draft.doneAction}
           onChange={(next) => patch({ doneAction: next })}
           disabled={!online}

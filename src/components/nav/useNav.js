@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, House, ListTodo, NotebookPen, Sun } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
+import { usePref } from "@/lib/device-prefs";
 import { gettingAround, NAV_LABELS, readHiddenViews, readNavOrder, shownPlaces, startPath, tagsPath, tagsShown, tasksPath } from "@/lib/navigation";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { isDueByToday, openTasks, tagCounts } from "@/lib/task-views";
@@ -88,15 +89,19 @@ export function useNavCounts() {
   });
   const { hidden } = useCalendarOrderState();
   const todayStart = useTodayStart();
+  const numbers = usePref("barNumbers") === "on";
 
   return useMemo(() => {
     const open = openTasks(tasks, hidden);
     return {
-      byPath: {
-        "/Today": open.filter((task) => isDueByToday(task, todayStart)).length,
-        "/Active": open.length,
-      },
+      // Settings → Appearance → "Numbers in the bar". A tag's own count stays.
+      byPath: numbers
+        ? {
+            "/Today": open.filter((task) => isDueByToday(task, todayStart)).length,
+            "/Active": open.length,
+          }
+        : {},
       tags: tagCounts(open, savedTags),
     };
-  }, [tasks, savedTags, hidden, todayStart]);
+  }, [tasks, savedTags, hidden, todayStart, numbers]);
 }

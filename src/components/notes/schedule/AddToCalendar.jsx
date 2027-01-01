@@ -38,20 +38,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { fromDateStr, toDateStr } from "@/lib/dates";
-import { alreadyOnCalendar, formatClock, parseClock, slotsAsTasks } from "@/lib/schedule";
+import { sayTime } from "@/lib/clock";
+import { alreadyOnCalendar, parseClock, slotsAsTasks } from "@/lib/schedule";
 import { findSimilarTasks } from "@/lib/similar-tasks";
 import { cn } from "@/lib/utils";
 import { endsNextDay } from "../../../../backend/lib/task-times.js";
 
 const dayLabel = (date) => format(fromDateStr(date), "EEE, MMM d");
-const timeLabel = (time) => formatClock(parseClock(time) ?? 0);
 /** "11:00 PM – 7:00 AM (next day)", or "no time". */
 const taskTimes = (task) => {
   if (!task.task_time) return "no time";
   const start = parseClock(task.task_time) ?? 0;
   const end = task.task_end_time ? parseClock(task.task_end_time) : null;
-  if (end == null) return timeLabel(task.task_time);
-  return `${timeLabel(task.task_time)} – ${timeLabel(task.task_end_time)}${endsNextDay(start, end) ? " (next day)" : ""}`;
+  if (end == null) return sayTime(task.task_time);
+  return `${sayTime(task.task_time)} – ${sayTime(task.task_end_time)}${endsNextDay(start, end) ? " (next day)" : ""}`;
 };
 /** "Wed, Dec 23", or "Dec 23 to 26" for a schedule that covers several days. */
 const daysLabel = (from, to) => {

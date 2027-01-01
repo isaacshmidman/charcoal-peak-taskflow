@@ -44,6 +44,35 @@ const collapsed = (el) => el.className.includes("grid-rows-[0fr]");
 const hiddenFromTree = (el) => el.hasAttribute("inert") || el.getAttribute("aria-hidden") === "true";
 
 describe("SubtaskList", () => {
+  // Which tasks were left open is kept on the device.
+  beforeEach(() => localStorage.clear());
+
+  it("has nothing at all for a task with no parts, and stays open where it was left open", () => {
+    const empty = render(<SubtaskList {...baseProps} subtasks={[]} />);
+    expect(empty.container.innerHTML).toBe("");
+    empty.unmount();
+
+    const first = render(<SubtaskList {...baseProps} subtasks={[sub("s1", "child")]} />);
+    fireEvent.click(screen.getByText(/subtasks/i));
+    first.unmount();
+    const again = render(<SubtaskList {...baseProps} subtasks={[sub("s1", "child")]} />);
+    expect(collapsed(inner(again.container))).toBe(false);
+  });
+
+  it("adds parts from a box in place: Enter adds and keeps it, Escape leaves", () => {
+    const onAddPart = vi.fn();
+    render(<SubtaskList {...baseProps} onAddPart={onAddPart} subtasks={[sub("s1", "child")]} />);
+    fireEvent.click(screen.getByText(/subtasks/i));
+    fireEvent.click(screen.getByRole("button", { name: "Add subtask" }));
+    const box = screen.getByRole("textbox", { name: "New subtask of Parent" });
+    fireEvent.change(box, { target: { value: "  Tape " } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onAddPart).toHaveBeenCalledWith(baseProps.task, "Tape");
+    expect(box).toHaveProperty("value", "");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("keeps the section in the tree while a removed row animates out", () => {
     const { container, rerender } = render(
       <SubtaskList {...baseProps} subtasks={[sub("s1", "only child")]} />

@@ -28,7 +28,7 @@ import {
   setCalendarOrder,
   setHiddenOnNonCalendarPages,
 } from "@/lib/calendar-order";
-import { ReorderButtons, SettingsSection } from "./parts";
+import { DeviceHeading, ReorderButtons, SettingsSection } from "./parts";
 
 export default function CalendarOrderSection() {
   const { data: tasksForCalendars = [] } = useQuery({
@@ -69,9 +69,12 @@ export default function CalendarOrderSection() {
   if (orderedCalendars.length === 0) return null;
 
   return (
+    <div className="space-y-4">
+    <DeviceHeading />
     <SettingsSection
+      id="set-calendar-order"
       label="Calendar order"
-      footnote="The order used when you sort by calendar. The eye hides a calendar's tasks on Today, All Tasks and the other lists; the Calendar page has its own filter."
+      footnote="The eye hides a calendar's tasks on the list pages."
     >
       <div className="ds-list">
         {orderedCalendars.map((c, idx) => {
@@ -113,5 +116,6 @@ export default function CalendarOrderSection() {
         })}
       </div>
     </SettingsSection>
+    </div>
   );
 }

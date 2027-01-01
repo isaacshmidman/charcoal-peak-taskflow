@@ -163,3 +163,33 @@ export function layoutTimedTasks(tasks, fromNightBefore = []) {
   }
   return out;
 }
+
+/**
+ * The empty stretch at a moment, when it lies between two things: from where
+ * the last one ended to where the next begins. Null on top of something, and
+ * before the first or after the last.
+ *
+ * @param {Array<{ startMin: number, endMin: number }>} laidOut
+ * @param {number} minutes
+ * @returns {{ start: number, end: number } | null}
+ */
+export function gapAt(laidOut, minutes) {
+  let start = -1;
+  let end = DAY + 1;
+  for (const { startMin, endMin } of laidOut) {
+    if (startMin <= minutes && endMin > minutes) return null;
+    if (endMin <= minutes) start = Math.max(start, endMin);
+    else end = Math.min(end, startMin);
+  }
+  return start < 0 || end > DAY ? null : { start, end };
+}
+
+/**
+ * How long a stretch is, in words: "45 min", "2 hr", "1 hr 30 min".
+ * @param {number} minutes
+ */
+export function sayLength(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours && `${hours} hr`, (rest || !hours) && `${rest} min`].filter(Boolean).join(" ");
+}

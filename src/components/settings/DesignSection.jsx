@@ -10,15 +10,15 @@ import { changeDesign, chosenDesign } from "@/lib/design";
 import { SettingRow, SettingsSection } from "./parts";
 
 const SAYS = {
-  mountain: "“Before the mountain” is Zephyrly as it was until December 2026: the sidebar, the plain pages and their colours. Your tasks and notes are the same in both, and you can change back here any time.",
-  earlier: "This is Zephyrly from before the mountain. Your tasks and notes are the same in both, and you can change back here any time.",
+  mountain: "“Before the mountain” is the older look, with the same tasks.",
+  earlier: "Your tasks and notes are the same in both.",
 };
 
 export default function DesignSection() {
   const [refused, setRefused] = useState(false);
   const design = chosenDesign();
   return (
-    <SettingsSection label="Design" footnote={refused ? "This browser won't keep settings for the site, so the design can't be changed here." : SAYS[design]}>
+    <SettingsSection id="set-design" label="Design" footnote={refused ? "This browser won't keep settings, so the design can't change." : SAYS[design]}>
       <div className="ds-list">
         <SettingRow label="Show Zephyrly">
           <Select value={design} onValueChange={(next) => { if (next) setRefused(!changeDesign(next)); }}>

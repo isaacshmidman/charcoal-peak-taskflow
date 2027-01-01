@@ -17,6 +17,8 @@ export interface MockState {
   aiConnectRequests?: Record<string, EntityRecord>;
   /** How Home is arranged: [{ id, size }]. Left out = never arranged. */
   homeLayout?: EntityRecord[] | null;
+  /** Reminders are off unless a test says otherwise. */
+  notificationSettings?: Record<string, unknown>;
   /** How the mountain is arranged: { tags, spots }. Left out = never arranged. */
   worldLayout?: EntityRecord | null;
   /** How this person gets around. The links along the top when left out, which is what most of these tests press. */
@@ -99,6 +101,7 @@ export async function installMockBackend(page: Page, initialState: MockState = {
             aiActivity: state.aiActivity ?? [],
             aiConnectRequests: state.aiConnectRequests ?? {},
             homeLayout: state.homeLayout ?? null,
+            notificationSettings: state.notificationSettings,
             worldLayout: state.worldLayout ?? null,
             billing: state.billing,
             serverStatus: state.serverStatus,

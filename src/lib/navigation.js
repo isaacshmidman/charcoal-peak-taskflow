@@ -59,6 +59,20 @@ export const TASKS_VIEW_OPTIONS = [
   { value: "completed", label: "Completed", path: "/Completed" },
 ];
 
+/**
+ * The view Tasks was last looked at in, the list or the board: "Tasks" leads
+ * back to it. Completed is looked at and left, so it isn't kept.
+ */
+export const LAST_TASKS_VIEW_KEY = "lastTasksView";
+const KEPT_VIEWS = ["/Active", "/Groupings"];
+
+/** @param {string} pathname  the page now open */
+export function rememberTasksView(pathname) {
+  if (!KEPT_VIEWS.includes(pathname) || read(LAST_TASKS_VIEW_KEY) === pathname) return;
+  try { window.localStorage.setItem(LAST_TASKS_VIEW_KEY, pathname); } catch { /* the chosen view, then */ }
+  window.dispatchEvent(new Event("navOrderChanged"));
+}
+
 /** @param {unknown} value @returns {"list" | "board" | "completed"} */
 export function sanitizeTasksView(value) {
   return /** @type {any} */ (TASKS_VIEW_OPTIONS.find((option) => option.value === value)?.value || "list");
@@ -218,19 +232,24 @@ export function saveStartSettings(change) {
   try {
     window.localStorage.setItem("defaultNav", start);
     window.localStorage.setItem(TASKS_VIEW_KEY, tasksView);
+    // A view just chosen in Settings is where Tasks opens next.
+    if (change.tasksView) window.localStorage.removeItem(LAST_TASKS_VIEW_KEY);
   } catch { /* storage refused: the choice lasts for this visit only */ }
   window.dispatchEvent(new Event("navOrderChanged"));
   return { start, tasksView };
 }
 
 /**
- * The address of Tasks as the person set it to open: the chosen view, or,
- * if that view is off, the first of its views that is on.
+ * The address of Tasks: the list or the board, whichever was looked at last;
+ * before either has been, the view chosen for it in Settings. If that view
+ * is off, the first of its views that is on.
  */
 export function tasksPath() {
   const { tasksView } = readStartSettings();
-  const chosen = TASKS_VIEW_OPTIONS.find((option) => option.value === tasksView)?.path || "/Active";
+  const last = read(LAST_TASKS_VIEW_KEY);
   const hidden = readHiddenViews();
+  const chosen = (last && KEPT_VIEWS.includes(last) && isViewShown(last, hidden) && last)
+    || TASKS_VIEW_OPTIONS.find((option) => option.value === tasksView)?.path || "/Active";
   if (isViewShown(chosen, hidden)) return chosen;
   return shownTaskViews(hidden)[0]?.path || chosen;
 }

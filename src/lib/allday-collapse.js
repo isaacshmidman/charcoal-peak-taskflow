@@ -13,7 +13,7 @@
  */
 
 /** Rows kept visible while collapsed. */
-export const COLLAPSED_ALLDAY_VISIBLE = 2;
+export const COLLAPSED_ALLDAY_VISIBLE = 3;
 
 /**
  * @param {number} count how many all-day tasks the cell holds

@@ -1,10 +1,24 @@
 import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
+import { useBackCloses } from "@/hooks/useBackCloses"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
-const AlertDialog = AlertDialogPrimitive.Root
+/**
+ * Radix's Root, with the browser's Back closing it (hooks/useBackCloses.js).
+ * @param {import("react").ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Root>} props
+ */
+function AlertDialog({ open, defaultOpen = false, onOpenChange, ...props }) {
+  const [own, setOwn] = React.useState(defaultOpen)
+  const isOpen = open ?? own
+  const change = (next) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
+  useBackCloses(isOpen, () => change(false))
+  return <AlertDialogPrimitive.Root {...props} open={isOpen} onOpenChange={change} />
+}
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger
 

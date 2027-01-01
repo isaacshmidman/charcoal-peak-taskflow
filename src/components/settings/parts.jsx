@@ -43,15 +43,25 @@ export function SettingsSection({ label, hint, footnote, children, className, id
 }
 
 /** One setting on a `.ds-list`: its name (and a hint) left, its control right. */
-export function SettingRow({ label, hint, children, className, htmlFor }) {
+export function SettingRow({ id, label, hint, children, className, htmlFor }) {
   const Name = htmlFor ? "label" : "p";
   return (
-    <div className={cn("flex min-h-[3.25rem] items-center justify-between gap-4 px-4 py-2.5", className)}>
+    <div id={id} className={cn("flex min-h-[3.25rem] items-center justify-between gap-4 px-4 py-2.5", className)}>
       <div className="min-w-0">
         <Name htmlFor={htmlFor} className="block text-sm font-medium text-ink-900 dark:text-ink-100">{label}</Name>
         {hint ? <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{hint}</p> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** The heading over what is kept here and not with the account. */
+export function DeviceHeading({ id }) {
+  return (
+    <div id={id} className="px-1">
+      <h2 className="text-base font-semibold text-ink-900 dark:text-ink-100">On this device</h2>
+      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">Your other devices keep their own.</p>
     </div>
   );
 }
@@ -67,7 +77,7 @@ export function SettingsLink({ icon: Icon, label, subtitle, onClick }) {
       {Icon ? <Icon className="h-5 w-5 shrink-0 text-ink-500 dark:text-ink-400" /> : null}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{label}</p>
-        {subtitle ? <p className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-0.5 truncate text-[13px] text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
       </div>
       <ChevronRight className="h-4 w-4 shrink-0 text-ink-300 dark:text-ink-600 [.land_&]:text-current [.land_&]:opacity-60" />
     </button>

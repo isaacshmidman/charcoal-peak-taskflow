@@ -12,9 +12,12 @@
  * land — computed by the same timedDropTarget the drop uses, so the
  * outline the views draw can't disagree with what gets saved.
  *
+ * Dropped with Alt (Option) held, the card leaves the first where it is and
+ * asks for a copy.
+ *
  * Read-only calendar items never move (see isReadOnlyTask).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PointerSensor,
   TouchSensor,
@@ -26,6 +29,7 @@ import {
   parseTaskTime,
 } from "@/lib/sort-helpers";
 import { isReadOnlyTask } from "@/lib/task-filters";
+import { readPref } from "@/lib/device-prefs";
 import { endsNextDay, taskEnd } from "../../../backend/lib/task-times.js";
 
 const SNAP_MINUTES = 15;
@@ -55,10 +59,10 @@ export function timedDropTarget({ activeTop, dropTop, hourHeight = 44, task }) {
 }
 
 /** The drop target for a dnd-kit event over a timed column, or null. */
-function targetFor(event) {
+function targetFor(event, carried) {
   const over = event.over;
   const data = over?.data?.current;
-  const task = event.active?.data?.current?.task;
+  const task = event.active?.data?.current?.task || carried;
   if (!over || !task || data?.kind !== "timed") return null;
   const target = timedDropTarget({
     activeTop: event.active.rect?.current?.translated?.top,
@@ -70,9 +74,9 @@ function targetFor(event) {
 }
 
 /**
- * @param {{ onMove: (task: any, patch: Record<string, string>) => void }} options
+ * @param {{ onMove: (task: any, patch: Record<string, string>, how: { copy: boolean }) => void }} options
  *   Every drop lands here as the fields to change; the page applies them
- *   and offers Undo.
+ *   and offers Undo. `copy`: to a copy, leaving the task where it is.
  */
 export function useCalendarDnd({ onMove }) {
   const sensors = useSensors(
@@ -85,10 +89,36 @@ export function useCalendarDnd({ onMove }) {
   // { dateStr, start, end } while over a timed column; null otherwise.
   const [dropPreview, setDropPreview] = useState(null);
   const initialOverlayWidthRef = useRef(null);
+  // Turning to another month takes the card that was picked up off the
+  // page, and dnd-kit forgets what it was carrying: remember it here.
+  const carriedRef = useRef(null);
+  // Alt or Option held: the drop makes a copy.
+  const [copying, setCopying] = useState(false);
+  const copyRef = useRef(false);
+  const setCopy = (on) => {
+    copyRef.current = on;
+    setCopying(on);
+  };
+
+  useEffect(() => {
+    if (!activeTask) return undefined;
+    const heard = (e) => {
+      // Alt let go on its own would otherwise open the browser's menu.
+      if (e.key === "Alt") e.preventDefault();
+      setCopy(e.altKey);
+    };
+    const events = ["keydown", "keyup", "pointermove", "pointerup"];
+    events.forEach((name) => window.addEventListener(name, heard, true));
+    return () => events.forEach((name) => window.removeEventListener(name, heard, true));
+  }, [activeTask]);
 
   const handleDragStart = (event) => {
+    setCopy(Boolean(event.activatorEvent?.altKey));
     const t = event.active?.data?.current?.task;
+    carriedRef.current = t || null;
     if (t) setActiveTask(t);
+    // A finger can't see what it holds: the same short buzz as a tick says it lifted.
+    if (t && event.activatorEvent?.type?.startsWith("touch") && readPref("motion") !== "less") navigator.vibrate?.(8);
     // Remember the dragged card's original rendered width so the overlay can
     // snap back to it when hovering over a non-calendar-section droppable.
     const rect = event.active?.rect?.current?.initial;
@@ -111,7 +141,7 @@ export function useCalendarDnd({ onMove }) {
   // Fires on every pointer move during a drag; state only changes when the
   // landing slot does.
   const handleDragMove = (event) => {
-    const next = targetFor(event);
+    const next = targetFor(event, carriedRef.current);
     setDropPreview((prev) =>
       prev === next || (prev && next && prev.dateStr === next.dateStr && prev.start === next.start && prev.end === next.end)
         ? prev
@@ -125,34 +155,35 @@ export function useCalendarDnd({ onMove }) {
     setDropPreview(null);
     initialOverlayWidthRef.current = null;
     const over = event.over;
-    const task = event.active?.data?.current?.task;
+    const task = event.active?.data?.current?.task || carriedRef.current;
     if (!over || !task) return;
     // Cards for read-only items aren't draggable; this is the backstop.
     if (isReadOnlyTask(task)) return;
+    const how = { copy: copyRef.current };
     const overData = over.data?.current || {};
     const kind = overData.kind;
 
     if (kind === "allday") {
       const patch = { task_time: "", task_end_time: "" };
       if (overData.dateStr !== task.due_date) patch.due_date = overData.dateStr;
-      onMove(task, patch);
+      onMove(task, patch, how);
       return;
     }
 
     if (kind === "timed") {
-      const target = targetFor(event);
+      const target = targetFor(event, task);
       if (!target) return;
       onMove(task, {
         due_date: target.dateStr,
         task_time: minutesToTaskTime(target.start),
         task_end_time: minutesToTaskTime(target.end),
-      });
+      }, how);
       return;
     }
 
     if (kind === "day") {
       if (overData.dateStr !== task.due_date) {
-        onMove(task, { due_date: overData.dateStr });
+        onMove(task, { due_date: overData.dateStr }, how);
       }
     }
   };
@@ -167,6 +198,7 @@ export function useCalendarDnd({ onMove }) {
   return {
     sensors,
     activeTask,
+    copying: Boolean(activeTask) && copying,
     overlayWidth,
     dropPreview,
     handleDragStart,

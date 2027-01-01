@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { findsFor } from "./fetch";
+import { countFetch, fetchesOn, findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "./fetch";
 
 const todayStart = new Date(2026, 11, 16);
 const priorities = [{ id: "high", name: "High", order: 1 }, { id: "low", name: "Low", order: 2 }];
@@ -27,6 +27,24 @@ describe("what the dog brings", () => {
     expect(finds([])).toEqual([]);
   });
 
+  it("leaves what was told not today, while it stays moved", () => {
+    setNotToday("2026-12-16", "a");
+    const bring = (a) => findsFor({ tasks: [a, task("b")], priorities, todayStart, minutes: 620, skip: notToday("2026-12-16") }).map((f) => f.task.id);
+    expect(bring(task("a", { due_date: "2026-12-17" }))).toEqual(["b"]);
+    // Undone, so back on its own day: it may be brought again.
+    expect(bring(task("a"))).toEqual(["a", "b"]);
+    expect([...notToday("2026-12-17")]).toEqual([]);
+  });
+
+  it("knows a quick one: short, with no parts and no long notes", () => {
+    const all = [task("plain"), task("parts"), task("part", { parent_id: "parts" })];
+    expect(isQuick(all[0], all)).toBe(true);
+    expect(isQuick(all[1], all)).toBe(false);
+    expect(isQuick(task("long notes", { description: "x".repeat(200) }), all)).toBe(false);
+    expect(isQuick(task("call", { task_time: "9:00AM", task_end_time: "9:10AM" }), all)).toBe(true);
+    expect(isQuick(task("workshop", { task_time: "9:00AM", task_end_time: "11:00AM" }), all)).toBe(false);
+  });
+
   it("says why, in the person's own words for what matters", () => {
     const why = (extra, minutes) => finds([task("t", extra)], minutes)[0].why;
     expect(why({ task_time: "11:00AM" })).toBe("It's at 11:00, 40 minutes from now.");
@@ -39,5 +57,35 @@ describe("what the dog brings", () => {
     expect(why({ due_date: "2026-12-17" })).toBe("It's due tomorrow. You'd be ahead.");
     expect(why({ due_date: "2026-12-18" })).toBe("It's due Friday. You'd be ahead.");
     expect(why({ due_date: "" })).toBe("It has no date, so today is as good as any.");
+  });
+});
+
+describe("sent away", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("twice in a day stays at home until the next", () => {
+    sendAway("2026-12-16", "a");
+    expect(sentEnough("2026-12-16").has("a")).toBe(false);
+    sendAway("2026-12-16", "b");
+    sendAway("2026-12-16", "a");
+    expect([...sentEnough("2026-12-16")]).toEqual(["a"]);
+    expect(sentEnough("2026-12-17").size).toBe(0);
+    // A new day starts the count again.
+    sendAway("2026-12-17", "a");
+    expect(sentEnough("2026-12-17").size).toBe(0);
+  });
+});
+
+describe("what waits on somebody, and how often it has been", () => {
+  it("is never brought, however the tag is typed", () => {
+    expect(order([task("a", { tags: ["Waiting"] }), task("b", { tags: ["home"] })])).toEqual(["b"]);
+  });
+
+  it("counts the fetches of one day", () => {
+    localStorage.clear();
+    countFetch("2026-12-16");
+    countFetch("2026-12-16");
+    expect(fetchesOn("2026-12-16")).toBe(2);
+    expect(fetchesOn("2026-12-17")).toBe(0);
   });
 });

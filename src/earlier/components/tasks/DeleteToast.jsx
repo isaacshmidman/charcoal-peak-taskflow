@@ -12,9 +12,9 @@ import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 
 let _setToast = null;
 
-/** @param {{ label: string, onUndo?: (() => void) | null, hideUndo?: boolean, duration?: number }} toast */
-export function showDeleteToast({ label, onUndo, hideUndo = false, duration = 3000 }) {
-  if (_setToast) _setToast({ label, onUndo, hideUndo: hideUndo || !onUndo, duration, id: Date.now() });
+/** @param {{ label: string, onUndo?: (() => void) | null, hideUndo?: boolean, duration?: number, action?: { label: string, run: () => void } | null }} toast */
+export function showDeleteToast({ label, onUndo, hideUndo = false, duration = 3000, action = null }) {
+  if (_setToast) _setToast({ label, onUndo, hideUndo: hideUndo || !onUndo, duration, action, id: Date.now() });
 }
 
 export default function DeleteToast() {
@@ -62,6 +62,14 @@ export default function DeleteToast() {
                 data-testid="delete-toast-undo"
               >
                 Undo
+              </button>
+            )}
+            {toast.action && (
+              <button
+                onClick={() => { setToast(null); toast.action.run(); }}
+                className="text-[13px] font-semibold text-sun-400 hover:text-sun-300 transition-colors shrink-0"
+              >
+                {toast.action.label}
               </button>
             )}
           </motion.div>

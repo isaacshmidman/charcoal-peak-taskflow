@@ -1,5 +1,6 @@
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useDeletedTasks } from "@/hooks/useDeletedTasks";
+import { lightRow } from "@/lib/light-row";
 
 /**
  * Truncate a title for inclusion in toast copy (max 50 chars).
@@ -17,16 +18,16 @@ export function truncateToastTitle(title) {
 export function formatDeleteLabel({ scenario, title = "", count = 0 }) {
   const t = truncateToastTitle(title);
   switch (scenario) {
-    case "task_single": return `Task "${t}" was deleted`;
+    case "task_single": return `“${t}” deleted`;
     case "task_bulk": return `${count} tasks deleted`;
-    case "subtask_single": return `Subtask "${t}" was deleted`;
-    case "recurring_instance": return `Recurring instance of "${t}" deleted`;
-    case "recurring_series": return `Recurring series "${t}" deleted`;
-    case "restore_single": return `"${t}" restored`;
+    case "subtask_single": return `“${t}” deleted`;
+    case "recurring_instance": return `“${t}” deleted, this time only`;
+    case "recurring_series": return `“${t}” and its repeats deleted`;
+    case "restore_single": return `“${t}” restored`;
     case "restore_bulk": return `${count} tasks restored`;
-    case "permanent_single": return `"${t}" permanently deleted`;
-    case "permanent_bulk": return `${count} tasks permanently deleted`;
-    default: return t ? `"${t}" was deleted` : "Deleted";
+    case "permanent_single": return `“${t}” deleted for good`;
+    case "permanent_bulk": return `${count} tasks deleted for good`;
+    default: return t ? `“${t}” deleted` : "Deleted";
   }
 }
 
@@ -94,13 +95,13 @@ export function restoring(deletedTaskId) {
  *   createTask: (data: TaskCreateInput) => Promise<TaskRecord | undefined>,
  *   permanentlyDelete?: (id: string) => Promise<unknown>,
  * }} options
+ * @returns {Promise<string | undefined>}  the restored task's new id
  */
 export async function restoreDeletionSnapshot({ task, subtasks = [], deletedRecordId }, { createTask, permanentlyDelete }) {
-  if (!task || !createTask) return;
+  if (!task || !createTask) return undefined;
 
   if (task.parent_id) {
-    await createTask(buildTaskPayload(task, restoring(task.id)));
-    return;
+    return (await createTask(buildTaskPayload(task, restoring(task.id))))?.id;
   }
 
   const restoredTask = await createTask(buildTaskPayload(task, restoring(task.id)));
@@ -115,6 +116,7 @@ export async function restoreDeletionSnapshot({ task, subtasks = [], deletedReco
   if (deletedRecordId && permanentlyDelete) {
     await permanentlyDelete(deletedRecordId);
   }
+  return restoredParentId;
 }
 
 /**
@@ -125,9 +127,11 @@ export async function restoreDeletionSnapshot({ task, subtasks = [], deletedReco
  * }} options
  */
 export async function restoreDeletionSnapshots(deletions, { createTask, permanentlyDelete }) {
+  const ids = [];
   for (const deletion of deletions) {
-    await restoreDeletionSnapshot(deletion, { createTask, permanentlyDelete });
+    ids.push(await restoreDeletionSnapshot(deletion, { createTask, permanentlyDelete }));
   }
+  return ids;
 }
 
 /**
@@ -155,7 +159,13 @@ export function useDeleteWithUndo(deleteTask, createTask) {
 
     showDeleteToast({
       label,
-      onUndo: () => restoreDeletionSnapshots([deletion], { createTask, permanentlyDelete }),
+      undone: `“${truncateToastTitle(task.title || "Untitled task")}” is back`,
+      onUndo: async () => {
+        const [id] = await restoreDeletionSnapshots([deletion], { createTask, permanentlyDelete });
+        // A part is shown where it is; folded away, its task is.
+        lightRow(id);
+        if (task.parent_id) lightRow(task.parent_id, { scroll: false });
+      },
     });
 
     return deletion;
@@ -176,7 +186,8 @@ export function useDeleteWithUndo(deleteTask, createTask) {
     const defaultLabel = formatDeleteLabel({ scenario: "task_bulk", count: tasks.length });
     showDeleteToast({
       label: label || defaultLabel,
-      onUndo: () => restoreDeletionSnapshots(deletions, { createTask, permanentlyDelete }),
+      undone: tasks.length === 1 ? `“${truncateToastTitle(tasks[0].title || "Untitled task")}” is back` : `${tasks.length} tasks are back`,
+      onUndo: async () => lightRow(await restoreDeletionSnapshots(deletions, { createTask, permanentlyDelete })),
     });
 
     return deletions;

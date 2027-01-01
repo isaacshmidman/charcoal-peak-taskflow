@@ -14,18 +14,18 @@ const collapsedHeight = (n) =>
 
 describe("canCollapseAllDay", () => {
   it("does not collapse when only one row would be hidden", () => {
-    // Three tasks: 2 shown + a button was 84px against 78px expanded.
-    expect(canCollapseAllDay(3)).toBe(false);
+    // Four tasks: 3 shown + a button was 102px against 104px expanded.
+    expect(canCollapseAllDay(4)).toBe(false);
   });
 
   it("does not collapse when there is nothing to hide", () => {
     expect(canCollapseAllDay(0)).toBe(false);
     expect(canCollapseAllDay(1)).toBe(false);
-    expect(canCollapseAllDay(2)).toBe(false);
+    expect(canCollapseAllDay(3)).toBe(false);
   });
 
   it("collapses once two or more rows would be hidden", () => {
-    expect(canCollapseAllDay(4)).toBe(true);
+    expect(canCollapseAllDay(5)).toBe(true);
     expect(canCollapseAllDay(9)).toBe(true);
   });
 

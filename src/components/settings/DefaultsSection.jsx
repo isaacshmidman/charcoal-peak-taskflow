@@ -1,24 +1,27 @@
 // @ts-nocheck
 /**
  * @file The Appearance page: how Zephyrly looks, how it opens, and the
- * order of its places.
+ * order of its places. Five short groups, then two things for the whole page.
  *
- *   Design                today's Zephyrly, or the one before the mountain
  *   Theme                 four views of the hills (ThemeCards.jsx)
- *   Getting around        by the mountain, or by links along the top
- *   When Zephyrly opens   the page it starts on, and the view each place
- *                         with more than one view (Tasks, Calendar) opens in
- *   Places and views      which pages are on, and the navigation's
- *                         order (which is also the phone's). Tasks' three views
- *                         sit under it, each with its own switch.
+ *   Reading               text size, rows, clock, week (ReadingSection.jsx)
+ *   Lists and keys        single-key shortcuts, numbers in the bar
+ *   Movement and sound    move less, the sound, the climb and its weather,
+ *                         and the climber and the dog, folded (LookSection.jsx)
+ *   Places                how to get around, where it opens and in which view,
+ *                         which pages are on and in what order (which is also
+ *                         the phone's). Tasks' three views sit under it.
+ *   Put it all back       every choice here as it came, with Undo
+ *   Design                today's Zephyrly, or the one before the mountain
  *
  * All of it is kept on this device (localStorage), so a phone and a
  * laptop can each open their own way. The theme goes through
  * ThemeProvider; the start page and Tasks' view through lib/navigation,
  * which tells the navigation at once; the calendar's view is the
- * `defaultCalendarView` key the Calendar page reads when it opens.
+ * `defaultCalendarView` key the Calendar page reads when it opens. Every
+ * change can be taken back with z (appearanceReset.js).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   HIDEABLE_VIEWS,
@@ -37,16 +40,22 @@ import {
   shownPlaces,
   shownTaskViews,
 } from "@/lib/navigation";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import DesignSection from "./DesignSection";
+import { CHOICES, Choice, Toggle } from "./ReadingSection";
 import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
+import { APPEARANCE_RESET, changeAppearance, putAppearanceBack } from "./appearanceReset";
+import { Button } from "@/components/ui/button";
+import { useTheme } from "@/lib/ThemeProvider";
 import { useSky } from "@/hooks/useSky";
-import { fullClock } from "@/lib/day-picture";
+import { sayMinutes } from "@/lib/clock";
+import { usePref } from "@/lib/device-prefs";
 import { airShown, climbShown, setAirShown, setClimbShown } from "@/lib/climb/shown";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
 import LookSection from "./LookSection";
-import { ReorderButtons, SettingRow, SettingsSection, settingsHint, settingsTag } from "./parts";
+import { DeviceHeading, ReorderButtons, SettingRow, SettingsSection, settingsTag } from "./parts";
 
 /** How many places fit on the phone's tab bar (components/nav/PhoneTabs.jsx). */
 const PHONE_TABS = 3;
@@ -77,10 +86,8 @@ function getSavedCalendarView() {
 
 /** What "With the day" goes by today, on the person's own clock. */
 function sunSays({ sunrise, sunset, always }) {
-  const today = always
-    ? `The sun ${always === "day" ? "doesn't set" : "doesn't rise"} there today.`
-    : `Today it rises at about ${fullClock(Math.round(sunrise))} and sets at about ${fullClock(Math.round(sunset))}.`;
-  return `The sky follows the real sun, worked out from this device's time zone. ${today}`;
+  if (always) return `The sun ${always === "day" ? "doesn't set" : "doesn't rise"} where you are today.`;
+  return `With the day: the sun is up from ${sayMinutes(sunrise)} to ${sayMinutes(sunset)}.`;
 }
 
 export default function DefaultsSection() {
@@ -90,6 +97,8 @@ export default function DefaultsSection() {
   const [start, setStart] = useState(readStartSettings);
   const [around, setAround] = useState(gettingAround);
   const byMountain = around === "mountain";
+  /** @param {string} what @param {{ start?: string, tasksView?: string }} change */
+  const saveStart = (what, change) => changeAppearance(what, () => setStart(saveStartSettings(change)));
 
   // Pages turned on or off. A change that would leave nothing on isn't
   // offered (its switch is disabled), and saveHiddenViews refuses it too.
@@ -97,7 +106,15 @@ export default function DefaultsSection() {
   const setShown = (paths, on) => {
     const next = on ? hidden.filter((path) => !paths.includes(path)) : [...new Set([...hidden, ...paths])];
     if (allOff(next)) return;
+    const before = hidden;
     setHidden(saveHiddenViews(next));
+    if (!on) {
+      const path = paths.length === 1 ? paths[0] : "/Active";
+      showDeleteToast({
+        label: `“${NAV_LABELS[path]}” is only hidden, not deleted`,
+        onUndo: () => setHidden(saveHiddenViews(before)),
+      });
+    }
   };
   const canTurnOff = (paths) => !allOff([...new Set([...hidden, ...paths])]);
 
@@ -112,6 +129,29 @@ export default function DefaultsSection() {
   const [climb, setClimb] = useState(climbShown);
   const [air, setAir] = useState(airShown);
   const [calendarView, setCalendarView] = useState(getSavedCalendarView);
+  const theme = useTheme();
+  // The clock chosen below is the one the sun's times are written with.
+  usePref("clock");
+
+  // Everything put back (or the putting back undone): read it all again.
+  useEffect(() => {
+    const again = () => {
+      setNavOrder(readNavOrder());
+      setHidden(readHiddenViews());
+      setStart(readStartSettings());
+      setAround(gettingAround());
+      setClimb(climbShown());
+      setAir(airShown());
+      setCalendarView(getSavedCalendarView());
+    };
+    window.addEventListener(APPEARANCE_RESET, again);
+    return () => window.removeEventListener(APPEARANCE_RESET, again);
+  }, []);
+
+  const putBack = () => {
+    const undo = putAppearanceBack(theme);
+    showDeleteToast(undo ? { label: "Appearance is back to how it came", onUndo: undo } : { label: "Everything here is already as it came" });
+  };
 
   const moveNav = (idx, dir) => {
     const reordered = [...navOrder];
@@ -119,31 +159,63 @@ export default function DefaultsSection() {
     if (newIdx < 0 || newIdx >= reordered.length) return;
     [reordered[idx], reordered[newIdx]] = [reordered[newIdx], reordered[idx]];
     setNavOrder(reordered);
-    try { localStorage.setItem("navOrder", JSON.stringify(reordered)); } catch { /* lasts for this visit */ }
-    window.dispatchEvent(new Event("navOrderChanged"));
+    changeAppearance("Order of places", () => {
+      try { localStorage.setItem("navOrder", JSON.stringify(reordered)); } catch { /* lasts for this visit */ }
+      window.dispatchEvent(new Event("navOrderChanged"));
+    });
   };
 
   const saveCalendarView = (value) => {
     const next = CALENDAR_VIEWS.some((view) => view.value === value) ? value : "month";
     setCalendarView(next);
-    try { localStorage.setItem("defaultCalendarView", next); } catch { /* lasts for this visit */ }
+    changeAppearance("Calendar opens as", () => {
+      try { localStorage.setItem("defaultCalendarView", next); } catch { /* lasts for this visit */ }
+    });
   };
 
   return (
     <>
-      <DesignSection />
+      <DeviceHeading />
 
-      <SettingsSection label="Theme" footnote={sunSays(sun)}>
+      <SettingsSection id="set-theme" label="Theme" footnote={sunSays(sun)}>
         <ThemeCards />
       </SettingsSection>
 
-      <SettingsSection
-        label="Getting around"
-        footnote={byMountain ? "Every page is a place on the mountain, and a button on each page takes you back out to it. Search and the go-to keys work from anywhere." : "The places are links along the top of the page, and tabs along the bottom on a phone. The mountain is still there, in search."}
-      >
+      <SettingsSection label="Reading">
         <div className="ds-list">
-          <SettingRow label="Get around by">
-            <Select value={around} onValueChange={(value) => { if (!value) return; saveGettingAround(value); setAround(value); setStart(readStartSettings()); }}>
+          {CHOICES.map((choice) => <Choice key={choice.pref} {...choice} />)}
+        </div>
+      </SettingsSection>
+
+      <SettingsSection label="Lists and keys">
+        <div className="ds-list">
+          <Toggle pref="singleKeys" />
+          <Toggle pref="barNumbers" />
+        </div>
+      </SettingsSection>
+
+      <SettingsSection label="Movement and sound">
+        <div className="ds-list">
+          <Toggle pref="motion" />
+          <Toggle pref="doneSound" />
+          <SettingRow id="set-climb" label="Show the climb">
+            <Switch checked={climb} onChange={(next) => { setClimb(next); changeAppearance("Show the climb", () => setClimbShown(next)); }} label="Show the climb" />
+          </SettingRow>
+          <SettingRow id="set-weather" label="Weather and seasons" hint="The weather gathers when things are late">
+            <Switch checked={air} onChange={(next) => { setAir(next); changeAppearance("Weather and seasons", () => setAirShown(next)); }} label="Weather and seasons" />
+          </SettingRow>
+        </div>
+        {climb && <LookSection />}
+      </SettingsSection>
+
+      <SettingsSection label="Places">
+        <div id="set-opens" className="ds-list">
+          <SettingRow
+            id="set-around"
+            label="Get around by"
+            hint={byMountain ? "Every page is a place on the mountain" : "Links along the top, or tabs along the bottom on a phone"}
+          >
+            <Select value={around} onValueChange={(value) => { if (!value) return; changeAppearance("Get around by", () => saveGettingAround(value)); setAround(value); setStart(readStartSettings()); }}>
               <SelectTrigger className="w-36" aria-label="Get around by">
                 <SelectValue />
               </SelectTrigger>
@@ -153,16 +225,8 @@ export default function DefaultsSection() {
               </SelectContent>
             </Select>
           </SettingRow>
-        </div>
-      </SettingsSection>
-
-      <SettingsSection
-        label="When Zephyrly opens"
-        footnote="Tasks and Calendar open in the view chosen here from the top of the page, the phone's tabs and the keyboard. The switch at the top of each page still changes the view."
-      >
-        <div className="ds-list">
-          <SettingRow label="Start page">
-            <Select value={startShown} onValueChange={(value) => setStart(saveStartSettings({ start: value }))}>
+          <SettingRow id="set-start" label="Start page">
+            <Select value={startShown} onValueChange={(value) => saveStart("Start page", { start: value })}>
               <SelectTrigger className="w-36" aria-label="Start page">
                 <SelectValue />
               </SelectTrigger>
@@ -174,8 +238,8 @@ export default function DefaultsSection() {
             </Select>
           </SettingRow>
           {taskViews.length > 1 && (
-            <SettingRow label="Tasks opens as">
-              <Select value={tasksViewShown} onValueChange={(value) => setStart(saveStartSettings({ tasksView: value }))}>
+            <SettingRow id="set-tasks-view" label="Tasks opens as">
+              <Select value={tasksViewShown} onValueChange={(value) => saveStart("Tasks opens as", { tasksView: value })}>
                 <SelectTrigger className="w-36" aria-label="Tasks opens as">
                   <SelectValue />
                 </SelectTrigger>
@@ -187,7 +251,7 @@ export default function DefaultsSection() {
               </Select>
             </SettingRow>
           )}
-          {isPlaceShown("/Calendar", hidden) && <SettingRow label="Calendar opens as">
+          {isPlaceShown("/Calendar", hidden) && <SettingRow id="set-calendar-view" label="Calendar opens as">
             <Select value={calendarView} onValueChange={saveCalendarView}>
               <SelectTrigger className="w-36" aria-label="Calendar opens as">
                 <SelectValue />
@@ -203,8 +267,10 @@ export default function DefaultsSection() {
       </SettingsSection>
 
       <SettingsSection
+        id="places"
+        className="scroll-mt-24 !mt-4"
         label="Places and views"
-        hint={`Turn off anything you don't use. It leaves the navigation, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
+        hint="Off leaves the bar and search; links to it still work."
       >
         <div className="ds-list" data-testid="nav-order">
           {navOrder.map((path, idx) => {
@@ -266,22 +332,11 @@ export default function DefaultsSection() {
         </div>
       </SettingsSection>
 
-      <SettingsSection
-        label="The climb"
-        footnote="Climb any task on the mountain, with a timer if you want one. Finishing things takes the climber up today's way, and camp, your range and expeditions are up there too. Turned off, all of that and the dog go away. The weather is what's late: it gathers as things pile up and clears as you do them. The season is your own, from this device's time zone."
-      >
-        <div className="ds-list">
-          <SettingRow label="Show the climb">
-            <Switch checked={climb} onChange={(next) => { setClimb(next); setClimbShown(next); }} label="Show the climb" />
-          </SettingRow>
-          <SettingRow label="Weather and seasons">
-            <Switch checked={air} onChange={(next) => { setAir(next); setAirShown(next); }} label="Weather and seasons" />
-          </SettingRow>
-        </div>
-      </SettingsSection>
-      {climb && <LookSection />}
+      <div id="set-reset">
+        <Button type="button" variant="outline" className="w-full" onClick={putBack}>Put it all back to how it came</Button>
+      </div>
 
-      <p className={settingsHint}>Everything on this page is kept on this device, so a phone and a laptop can each look and open their own way.</p>
+      <DesignSection />
     </>
   );
 }

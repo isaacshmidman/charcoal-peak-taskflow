@@ -11,6 +11,7 @@ import { ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { parseTaskTime } from "@/lib/sort-helpers";
+import { sayTime } from "@/lib/clock";
 
 // Generate all 15-min slots across a 24-hour day.
 export function generateTimeSlots() {
@@ -55,7 +56,7 @@ export function defaultEndTime(start) {
 }
 
 /** "9:00AM" → "9:00 AM", for reading. The stored value keeps no space. */
-export const spacedTime = (time) => String(time || "").replace(/\s*(AM|PM)$/i, " $1");
+export const spacedTime = (time) => sayTime(time);
 
 /**
  * @param {{
@@ -83,14 +84,14 @@ export default function TimeInput({ value, onChange, label = "Time", className, 
           type="button"
           aria-label={label}
           className={cn(
-            "flex h-9 items-center justify-between gap-2 rounded-lg border border-border-strong bg-surface-card px-3 text-sm tabular-nums text-foreground transition-[border-color,box-shadow] dark:bg-night-sunken",
+            "flex h-9 items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-border-strong bg-surface-card px-3 text-sm tabular-nums max-sm:gap-1 max-sm:px-2.5 text-foreground transition-[border-color,box-shadow] dark:bg-night-sunken",
             "focus:outline-none focus-visible:border-ink-900 focus-visible:ring-[3px] focus-visible:ring-ink-900/10 dark:focus-visible:border-sun-400 dark:focus-visible:ring-sun-400/20",
             "disabled:cursor-not-allowed disabled:opacity-50",
             className || "w-[7.25rem]",
             triggerClassName
           )}
         >
-          {spacedTime(value)}
+          {sayTime(value)}
           <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink-400 opacity-70 transition-transform dark:text-ink-500", open && "rotate-180")} />
         </button>
       </PopoverTrigger>
@@ -119,7 +120,7 @@ export default function TimeInput({ value, onChange, label = "Time", className, 
                   : "text-foreground hover:bg-selected focus-visible:bg-selected"
               )}
             >
-              {spacedTime(slot)}
+              {sayTime(slot)}
             </button>
           );
         })}

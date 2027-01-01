@@ -71,7 +71,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   const mock = await installMockBackend(page, { tasks, priorities, notes });
   await page.goto("/");
   await expect(page).toHaveURL(/\/Home$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)$|^Still up$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)$|^Still up\?$/);
   await expect(page.getByTestId("top-nav").getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await expect.poll(() => order(page)).toEqual(START);
 
@@ -163,7 +163,7 @@ test("Home is where the app opens, and each block shows and acts on real data", 
   await page.goBack();
   await expect(block(page, "notes").getByRole("listitem")).toHaveText([/Groceries/]);
   await block(page, "notes").getByRole("link", { name: /Groceries/ }).click();
-  await expect(page).toHaveURL(/\/Notes$/);
+  await expect(page).toHaveURL(/\/Notes\?note=/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notes");
 });
 

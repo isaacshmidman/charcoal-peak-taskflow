@@ -163,7 +163,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     form.task_type === "recurring" &&
     form.recurrence === "custom_days" &&
     (form.recurrence_days || []).length === 0;
-  const canSubmit = !isReadOnly && !!form.title.trim() && !!form.due_date && !zeroCustomDays;
+  const canSubmit = !isReadOnly && !!form.title.trim() && (!!form.due_date || form.task_type !== "recurring") && !zeroCustomDays;
 
   // ── Autosave ──────────────────────────────────────────────────────
   // Normalize the form into the persisted payload (recurrence cleanup;
@@ -195,7 +195,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // Autosave is for EDITS only. While creating, nothing is persisted until
   // the Create button runs commitAndClose — that's what makes Cancel able to
   // promise 'no task was created' rather than 'a task was created and removed'.
-  const { flush, reset } = useAutosave({ payload, valid: canSubmit && isEditMode, onSave: onSaveTask });
+  const { flush, reset, revert } = useAutosave({ payload, valid: canSubmit && isEditMode, onSave: onSaveTask });
 
   // Editing: autosave already wrote the fields, so this just flushes any
   // pending debounce and commits subtasks. Creating: this is the ONLY write —
@@ -292,7 +292,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
         ) : (
           <>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="task-form-cancel">
+            <Button type="button" variant="ghost" onClick={() => { revert(); onOpenChange(false); }} data-testid="task-form-cancel">
               Cancel
             </Button>
             <Button type="button" disabled={!canSubmit} onClick={commitAndClose} data-testid="task-form-submit">

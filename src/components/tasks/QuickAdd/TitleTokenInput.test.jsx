@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React, { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import TitleTokenInput from "./TitleTokenInput";
@@ -13,8 +14,9 @@ import TitleTokenInput from "./TitleTokenInput";
 const SAVED_TAGS = [{ id: "t1", name: "family" }];
 const GRAMMAR = { tags: true, priority: false };
 
-function Harness({ onEnter, initial = "" }) {
+function Harness({ onEnter, initial = "", onForm }) {
   const [form, setForm] = useState({ title: initial, tags: [] });
+  onForm?.(form);
   return (
     <TitleTokenInput
       form={form}
@@ -82,5 +84,37 @@ describe("TitleTokenInput — Enter finishes the form", () => {
     typeInto(input, "Buy milk");
 
     expect(() => fireEvent.keyDown(input, { key: "Enter" })).not.toThrow();
+  });
+});
+
+describe("TitleTokenInput — taking the tag being typed", () => {
+  const typed = (value) => {
+    let form;
+    render(<Harness onEnter={vi.fn()} onForm={(f) => { form = f; }} />);
+    const input = /** @type {HTMLInputElement} */ (screen.getByTestId("title"));
+    typeInto(input, value);
+    return { input, form: () => form };
+  };
+
+  it.each(["Tab", "Enter"])("%s takes a new tag, which the list names", (key) => {
+    const { input, form } = typed("Post it #errand");
+    expect(screen.getByText("new tag")).toBeTruthy();
+    fireEvent.keyDown(input, { key });
+    expect(form().tags).toEqual(["errand"]);
+    expect(input.value).toBe("Post it ");
+  });
+
+  it("a comma takes what was typed", () => {
+    const { input, form } = typed("Post it #fam");
+    fireEvent.change(input, { target: { value: "Post it #fam,", selectionStart: 13 } });
+    expect(form().tags).toEqual(["fam"]);
+    expect(input.value).toBe("Post it ");
+  });
+
+  it("offers nothing for a number", () => {
+    const { input, form } = typed("Fix issue #4");
+    expect(screen.queryByTestId("quickadd-autocomplete")).toBeNull();
+    fireEvent.change(input, { target: { value: "Fix issue #4 ", selectionStart: 13 } });
+    expect(form().title).toBe("Fix issue #4 ");
   });
 });

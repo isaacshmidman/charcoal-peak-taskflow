@@ -41,11 +41,18 @@ test("u unfolds it over the page, with every place and tag on it, and folds it a
   }
   await expect(places(page).getByRole("link", { name: /^Calendar/ })).toHaveAttribute("aria-current", "page");
   // Its keys are its own while it is open: this doesn't open a task form underneath.
-  await page.keyboard.press("n");
+  await page.keyboard.press("f");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("u");
   await expect(page.getByTestId("trail-map")).toHaveCount(0);
   await expect(page).toHaveURL(/\/Calendar$/);
+
+  // The letters that follow g lead to the same places from the map, and each name shows its letter.
+  await page.keyboard.press("u");
+  await expect(places(page).getByRole("link", { name: /^Notes/ })).toHaveAttribute("aria-keyshortcuts", "n");
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/Notes/, { timeout: 15_000 });
+  await expect(page.getByTestId("trail-map")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

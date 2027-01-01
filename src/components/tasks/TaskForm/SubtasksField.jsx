@@ -12,6 +12,7 @@ import { Check, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { afterPress } from "@/lib/afterPress";
+import { pastedLines } from "@/components/tasks/TaskCard/pasteLines";
 import { cn } from "@/lib/utils";
 
 const rowClass = "group/sub flex min-h-8 items-start gap-2.5 py-1";
@@ -26,16 +27,50 @@ export default function SubtasksField({
   onToggleSubtask,
   onDeleteSubtask,
   onEditSubtask,
+  // Keeps the words in the box with the form, as `subtask_text`, so a draft
+  // and Create both have them before they are added to the list.
+  inForm = false,
 }) {
-  const [text, setText] = useState("");
+  const [own, setOwn] = useState("");
+  const text = inForm ? form.subtask_text || "" : own;
+  const setText = (next) => (inForm ? setForm((f) => ({ ...f, subtask_text: next })) : setOwn(next));
+  // What the last paste put on the list, until it is taken back.
+  const [pasted, setPasted] = useState(/** @type {string[]} */ ([]));
   const saved = task ? existingSubtasks : [];
   const pending = form.subtask_titles || [];
 
+  // Read from the form it writes to: a late call (after the press that
+  // started a fresh form) must not bring the last one's words with it.
   const add = () => {
-    const title = text.trim();
-    if (!title) return;
-    setForm((f) => ({ ...f, subtask_titles: [...(f.subtask_titles || []), title] }));
+    setForm((f) => {
+      const title = (inForm ? f.subtask_text || "" : own).trim();
+      if (!title) return f;
+      return { ...f, subtask_titles: [...(f.subtask_titles || []), title], ...(inForm ? { subtask_text: "" } : {}) };
+    });
+    if (!inForm) setOwn("");
+  };
+  /** A pasted list is a part a line, with one Undo for them all. */
+  const onPaste = (e) => {
+    const lines = pastedLines(e.clipboardData.getData("text/plain"));
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const { selectionStart: from, selectionEnd: to } = e.currentTarget;
+    lines[0] = `${text.slice(0, from ?? text.length)}${lines[0]}`.trim();
+    lines[lines.length - 1] = `${lines[lines.length - 1]}${text.slice(to ?? text.length)}`.trim();
+    setForm((f) => ({ ...f, subtask_titles: [...(f.subtask_titles || []), ...lines] }));
     setText("");
+    setPasted(lines);
+  };
+  const undoPaste = () => {
+    setForm((f) => {
+      const titles = [...(f.subtask_titles || [])];
+      for (const line of pasted) {
+        const at = titles.lastIndexOf(line);
+        if (at >= 0) titles.splice(at, 1);
+      }
+      return { ...f, subtask_titles: titles };
+    });
+    setPasted([]);
   };
   const removePending = (index) =>
     setForm((f) => ({ ...f, subtask_titles: (f.subtask_titles || []).filter((_, i) => i !== index) }));
@@ -106,8 +141,10 @@ export default function SubtasksField({
         <Input
           placeholder="Add a subtask"
           aria-label="New subtask"
+          dir="auto"
           value={text}
           enterKeyHint="done"
+          onPaste={onPaste}
           onChange={(e) => setText(e.target.value)}
           // Leaving the box with something typed keeps it — otherwise
           // pressing Create straight after typing would drop it. It joins
@@ -116,6 +153,8 @@ export default function SubtasksField({
           onBlur={() => afterPress(add)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent?.isComposing) return;
+            // Mod+Enter finishes the form, which has these words already.
+            if (inForm && (e.metaKey || e.ctrlKey)) return;
             // Enter here adds a subtask; it must never finish the form.
             e.preventDefault();
             e.stopPropagation();
@@ -133,6 +172,14 @@ export default function SubtasksField({
           <Plus className="h-4 w-4" />
         </Button>
       </div>
+      {pasted.length > 0 && pasted.every((line) => pending.includes(line)) && (
+        <p role="status" className="mt-1.5 text-xs text-ink-500 dark:text-ink-400">
+          Added {pasted.length} subtasks.{" "}
+          <button type="button" onClick={undoPaste} className="rounded font-semibold text-ink-900 underline-offset-2 hover:underline dark:text-ink-100">
+            Undo
+          </button>
+        </p>
+      )}
     </div>
   );
 }

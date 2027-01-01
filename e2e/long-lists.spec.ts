@@ -69,6 +69,9 @@ test("a board column grows inside itself as it is scrolled", async ({ page }) =>
   await expect(cards.first()).toBeVisible();
   // The count in the heading is of the whole column, not of what is drawn.
   await expect(column).toHaveAttribute("aria-label", /150 tasks/);
+  // A hill shows its first six, and the rest in place when asked for.
+  await expect(cards).toHaveCount(6);
+  await column.getByRole("button", { name: /^144 more/ }).click();
   expect(await cards.count()).toBeLessThan(150);
 
   await expect(async () => {

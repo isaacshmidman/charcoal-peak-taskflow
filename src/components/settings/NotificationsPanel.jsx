@@ -4,8 +4,9 @@
  *
  * Structure (rows on shared surfaces, like the rest of Settings):
  *   1. The master "Notifications" switch. When off, the rest of the
- *      panel is hidden.
- *   2. (when on) "This device": allow reminders here, or turn them off.
+ *      panel gives way to a picture of a reminder and what one is about.
+ *   2. (when on) "On this device": allow reminders here, or turn them off,
+ *      and send a test to every device that has them on.
  *   3. (when on) "When to remind": timed-task offset, all-day reminder
  *      time, missed-reminder grace window, and whether events from
  *      connected calendars get reminders too (off and greyed when no
@@ -24,8 +25,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import TimeInput from "@/components/tasks/TaskForm/TimeInput.jsx";
 import SettingsToggle from "@/components/settings/SettingsToggle";
-import { SettingRow, SettingsLink, SettingsSection, settingsHint } from "@/components/settings/parts";
+import { DeviceHeading, SettingRow, SettingsLink, SettingsSection, settingsHint } from "@/components/settings/parts";
+import { sayMinutes } from "@/lib/clock";
 import { apiClient } from "@/api/apiClient";
+import { blockedSteps } from "@/lib/browser-help";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useIntegrationsConnected } from "@/hooks/useIntegrations";
 import {
@@ -52,6 +55,42 @@ const TIMED_PRESETS = [
 function presetForOffset(offset) {
   return ["0", "-10", "-15", "-30", "-60"].includes(String(offset)) ? String(offset) : "custom";
 }
+
+/** What there is to be told about, said once it is on. */
+const TOLD_ABOUT = [
+  "A task with a time, when it comes",
+  "Today's all-day tasks, in the morning",
+  "Events from your calendars, if you like",
+];
+
+/** With reminders off: what one looks like, and what they are for. */
+function ReminderPicture() {
+  return (
+    <div data-testid="reminder-picture" className="space-y-4">
+      <div aria-hidden="true" className="land land-2 rounded-[1.4rem] px-4 pb-6 pt-8">
+        <div className="mx-auto flex max-w-xs items-start gap-3 rounded-2xl bg-white px-3.5 py-3 text-left dark:bg-night-raised">
+          <img src="/zephyrly-logo.png" alt="" className="h-9 w-9 shrink-0 rounded-lg" />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="truncate text-sm font-semibold text-ink-900 dark:text-ink-100">Water the plants</span>
+              <span className="shrink-0 text-xs text-ink-500 dark:text-ink-400">now</span>
+            </span>
+            <span className="block text-sm text-ink-600 dark:text-ink-300">Due at {sayMinutes(17 * 60)}</span>
+          </span>
+        </div>
+      </div>
+      <div className="px-1">
+        <p className="text-sm font-medium text-ink-900 dark:text-ink-100">Turned on, you'd be told about</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink-600 dark:text-ink-300">
+          {TOLD_ABOUT.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** "1 device", "3 devices". @param {number} n */
+const devices = (n) => `${n} device${n === 1 ? "" : "s"}`;
 
 /**
  * @param {{ onOpenAdvanced?: () => void }} props
@@ -167,6 +206,19 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
     onError: (err) => setStatusMessage(err?.message || "Couldn't block notifications on this device."),
   });
 
+  // A real reminder, sent the way the others are, to see that they arrive.
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      setStatusMessage("");
+      const result = await apiClient.notifications.sendTest();
+      if (!result?.sent) throw new Error("not sent");
+      return result;
+    },
+    // How many it rang on is only known once it has been sent.
+    onSuccess: (result) => setStatusMessage(`Sent to ${devices(Number(result.sent))}. Nothing within a minute? Check Focus or Do not disturb.`),
+    onError: () => setStatusMessage("The test couldn't be sent. Check your connection, then turn notifications off and on again here."),
+  });
+
   const customParts = useMemo(
     () => offsetToCustomParts(draft.timedOffsetMinutes),
     [draft.timedOffsetMinutes]
@@ -185,7 +237,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
     <section id="notifications" className="space-y-6">
       {offline && (
         <p className="rounded-lg border border-amber-100 dark:border-night-warn-line bg-amber-50 dark:bg-night-warn px-3 py-2 text-xs text-amber-700 dark:text-amber-200">
-          Offline: notification settings will save when you reconnect.
+          Offline: changes here save when you reconnect.
         </p>
       )}
 
@@ -197,7 +249,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
 
       {/* ── Master switch, and this device ──────────────────────── */}
       <div className="ds-list">
-        <div className="flex min-h-[3.25rem] items-center justify-between gap-4 px-4 py-2.5">
+        <div id="set-notifications" className="flex min-h-[3.25rem] items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-3">
             {draft.enabled ? (
               <Bell className="h-5 w-5 shrink-0 text-ink-700 dark:text-ink-200" />
@@ -217,62 +269,77 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
           />
         </div>
 
-        {/* This device: one row, whose button depends on whether the
-            device is subscribed. A browser that can't do push, a server
-            with no keys, or a blocked permission says so instead. */}
-        {draft.enabled && (
-          !supported ? (
-            <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
-              This browser doesn't support push notifications.
-            </p>
-          ) : unavailable ? (
-            <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
-              {data?.reason || "Notifications aren't configured on this server."}
-            </p>
-          ) : permission === "denied" ? (
-            <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
-              Notifications are blocked in this browser. Allow them in the browser's site settings to continue.
-            </p>
-          ) : (
-            <SettingRow
-              label="This device"
-              hint={deviceSubscribed ? "Gets your reminders" : "Doesn't get reminders yet"}
-            >
-              {deviceSubscribed ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-300 dark:hover:bg-night-danger dark:hover:text-red-200"
-                  disabled={deviceBusy || offline}
-                  onClick={() => unsubscribeMutation.mutate()}
-                >
-                  {unsubscribeMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Turn off here
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="gap-1.5"
-                  disabled={deviceBusy || offline}
-                  onClick={() => subscribeMutation.mutate()}
-                >
-                  {subscribeMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Allow on this device
-                </Button>
-              )}
-            </SettingRow>
-          )
-        )}
       </div>
+
+      {data && !draft.enabled && <ReminderPicture />}
+
+      {/* This device: one row, whose button depends on whether the
+          device is subscribed. A browser that can't do push, a server
+          with no keys, or a blocked permission says so instead. */}
+      {draft.enabled && (
+        <div id="set-this-device" className="space-y-2">
+          <DeviceHeading />
+          <div className="ds-list">
+            {!supported ? (
+              <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
+                This browser can't show notifications.
+              </p>
+            ) : unavailable ? (
+              <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
+                {data?.reason || "Notifications aren't set up on this server."}
+              </p>
+            ) : permission === "denied" ? (
+              <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
+                Notifications are blocked here. {blockedSteps()}
+              </p>
+            ) : (
+              <SettingRow
+                label="Reminders here"
+                hint={deviceSubscribed ? "Gets your reminders" : "Doesn't get reminders yet"}
+              >
+                {deviceSubscribed ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-300 dark:hover:bg-night-danger dark:hover:text-red-200"
+                    disabled={deviceBusy || offline}
+                    onClick={() => unsubscribeMutation.mutate()}
+                  >
+                    {unsubscribeMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Turn off here
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled={deviceBusy || offline}
+                    onClick={() => subscribeMutation.mutate()}
+                  >
+                    {subscribeMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Allow on this device
+                  </Button>
+                )}
+              </SettingRow>
+            )}
+            {supported && !unavailable && deviceSubscribed && (
+              <div id="set-test" className="px-4 py-2.5">
+                <Button type="button" variant="outline" size="sm" className="w-full" disabled={testMutation.isPending || offline} onClick={() => testMutation.mutate()}>
+                  Send a test to all your devices
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── When, and what about: only while notifications are on ── */}
       {draft.enabled && (
         <>
-          <SettingsSection label="When to remind">
+          <SettingsSection id="set-when" label="When to remind">
             <div className="ds-list">
-              <SettingRow label="Timed tasks">
+              <SettingRow id="set-timed" label="Timed tasks">
                 <Select
                   value={timedMode}
                   disabled={offline}
@@ -339,7 +406,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
                 </div>
               )}
 
-              <SettingRow label="All-day tasks" hint={draft.allDayEnabled ? "A reminder on the day, at this time" : "No reminder"}>
+              <SettingRow id="set-all-day" label="All-day tasks" hint={draft.allDayEnabled ? "A reminder on the day, at this time" : "No reminder"}>
                 <div className={cn((!draft.allDayEnabled || offline) && "pointer-events-none opacity-40")}>
                   <TimeInput
                     value={draft.allDayTime || "9:00AM"}
@@ -354,7 +421,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
                 />
               </SettingRow>
 
-              <SettingRow label="Missed reminders" hint="If this device was off when one was due">
+              <SettingRow id="set-missed" label="Missed reminders" hint="If a device was off when one was due">
                 <Select
                   value={String(draft.missedGraceMinutes)}
                   disabled={offline}
@@ -373,11 +440,12 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
               </SettingRow>
 
               <SettingRow
+                id="set-events"
                 label="Calendar events"
                 hint={
                   calendarsConnected
-                    ? "Also remind me about events from Google and Apple calendars"
-                    : "Connect a calendar in Settings → Calendars to use this"
+                    ? "From your Google and Apple calendars"
+                    : "Connect a calendar first"
                 }
                 className={cn(!calendarsConnected && "opacity-60")}
               >
@@ -396,7 +464,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
               <SettingsLink
                 icon={SlidersHorizontal}
                 label="Advanced"
-                subtitle="Sound, vibration, and the buttons on a reminder"
+                subtitle="Sound, vibration and buttons"
                 onClick={onOpenAdvanced}
               />
             </div>
@@ -405,7 +473,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
       )}
 
       {statusMessage && (
-        <p className={settingsHint}>{statusMessage}</p>
+        <p role="status" className={settingsHint}>{statusMessage}</p>
       )}
     </section>
   );

@@ -7,6 +7,7 @@
 import { useId } from "react";
 import { useTheme } from "@/lib/ThemeProvider";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
+import { rememberUndo } from "@/lib/undo-history";
 import { cn } from "@/lib/utils";
 
 /** @type {Array<{ value: import("@/lib/ThemeProvider").Appearance, label: string, says: string }>} */
@@ -75,6 +76,13 @@ function ThemeView({ theme }) {
 
 export default function ThemeCards() {
   const { appearance, setAppearance } = useTheme();
+  /** @param {import("@/lib/ThemeProvider").Appearance} next */
+  const choose = (next) => {
+    if (next === appearance) return;
+    const before = appearance;
+    setAppearance(next);
+    rememberUndo("Theme", () => setAppearance(before), { redo: () => setAppearance(next), undone: "Theme put back" });
+  };
   return (
     <div role="group" aria-label="Theme" className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
       {THEMES.map((theme) => {
@@ -86,7 +94,7 @@ export default function ThemeCards() {
             aria-pressed={chosen}
             aria-label={`${theme.label} theme`}
             data-testid={`theme-${theme.value}`}
-            onClick={() => setAppearance(theme.value)}
+            onClick={() => choose(theme.value)}
             className="group min-w-0 text-left outline-none"
           >
             <span

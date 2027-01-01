@@ -5,12 +5,13 @@ import { DAY, formatClock, nearestTime } from "@/lib/schedule";
 import TimeField from "./TimeField";
 
 /** An end time for a slot starting at `start`, the way a schedule row uses it. */
-function EndOfSlot({ start = 7 * 60, initial = 8 * 60, onCommit, onProblem, refuse }) {
+function EndOfSlot({ start = 7 * 60, initial = 8 * 60, onCommit, onProblem, refuse, after }) {
   const [value, setValue] = useState(initial);
   return (
     <>
       <TimeField
         end
+        after={after}
         value={value}
         label="End"
         validate={(m) => (m <= start ? `The end has to be after the start (${formatClock(start)}).` : null)}
@@ -44,9 +45,9 @@ describe("TimeField", () => {
     render(<EndOfSlot onCommit={onCommit} />);
     act(() => part("hour").focus());
     type(part("hour"), ["0", "7"]);
-    // On to the minutes by itself; 7:00 isn't after the start yet, and it says so.
+    // On to the minutes by itself; 7:00 AM isn't after the start, so it reads as PM for now.
     expect(document.activeElement).toBe(part("minutes"));
-    expect(screen.getByRole("alert").textContent).toBe("The end has to be after the start (7:00 AM).");
+    expect(shown()).toBe("7:00 PM");
     expect(onCommit).not.toHaveBeenCalled();
     type(part("minutes"), ["3", "0"]);
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(7 * 60 + 30);
@@ -67,7 +68,7 @@ describe("TimeField", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(9 * 60 + 7);
   });
 
-  it("1 then 3 isn't an hour, so it starts again at 3", () => {
+  it("1 then 3 is 13:00, said the 12-hour way", () => {
     const onCommit = vi.fn();
     render(<EndOfSlot start={60} onCommit={onCommit} />);
     act(() => part("hour").focus());
@@ -75,19 +76,41 @@ describe("TimeField", () => {
     expect(part("hour").value).toBe("1");
     type(part("hour"), ["3"]);
     leave();
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith(3 * 60);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(13 * 60);
+    expect(shown()).toBe("1:00 PM");
+  });
+
+  it("20:30 typed with its colon on the 12-hour clock is 8:30 PM", () => {
+    const onCommit = vi.fn();
+    render(<EndOfSlot onCommit={onCommit} />);
+    act(() => part("hour").focus());
+    type(part("hour"), ["2"]);
+    type(part("minutes"), ["0", ":", "3", "0"]);
+    expect(onCommit).toHaveBeenLastCalledWith(20 * 60 + 30);
+    expect(shown()).toBe("8:30 PM");
+  });
+
+  it("a whole time pasted in is taken as written", () => {
+    const onCommit = vi.fn();
+    render(<EndOfSlot onCommit={onCommit} />);
+    act(() => part("hour").focus());
+    fireEvent.change(part("hour"), { target: { value: "14:30" } });
+    expect(onCommit).toHaveBeenLastCalledWith(14 * 60 + 30);
+    expect(shown()).toBe("2:30 PM");
   });
 
   it("a time that isn't valid is put back when you leave, and says why", () => {
     const onCommit = vi.fn();
     const onProblem = vi.fn();
-    render(<EndOfSlot onCommit={onCommit} onProblem={onProblem} />);
+    // A slot that starts ten minutes before midnight: no 9 o'clock can end it.
+    render(<EndOfSlot start={DAY - 10} initial={DAY} onCommit={onCommit} onProblem={onProblem} />);
     act(() => part("hour").focus());
-    type(part("hour"), ["6"]);
+    type(part("hour"), ["9"]);
+    expect(screen.getByRole("alert").textContent).toBe("The end has to be after the start (11:50 PM).");
     leave();
     expect(onCommit).not.toHaveBeenCalled();
-    expect(onProblem).toHaveBeenCalledWith("The end has to be after the start (7:00 AM).");
-    expect(shown()).toBe("8:00 AM");
+    expect(onProblem).toHaveBeenCalledWith("The end has to be after the start (11:50 PM).");
+    expect(shown()).toBe("12:00 AM");
   });
 
   it("Esc puts it back without changing anything", () => {
@@ -117,9 +140,7 @@ describe("TimeField", () => {
     act(() => part("hour").focus());
     type(part("hour"), ["1", "2"]);
     type(part("minutes"), ["0", "0"]);
-    // Still PM: 12:00 PM is before 11 PM. Flip it.
-    expect(onCommit).not.toHaveBeenCalled();
-    type(part("PM"), ["a"]);
+    // Noon is before 11 PM, so the 12 typed can only be midnight.
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(DAY);
   });
 
@@ -153,23 +174,40 @@ describe("TimeField", () => {
     expect(onCommit).toHaveBeenLastCalledWith(9 * 60 + 45);
   });
 
-  it("a typed hour lands on the side of the day nearest the time already there", () => {
+  it("an hour without AM or PM: 7 to 11 is morning, 12 to 6 afternoon", () => {
+    for (const [keys, hour] of [[["9"], 9], [["1", "1"], 11], [["7"], 7], [["6"], 18], [["1", "2"], 12], [["2"], 14]]) {
+      const onCommit = vi.fn();
+      // The value is late in the evening, which must not pull a 9 to 9 PM.
+      const { unmount } = render(<EndOfSlot start={0} initial={22 * 60} onCommit={onCommit} />);
+      act(() => part("hour").focus());
+      type(part("hour"), keys);
+      leave();
+      expect(onCommit).toHaveBeenLastCalledWith(hour * 60);
+      unmount();
+    }
+  });
+
+  it("an end is always after its start", () => {
     const onCommit = vi.fn();
-    // The day's end, at midnight: 11 means 11 PM, not 11 in the morning.
-    const { unmount } = render(<EndOfSlot start={7 * 60} initial={DAY} onCommit={onCommit} />);
+    render(<EndOfSlot start={20 * 60} after={20 * 60} initial={21 * 60} onCommit={onCommit} />);
     act(() => part("hour").focus());
-    type(part("hour"), ["1", "1"]);
-    leave();
+    type(part("hour"), ["9", "Enter"]);
+    expect(onCommit).not.toHaveBeenCalled(); // already 9 PM
+    act(() => part("hour").focus());
+    type(part("hour"), ["1", "1", "Enter"]);
     expect(onCommit).toHaveBeenLastCalledWith(23 * 60);
     expect(shown()).toBe("11:00 PM");
-    unmount();
-    // 11:00 AM, then 1: 1 PM is nearer than 1 AM, and after the 7 AM start.
-    render(<EndOfSlot start={7 * 60} initial={11 * 60} onCommit={onCommit} />);
+  });
+
+  it("the half of the day is worked out again as the minutes come", () => {
+    const onCommit = vi.fn();
+    render(<EndOfSlot after={7 * 60} onCommit={onCommit} />);
     act(() => part("hour").focus());
-    type(part("hour"), ["1"]);
-    type(part("hour"), ["Enter"]);
-    expect(onCommit).toHaveBeenLastCalledWith(13 * 60);
-    expect(shown()).toBe("1:00 PM");
+    type(part("hour"), ["7"]);
+    expect(shown()).toBe("7:00 PM"); // 7:00 AM would not be after 7:00 AM
+    type(part("minutes"), ["3", "0"]);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(7 * 60 + 30);
+    expect(shown()).toBe("7:30 AM");
   });
 
   it("a phone keyboard that doesn't report keys still types", () => {
@@ -189,6 +227,7 @@ describe("a time that can be on the next day", () => {
     return (
       <TimeField
         end
+        after={start}
         value={value}
         label="End"
         resolve={(parts) => nearestTime(parts, value)}
@@ -209,5 +248,35 @@ describe("a time that can be on the next day", () => {
     type(part("hour"), ["1", "1", "Enter"]);
     expect(onCommit).toHaveBeenLastCalledWith(23 * 60);
     expect(shown()).toBe("11:00 PM");
+  });
+});
+
+describe("with the 24-hour clock", () => {
+  beforeEach(() => window.localStorage.setItem("pref:clock", "24"));
+  afterEach(() => window.localStorage.removeItem("pref:clock"));
+
+  it("shows 0 to 23 with no AM or PM, and takes 14:30", () => {
+    const onCommit = vi.fn();
+    render(<EndOfSlot onCommit={onCommit} />);
+    expect(part("hour").value).toBe("08");
+    expect(screen.queryByLabelText(/^End, (AM|PM)/)).toBeNull();
+    act(() => part("hour").focus());
+    type(part("hour"), ["1", "4"]);
+    type(part("minutes"), ["3", "0"]);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(14 * 60 + 30);
+    expect(part("hour").value).toBe("14");
+  });
+
+  it("2 then a 4 is 2 o'clock and a minute, and 00 ends the day", () => {
+    const onCommit = vi.fn();
+    render(<EndOfSlot start={60} initial={23 * 60} onCommit={onCommit} />);
+    act(() => part("hour").focus());
+    type(part("hour"), ["2", "4"]);
+    type(part("minutes"), ["5"]);
+    expect(onCommit).toHaveBeenLastCalledWith(2 * 60 + 45);
+    act(() => part("hour").focus());
+    type(part("hour"), ["0", "0"]);
+    type(part("minutes"), ["0", "0"]);
+    expect(onCommit).toHaveBeenLastCalledWith(DAY);
   });
 });

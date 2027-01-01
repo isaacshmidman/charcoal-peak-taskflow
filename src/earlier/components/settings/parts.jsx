@@ -56,6 +56,16 @@ export function SettingRow({ label, hint, children, className, htmlFor }) {
   );
 }
 
+/** The heading over what is kept here and not with the account. */
+export function DeviceHeading({ id }) {
+  return (
+    <div id={id} className="px-1">
+      <h2 className="text-base font-semibold text-ink-900 dark:text-ink-100">On this device</h2>
+      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">Your other devices keep their own.</p>
+    </div>
+  );
+}
+
 /** A row that leads to another page: icon, name, a line about it, a chevron. */
 export function SettingsLink({ icon: Icon, label, subtitle, onClick }) {
   return (

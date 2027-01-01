@@ -13,12 +13,9 @@
  *   {tasksUi.dialogs}
  */
 import { useMemo, useState } from "react";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
-import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { useTaskActions } from "@/hooks/useTaskActions";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
-import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 
 /**
  * @param {Record<string, any>[]} tasks  every task and subtask on the page's query
@@ -29,10 +26,9 @@ export function useTaskDialogs(tasks) {
   const [draft, setDraft] = useState(null);
   const [editingSubtask, setEditingSubtask] = useState(null);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
-  const [recurringDeleteTask, setRecurringDeleteTask] = useState(null);
 
-  const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
-  const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
+  const actions = useTaskActions();
+  const { createTask, updateTask, deleteWithUndo, toggleDone, update, remove } = actions;
 
   const subtaskMap = useMemo(() => {
     const map = {};
@@ -46,22 +42,6 @@ export function useTaskDialogs(tasks) {
   /** Open the form on a new task; `seed` sets fields it should start with. */
   const openNew = (seed = null) => { setEditingTask(null); setDraft(seed); setShowForm(true); };
   const edit = (task) => { setEditingTask(task); setDraft(null); setShowForm(true); };
-
-  const toggleDone = (task) => {
-    const isDone = task.status === "done";
-    if (!isDone && task.task_type === "recurring") {
-      completeRecurringTask(task);
-      return;
-    }
-    updateTask(task.id, { status: isDone ? "todo" : "done", completed_at: isDone ? "" : new Date().toISOString() });
-  };
-
-  const update = (task, changes) => updateTask(task.id, changes);
-
-  const remove = (task) => {
-    if (task.task_type === "recurring" && !task.parent_id) setRecurringDeleteTask(task);
-    else deleteWithUndo(task, { isSubtask: !!task.parent_id });
-  };
 
   const dialogs = (
     <>
@@ -78,21 +58,7 @@ export function useTaskDialogs(tasks) {
         onDelete={(sub) => { deleteWithUndo(sub, { isSubtask: true }); setEditingSubtask(null); }}
       />
 
-      <RecurringDeleteDialog
-        open={!!recurringDeleteTask}
-        onOpenChange={(open) => { if (!open) setRecurringDeleteTask(null); }}
-        task={recurringDeleteTask}
-        onDeleteThis={() => {
-          const target = recurringDeleteTask;
-          skipRecurringTask(target);
-          showDeleteToast({
-            label: formatDeleteLabel({ scenario: "recurring_instance", title: target?.title || "" }),
-            hideUndo: true,
-          });
-          setRecurringDeleteTask(null);
-        }}
-        onDeleteAll={() => { deleteWithUndo(recurringDeleteTask, {}); setRecurringDeleteTask(null); }}
-      />
+      {actions.dialogs}
 
       <TaskForm
         open={showForm}

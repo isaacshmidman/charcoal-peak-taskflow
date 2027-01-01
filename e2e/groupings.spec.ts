@@ -63,7 +63,7 @@ test("an overdue task gets its own hill, and its date button moves it to today",
   await expect(past).toContainText("Return library books");
 
   await page.getByRole("button", { name: /Change the date of Return library books/ }).click();
-  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: /^Today/ }).click();
 
   await expect(page.getByTestId("group-tod")).toContainText("Return library books");
   // Nothing is overdue any more, so the hill is gone.

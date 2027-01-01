@@ -32,9 +32,14 @@ function BarButton({ title, testid, onAction, children }) {
 }
 
 /**
- * @param {{ editor: any, onEditingChange?: (editing: boolean) => void }} props
+ * @param {{
+ *   editor: any,
+ *   onEditingChange?: (editing: boolean) => void,
+ *   follow?: (href: string) => boolean,   // a link the app opens itself: true when it has
+ *   nameOf?: (href: string) => string,    // what to show instead of the address; "" for the address
+ * }} props
  */
-export default function LinkBubble({ editor, onEditingChange }) {
+export default function LinkBubble({ editor, onEditingChange, follow, nameOf }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -196,11 +201,12 @@ export default function LinkBubble({ editor, onEditingChange }) {
                 title={href}
                 data-testid="richtext-link-label"
                 onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => { if (!(e.metaKey || e.ctrlKey) && follow?.(href)) e.preventDefault(); }}
                 className="max-w-[14rem] truncate px-1.5 text-xs font-medium text-ink-900 underline decoration-sun-600 decoration-[1.5px] underline-offset-2 dark:text-ink-100 dark:decoration-sun-400"
               >
-                {linkLabel(href)}
+                {nameOf?.(href) || linkLabel(href)}
               </a>
-              <BarButton title="Open link" testid="richtext-link-open" onAction={() => openLink(href)}>
+              <BarButton title="Open link" testid="richtext-link-open" onAction={() => { if (!follow?.(href)) openLink(href); }}>
                 <ExternalLink className="h-3.5 w-3.5" />
               </BarButton>
               <BarButton title="Edit link" testid="richtext-link-edit" onAction={startEditing}>

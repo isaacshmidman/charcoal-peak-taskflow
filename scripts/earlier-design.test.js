@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveEarlier, splitBundle } from "../vite.earlier.js";
+import { earlierPackages, resolveEarlier, splitBundle } from "../vite.earlier.js";
 
 const src = resolve(import.meta.dirname, "../src");
 const at = (path) => join(src, path);
@@ -53,4 +53,14 @@ it("every file of the earlier design is there because the present one differs or
   // Tests of it are the browser's (e2e/earlier.spec.ts); vitest would run these against today's files.
   expect(files.filter((file) => /\.(test|spec)\./.test(file))).toEqual([]);
   expect(existsSync(at("earlier/App.jsx"))).toBe(true);
+});
+
+it("names the packages the earlier design imports, and nothing that isn't one", () => {
+  const { dependencies } = JSON.parse(readFileSync(resolve(src, "../package.json"), "utf8"));
+  const named = earlierPackages();
+  expect(named).toContain("react");
+  // Only the earlier calendar uses it: found late, it gave open pages a second React.
+  expect(named).toContain("date-fns/subMonths");
+  const root = (name) => name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/");
+  expect(named.filter((name) => !dependencies[root(name)])).toEqual([]);
 });

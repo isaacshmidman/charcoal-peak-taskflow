@@ -1,0 +1,20 @@
+/* Chosen rows next to each other are one shape: the fill's corners are
+   rounded only at its two ends. Each row is in its own wrapper. */
+[data-row-wrap] > [data-chosen] {
+  border-radius: 0.75rem;
+}
+
+[data-row-wrap]:has(> [data-chosen]) + [data-row-wrap] > [data-chosen] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+[data-row-wrap]:has(+ [data-row-wrap] > [data-chosen]) > [data-chosen] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* On paper the hairline between two of them takes the fill too. */
+.ds-list > [data-row-wrap]:has(> [data-chosen]) + [data-row-wrap]:has(> [data-chosen]) {
+  border-top-color: var(--selected);
+}

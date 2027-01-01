@@ -48,9 +48,10 @@ function afterSignIn(nextUrl) {
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { loginWithEmailPassword, isAuthenticated, isLoadingAuth, appPublicSettings } = useAuth();
+  const { loginWithEmailPassword, isAuthenticated, appPublicSettings } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
   const [loginError, setLoginError] = useState("");
   const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
@@ -90,12 +91,15 @@ export default function Login() {
       return;
     }
 
+    setBusy(true);
     try {
       await loginWithEmailPassword(email.trim(), password);
       recordLastSignIn("email");
       navigate(afterSignIn(nextUrl), { replace: true });
     } catch (error) {
       setLoginError(error.message || "Sign-in failed. Please try again.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -166,10 +170,10 @@ export default function Login() {
               <button
                 type="submit"
                 data-testid="login-submit"
-                disabled={isLoadingAuth}
+                disabled={busy}
                 className="w-full h-11 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-[var(--primary-hover)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center"
               >
-                <span>{isLoadingAuth ? "Signing in..." : "Sign in"}</span>
+                <span>{busy ? "Signing in..." : "Sign in"}</span>
               </button>
             </form>
 

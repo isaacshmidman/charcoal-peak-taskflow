@@ -21,10 +21,10 @@ import { readNavOrder, shownPlaces } from "@/lib/navigation";
 /** Semantic events pages can subscribe to (via useShortcutEvent). */
 export const SHORTCUT_EVENTS = {
   newTask: "shortcut:new-task",
-  editTask: "shortcut:edit-task", // detail: { id } — palette → page TaskForm
   review: "shortcut:review",
   search: "shortcut:search",
   undoDelete: "shortcut:undo-delete",
+  redo: "shortcut:redo",
   calendarView: "shortcut:calendar-view",   // detail: "day"|"week"|"month"|"year"
   calendarToday: "shortcut:calendar-today",
   calendarStep: "shortcut:calendar-step",   // detail: -1 | 1
@@ -108,6 +108,21 @@ const KEPT = new Set(["shortcut:new-task"]);
 /** @type {Map<string, number>} */
 const listening = new Map();
 
+/** @param {string} name  @param {any} [detail] */
+function keep(name, detail) {
+  waiting = { name, detail, path: window.location.pathname, at: Date.now() };
+}
+
+/**
+ * For a key pressed before the app was up (lib/early-keys.js): whatever it
+ * asks for waits for the page, not only the requests usually kept.
+ * @param {string} name
+ */
+export function emitWhenHeard(name) {
+  if (listening.get(name)) emitShortcut(name);
+  else keep(name);
+}
+
 /**
  * Dispatch a semantic shortcut event.
  * @param {string} name  one of SHORTCUT_EVENTS
@@ -115,7 +130,7 @@ const listening = new Map();
  */
 export function emitShortcut(name, detail) {
   if (KEPT.has(name) && !listening.get(name)) {
-    waiting = { name, detail, path: window.location.pathname, at: Date.now() };
+    keep(name, detail);
     return;
   }
   window.dispatchEvent(new CustomEvent(name, { detail }));

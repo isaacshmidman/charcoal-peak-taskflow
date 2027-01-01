@@ -209,3 +209,39 @@
 .journal [role="separator"]:hover > span:last-child {
   background: #8a6a3a;
 }
+
+/* The list folded away: one page, so no spine to drag. */
+@media (min-width: 640px) {
+  .journal-alone [role="separator"],
+  .journal-alone .journal-page-end::after {
+    display: none;
+  }
+}
+
+/* What was searched for, lit for a moment in a note opened from a search. */
+.note-found {
+  border-radius: 3px;
+  animation: note-found 1.8s ease-in-out both;
+}
+@keyframes note-found {
+  0%, 100% { background-color: transparent; box-shadow: 0 0 0 2px transparent; }
+  15%, 70% { background-color: rgb(251 191 36 / .38); box-shadow: 0 0 0 2px rgb(251 191 36 / .38); }
+}
+/* Still: the tint is there and then it isn't. */
+@media (prefers-reduced-motion: reduce) {
+  .note-found {
+    animation: none;
+    background-color: rgb(251 191 36 / .38);
+  }
+}
+html[data-motion="less"] .note-found {
+  animation: none;
+  background-color: rgb(251 191 36 / .38);
+}
+
+/* The list's headings go by with their pages: the paper is shaded towards
+   the spine, which a heading held over it couldn't match. */
+.journal-list h2 {
+  position: static;
+  background: none;
+}

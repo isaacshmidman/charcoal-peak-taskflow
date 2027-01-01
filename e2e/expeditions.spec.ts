@@ -82,10 +82,16 @@ test("a step ticked on another page is news when it gets to a camp", async ({ pa
   await now(page);
   await installMockBackend(page, { tasks: steps(8, 1), priorities, savedTags: [{ id: "tag", name: "Move house", expedition_json: expedition() }] });
   await page.goto("/Active?tag=Move%20house");
-  await expect(page.getByRole("link", { name: "1 of 8 steps up" })).toHaveAttribute("href", "/Mountain?to=Move%20house");
+  // A tag's page keeps its expedition in the page's one menu.
+  const stepsUp = async (words: string) => {
+    await page.getByRole("button", { name: "List options" }).click();
+    await expect(page.getByRole("menuitem", { name: `Expedition: ${words}` })).toHaveAttribute("href", "/Mountain?to=Move%20house");
+    await page.keyboard.press("Escape");
+  };
+  await stepsUp("1 of 8 steps up");
   const finish = (id: string) => page.getByTestId(`task-toggle-${id}`).click();
   await finish("s1");
-  await expect(page.getByRole("link", { name: "2 of 8 steps up" })).toBeVisible();
+  await stepsUp("2 of 8 steps up");
   await expect(page.getByTestId("expedition-news")).toHaveCount(0);
   await finish("s2");
   const news = page.getByTestId("expedition-news");
