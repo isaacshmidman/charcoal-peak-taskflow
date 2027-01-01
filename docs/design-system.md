@@ -364,6 +364,16 @@ going round it is going through the week.
   slow machine gets a coarser picture sooner than a jerky one. Where there
   is no 3D, or only a slow one, the same places and numbers are a plain list
   (`Plain.jsx`), with the offer to draw it anyway if it can be.
+- **Names are whole or not there.** One near the window's edge slides in, and
+  one that would lie over the heading, the week or a card waits
+  (`coveredBy` in `World.jsx`). The summit's name is always below what lies
+  along the top (`headroom` in the scene).
+- **On a phone the tools are one button** with words beside them, and
+  everything there has 44 pixels to press, whatever size it is drawn
+  (`pointer: coarse` in `world.css`).
+- **Every colour the light sets is in `light`** or on a material made with the
+  scene. Something made later with colours of its own is white until the next
+  change of light, as the lake once was.
 - `three` is only ever imported by `engine/`, which is only ever fetched by
   the mountain. Don't import either from anywhere else.
 - To look at it in a test, see `e2e/mountain-3d.spec.ts`: the browser is told

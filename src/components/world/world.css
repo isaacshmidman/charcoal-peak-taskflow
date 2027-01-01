@@ -173,13 +173,15 @@
 
 @media (max-width: 639px) {
   .world-head { padding-top: 0.9rem; }
-  .world-week { bottom: auto; top: 6.1rem; width: calc(100% - 1.5rem); margin-left: calc((100% - 1.5rem) / -2); }
+  /* Under the heading, however many lines it has. */
+  .world-week { bottom: auto; top: max(6.1rem, calc(var(--head, 0px) + 0.4rem)); width: calc(100% - 1.5rem); margin-left: calc((100% - 1.5rem) / -2); }
   .is-stood .world-week { display: none; }
-  .world-tools { top: 10rem; bottom: auto; right: 0.75rem; }
-  .world-tools > button:nth-child(-n + 2) { display: none; }
+  .world-tools { top: calc(max(6.1rem, calc(var(--head, 0px) + 0.4rem)) + 3.6rem); bottom: auto; right: 0.75rem; }
   .is-doing .world-tools { display: none; }
   .world-next { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); }
-  .world-foot { bottom: calc(73px + 1rem); }
+  .world-foot { bottom: calc(73px + 1rem); width: calc(100% - 1.5rem); justify-content: center; }
+  .world-foot > * { flex: none; }
+  .world-steps svg { display: none; }
   .world-hint { bottom: calc(73px + 0.9rem); left: 0.75rem; width: calc(100% - 1.5rem); transform: none; }
   .world-panel { left: 0.5rem; right: 0.5rem; top: auto; bottom: calc(73px + 0.5rem); width: auto; max-height: 42dvh; }
   .is-arranging .world-head { display: none; }
@@ -188,6 +190,15 @@
   /* The tab bar is away while someone is climbing. */
   :is([data-testid="on-the-wall"], [data-testid="climb-start"], [data-testid="climbed"], [data-testid="climb-pick"]).world-part { bottom: max(0.5rem, env(safe-area-inset-bottom)); }
   .world-plain .world-part, .world-plain .world-part.is-tall { max-height: calc(100dvh - 9rem); }
+}
+/* A finger needs more room than an eye: 44 pixels each way, without drawing anything bigger. */
+@media (pointer: coarse) {
+  :is(.world-name, .world-back, .world-hint button, .world-climb, .world-part-back, .world-steps button, .world-part :is(button, a), .world-way :is(button, a):not([role="checkbox"]), .world-sign button:not([role="checkbox"])) { position: relative; }
+  :is(.world-name, .world-back, .world-hint button, .world-climb, .world-part-back, .world-steps button, .world-part :is(button, a), .world-way :is(button, a):not([role="checkbox"]), .world-sign button:not([role="checkbox"]))::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  :is(.world-tools, .world-part-top) :is(button, a:not(.world-part-back)), .world-way .h-9.w-9 { width: 2.75rem; height: 2.75rem; }
+  /* One under another in a list, they need the room itself. */
+  .world-part-body li :is(button, a):not([role="checkbox"]) { min-height: 44px; }
+  .world [role="checkbox"]::before { inset: -14px; }
 }
 @media (min-width: 640px) and (max-width: 1100px) {
   .world-week { width: 19rem; margin-left: -4rem; }

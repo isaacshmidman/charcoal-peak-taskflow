@@ -14,6 +14,9 @@ export const light = {
   uAmb: { value: new THREE.Color("#b8c8cc") },
   uHazeCol: { value: new THREE.Color("#e8ecd8") },
   uCloudCol: { value: new THREE.Color("#ffffff") },
+  /** The lake. Here and not its own, so that it has them however late it is made. */
+  uLakeTop: { value: new THREE.Color("#9fb9be") },
+  uLakeDeep: { value: new THREE.Color("#3f6b74") },
   uHaze: { value: 0.0026 },
   uDark: { value: 0 },
   uRise: { value: 1 },
@@ -163,16 +166,16 @@ export function cloudMaterial() {
 
 export function waterMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { ...light, uTop: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() } },
+    uniforms: { ...light },
     vertexShader: /* glsl */ `${RISE} void main() { vec4 p = modelMatrix * vec4(position, 1.0); p.y *= uRise; vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: /* glsl */ `
       ${LIT}
-      uniform vec3 uTop, uDeep;
+      uniform vec3 uLakeTop, uLakeDeep;
       void main() {
         vec3 to = normalize(cameraPosition - vAt);
         vec3 n = normalize(vec3(sin(vAt.x * 2.1 + uTime * 1.3) * 0.03 + sin(vAt.z * 3.7 - uTime) * 0.02, 1.0, sin(vAt.z * 2.6 + uTime * 0.9) * 0.03));
         float skim = pow(1.0 - max(dot(to, n), 0.0), 2.0);
-        vec3 c = mix(uDeep, uTop, 0.25 + 0.75 * skim);
+        vec3 c = mix(uLakeDeep, uLakeTop, 0.25 + 0.75 * skim);
         c += uSunCol * pow(max(dot(reflect(-to, n), uSun), 0.0), 90.0) * 0.9;
         gl_FragColor = vec4(haze(c), 1.0);
       }`,

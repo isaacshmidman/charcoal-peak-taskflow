@@ -150,4 +150,26 @@ test.describe("by finger", () => {
     await glance(page).getByRole("button", { name: "Open Today" }).tap();
     await soon(page).toHaveURL(/\/Today$/);
   });
+
+  test("the tools are one button, and nothing in the window is cut off by its edge", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await climb(page);
+    await soon.poll(() => page.locator(".world-mark:not([data-away], [data-quiet])").count()).toBeGreaterThan(3);
+    const whole = async (what: string) => {
+      const boxes = await page.locator(what).evaluateAll((all) => all.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.right]; }));
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const [left, right] of boxes) { expect(left).toBeGreaterThanOrEqual(0); expect(right).toBeLessThanOrEqual(360); }
+    };
+    await whole(".world-mark:not([data-away], [data-quiet])");
+    // The summit's name is below the week, not under it.
+    const week = await page.getByRole("navigation", { name: "The week, round the mountain" }).boundingBox();
+    const summit = await place(page, /^Saddle|climbed$|today's mountain$/).first().boundingBox();
+    expect(summit!.y).toBeGreaterThanOrEqual(week!.y + week!.height);
+
+    await page.getByRole("button", { name: "More to do here" }).tap();
+    await page.getByRole("menuitem", { name: "Stand on the mountain" }).tap();
+    await soon(page.getByRole("button", { name: "Back up", exact: true })).toBeVisible();
+    await soon(page.locator(".world-foot").getByRole("link", { name: "Climb it" })).toBeVisible();
+    await whole(".world-foot > *");
+  });
 });

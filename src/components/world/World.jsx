@@ -23,10 +23,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useReducedMotion } from "framer-motion";
-import { ArrowLeft, Footprints, Map as MapIcon, Minus, Mountain as MountainIcon, Move, PersonStanding, Plus } from "lucide-react";
+import { ArrowLeft, Ellipsis, Footprints, Map as MapIcon, Minus, Mountain as MountainIcon, Move, PersonStanding, Plus } from "lucide-react";
 import { format } from "date-fns/format";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { coloursNow } from "@/components/climb/engine/stage";
 import { HikerMark } from "@/components/climb/Profile";
@@ -71,6 +72,8 @@ const POWER = 2.3;
 const BACK = 0.075;
 /** How far the pointer may go in a press that is still a press. */
 const SLIP = 6;
+/** How near the edge of the window a name may come. */
+const EDGE = 4;
 const isPhone = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** Someone whose machine would be slow at it has asked for it all the same. */
@@ -143,6 +146,9 @@ export default function World({ ui, everything, notes, deleted }) {
   // ── The picture ──
   const [canDrawIt, setCanDrawIt] = useState(() => { drawable ??= canDraw(); return drawable === "yes" || (drawable === "slowly" && kept(ANYWAY) === "true"); });
   const [frame, { width, height }] = useSize();
+  const [head, { height: headHigh }] = useSize();
+  /** A phone, either way up: the tools are behind one button. */
+  const folded = !wide || height < 480;
   const canvas = useRef(null);
   const scene = useRef(null);
   const [drawn, setDrawn] = useState(false);
@@ -217,7 +223,9 @@ export default function World({ ui, everything, notes, deleted }) {
     const now = live.current;
     tick.current += 1;
     const check = tick.current % 5 === 1;
-    const taken = [];
+    // No name over the heading, the week or a card: what is there is read first.
+    if (!edges.current || tick.current % 15 === 1) edges.current = coveredBy(frame.current);
+    const taken = now.arranging ? [] : [...edges.current];
     const marks = s.marks.map((mark) => ({ mark, p: s.onScreen(mark.at), el: labels.current.get(mark.id) })).filter(({ el }) => el);
     // What is nearest has the first claim to its room.
     marks.sort((a, b) => Number(b.mark.id === now.focus) - Number(a.mark.id === now.focus) || a.p.far - b.p.far);
@@ -225,11 +233,13 @@ export default function World({ ui, everything, notes, deleted }) {
       if (check || mark.away === undefined) mark.away = p.behind || (mark.id !== "climb" && s.hidden(mark.at));
       const inLens = s.lens.r > 20 && Math.hypot(p.x - s.lens.x, p.y - s.lens.y) < s.lens.r + 6;
       const w = (el.wide ||= el.offsetWidth);
-      const box = [p.x - w / 2, p.y - 30, p.x + w / 2, p.y + 8];
+      // What is in the window has its whole name in it.
+      const x = now.arranging ? p.x : Math.max(w / 2 + EDGE, Math.min(s.width - w / 2 - EDGE, p.x));
+      const box = [x - w / 2, p.y - 30, x + w / 2, p.y + 1];
       const crowded = taken.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]);
-      const off = mark.away || p.x < -60 || p.x > s.width + 60 || p.y < 40 || p.y > s.height + 20 || (now.stood?.id === mark.id && !now.arranging);
+      const off = mark.away || p.x < 0 || p.x > s.width || p.y < 40 || p.y > s.height + 20 || (now.stood?.id === mark.id && !now.arranging);
       if (!off && !crowded) taken.push(box);
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
       el.toggleAttribute("data-away", off);
       el.toggleAttribute("data-quiet", !off && (inLens || (crowded && !now.arranging)));
     }
@@ -238,7 +248,8 @@ export default function World({ ui, everything, notes, deleted }) {
     setFacing((was) => (was === day ? was : day));
     glassDom.current?.follow(s, now);
     signs.current?.(s, now);
-  }, []);
+  }, [frame]);
+  const edges = useRef(null);
   const signs = useRef(null);
 
   // The land's own code is fetched on its own, after the page is up.
@@ -259,16 +270,18 @@ export default function World({ ui, everything, notes, deleted }) {
   useEffect(() => { if (drawn) scene.current?.resize(width, height); }, [drawn, width, height]);
   useEffect(() => {
     if (!drawn) return undefined;
-    const relight = () => scene.current?.setLight(lightNow(part === "camp"));
+    const relight = (how) => scene.current?.setLight(lightNow(part === "camp"), how);
     relight();
-    const stop = subscribeToSky(relight);
-    const theme = new MutationObserver(relight);
+    const stop = subscribeToSky(() => relight());
+    const theme = new MutationObserver(() => relight());
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     // The weather gathers over a second or two after the tasks have come.
-    const later = setTimeout(relight, 1900);
+    const later = setTimeout(() => relight({ slowly: true }), 1900);
     return () => { stop(); theme.disconnect(); clearTimeout(later); };
   }, [drawn, route.late, part]);
   const [landed, setLanded] = useState(false);
+  // The summit is below what lies along the top: the bar, or on a phone the heading and the week (on its side, the places matter more).
+  useEffect(() => { if (landed && (wide || headHigh)) scene.current?.headroom(!wide ? Math.max(98, headHigh + 6) + 52 : height < 480 ? 0 : 64); }, [landed, wide, headHigh, height]);
   useEffect(() => {
     if (!drawn || !ready) return;
     const s = scene.current;
@@ -649,6 +662,7 @@ export default function World({ ui, everything, notes, deleted }) {
   const can = shown;
   const onDay = day && lanterns.get(stood.id);
   const dayLeft = day ? day.lanterns.filter((l) => !l.done) : [];
+  const arrange = () => { if (stood) up(); setFocus(""); learned(); setArranging((on) => !on); };
   const step = (by) => {
     const i = day.lanterns.findIndex((l) => l.key === stood.id);
     const to = day.lanterns[i + by];
@@ -661,7 +675,7 @@ export default function World({ ui, everything, notes, deleted }) {
     <div
       ref={frame}
       className={cn("world", arranging && "is-arranging", stood && "is-stood", panel && "is-doing", part === "camp" && "dark")}
-      style={part === "camp" ? NIGHT : undefined}
+      style={{ "--head": `${headHigh}px`, ...(part === "camp" ? NIGHT : null) }}
       data-testid="world"
       data-ready={landed || undefined}
       onPointerDown={onPointerDown}
@@ -723,7 +737,7 @@ export default function World({ ui, everything, notes, deleted }) {
 
       {panel && <Parts part={part} of={of} stage={landed ? scene.current : null} places={places} faces={allFaces} spotBy={spotOf} ui={ui} />}
 
-      {!panel && <header data-hud className="world-head on-sky">
+      {!panel && <header ref={head} data-hud className="world-head on-sky">
         {stood ? (
           <>
             <button type="button" onClick={up} className="world-back"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back up</button>
@@ -759,14 +773,27 @@ export default function World({ ui, everything, notes, deleted }) {
         </nav>
       )}
 
-      <div data-hud className="world-tools dark">
+      <div data-hud className={cn("world-tools dark", folded && "is-folded")}>
+        {!folded && <>
         <button type="button" onClick={() => scene.current?.nearer(0.82)} aria-label="Nearer" title="Nearer (+)"><Plus className="h-4 w-4" /></button>
         <button type="button" onClick={() => scene.current?.nearer(1.22)} aria-label="Farther" title="Farther (-)"><Minus className="h-4 w-4" /></button>
-        {!panel && <>
+        </>}
+        {!panel && folded && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><button type="button" aria-label="More to do here"><Ellipsis className="h-5 w-5" /></button></DropdownMenuTrigger>
+            <DropdownMenuContent data-hud align="end" sideOffset={10} className="p-1.5" onPointerDown={(e) => e.stopPropagation()}>
+              {can && <DropdownMenuItem asChild className={toolRow}><Link to={climbPath()}><MountainIcon aria-hidden="true" />Pick something to climb</Link></DropdownMenuItem>}
+              <DropdownMenuItem className={toolRow} onSelect={() => (stood ? up() : standOnDay(facing))}><PersonStanding aria-hidden="true" />{stood ? "Back up into the air" : "Stand on the mountain"}</DropdownMenuItem>
+              <DropdownMenuItem className={toolRow} onSelect={unfoldMap}><MapIcon aria-hidden="true" />Look at the paper map</DropdownMenuItem>
+              <DropdownMenuItem className={toolRow} onSelect={arrange}><Move aria-hidden="true" />Arrange the mountain</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {!panel && !folded && <>
         {can && <Link to={climbPath()} aria-label="Pick something to climb" title="Pick something to climb"><MountainIcon className="h-[18px] w-[18px]" /></Link>}
         <button type="button" onClick={() => (stood ? up() : standOnDay(facing))} aria-pressed={Boolean(stood)} aria-label={stood ? "Back up into the air" : "Stand on the mountain"} title={stood ? "Back up (Esc)" : "Stand on the mountain (i)"}><PersonStanding className="h-[18px] w-[18px]" /></button>
         <button type="button" onClick={unfoldMap} aria-label="Look at the paper map" title="Look at the paper map (u)"><MapIcon className="h-4 w-4" /></button>
-        <button type="button" onClick={() => { if (stood) up(); setFocus(""); learned(); setArranging((on) => !on); }} aria-pressed={arranging} aria-label="Arrange the mountain" title="Choose what is on the mountain, and where"><Move className="h-4 w-4" /></button>
+        <button type="button" onClick={arrange} aria-pressed={arranging} aria-label="Arrange the mountain" title="Choose what is on the mountain, and where"><Move className="h-4 w-4" /></button>
         </>}
       </div>
 
@@ -790,7 +817,7 @@ export default function World({ ui, everything, notes, deleted }) {
               <button type="button" onClick={() => step(1)} disabled={day.lanterns[day.lanterns.length - 1].id === onDay.id}>Up</button>
             </div>
           )}
-          <button type="button" className="world-map-button" onClick={unfoldMap}><MapIcon aria-hidden="true" className="h-4 w-4" />Go somewhere else</button>
+          <button type="button" className="world-map-button" onClick={unfoldMap}><MapIcon aria-hidden="true" className="h-4 w-4" />{wide ? "Go somewhere else" : "Map"}</button>
         </div>
       ) : (
         !(focus && !wide) && clock.pitch ? (
@@ -819,6 +846,22 @@ export default function World({ ui, everything, notes, deleted }) {
       )}
     </div>
   );
+}
+
+/** One of the tools, by name, where they are behind a button. */
+const toolRow = "h-11 gap-3 rounded-full px-3.5 text-[15px] [&>svg]:size-[18px]";
+
+/** The parts of the window that have words or buttons of their own over the land. @returns {number[][]} */
+function coveredBy(frame) {
+  if (!frame) return [];
+  const from = frame.getBoundingClientRect();
+  return [...frame.querySelectorAll(".world-head > *, .world-week, .world-tools, .world-next, .world-hint, .world-foot")].map((el) => {
+    // A line of the heading is as wide as its words, not as the heading.
+    const line = el.matches(".world-head > :is(h1, p)") ? document.createRange() : null;
+    line?.selectNodeContents(el);
+    const b = (line?.getBoundingClientRect ? line : el).getBoundingClientRect();
+    return [b.left - from.left, b.top - from.top, b.right - from.left, b.bottom - from.top];
+  }).filter((b) => b[2] > b[0]);
 }
 
 /** Where in the land something is, for the glass to settle on. */

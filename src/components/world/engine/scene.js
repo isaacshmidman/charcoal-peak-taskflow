@@ -152,12 +152,16 @@ export class MountainScene {
 
   /**
    * @param {{ sky: string[], hill: string[], body: string, glow: string, cloud: string, dark: boolean, stars: number, up: boolean, progress: number, season: string | null, gloom: number }} c
+   * @param {{ slowly?: boolean }} [how]  `slowly`: the weather is turning, so the colours run into the new ones rather than jump
    */
-  setLight(c) {
+  setLight(c, { slowly = false } = {}) {
+    const turning = slowly && !this.still && this.colours?.dark === c.dark;
     this.colours = c;
+    /** Colours on their way: which, from what, to what. */
+    this.turning = turning ? { began: 0, all: [] } : null;
     const of = (hex) => new THREE.Color(hex);
     const white = of("#ffffff");
-    const set = (u, colour) => u.value.copy(colour);
+    const set = (u, colour) => { if (turning) this.turning.all.push([u.value, u.value.clone(), colour.clone()]); else u.value.copy(colour); };
     const grey = c.gloom * 0.35;
     // It comes up on the right, is highest at noon, and goes down on the left; the moon does the same.
     const a = Math.PI * clamp(c.progress, 0.04, 0.96);
@@ -190,7 +194,7 @@ export class MountainScene {
     const night = c.dark ? (c.up ? 0.55 : 1) : c.up ? 0 : 0.6;
     this.thing.uniforms.uGlow.value = 0.35 + night * 0.65;
     this.glow.uniforms.uGlow.value = 0.1 + night * 0.62;
-    if (this.water) { set(this.water.material.uniforms.uTop, of(c.sky[1])); set(this.water.material.uniforms.uDeep, of(c.hill[c.dark ? 3 : 2])); }
+    set(light.uLakeTop, of(c.sky[1])); set(light.uLakeDeep, of(c.hill[c.dark ? 3 : 2]));
     if (this.trees) this.paintTrees();
     this.repaint();
     if (this.hiker && this.wasDark !== c.dark) this.dress();
@@ -970,8 +974,25 @@ export class MountainScene {
   /** From higher up and with room below: for when the foot of the window is covered. */
   above() { return this.fly(() => { this.stand = null; Object.assign(this.want, { tilt: 0.72, far: FAR * 1.3 * this.wider() }); this.want.at.set(0, -58, 0); }); }
 
-  /** What to look at to see all of it: lower on a tall window, where the foot of it is behind the cards. */
-  middle() { return this.aspect < 0.8 ? 2 : 10; }
+  /**
+   * What to look at to see all of it: lower on a tall window, where the foot
+   * of it is behind the cards; and always so that the summit's name is below
+   * what lies along the top (`headroom`).
+   */
+  middle() {
+    const k = (1 - (2 * ((this.top || 0) + 30)) / this.height) * Math.tan((38 * Math.PI) / 360);
+    const down = (k * FAR * this.wider()) / (Math.cos(0.36) + k * Math.sin(0.36));
+    return Math.max(this.aspect < 0.8 ? 2 : 10, this.ground_(0, 0) + 6.5 - down);
+  }
+
+  /** How much of the top of the window has words and the week on it, in pixels. */
+  headroom(px) {
+    if (Math.abs((this.top || 0) - px) < 2) return;
+    const was = this.middle();
+    this.top = px;
+    // Only if it is being looked at as a whole: nobody is moved from where they have gone.
+    if (!this.stand && !this.play && Math.abs(this.want.at.y - was) < 0.01 && Math.hypot(this.want.at.x, this.want.at.z) < 0.01) { this.want.at.y = this.middle(); this.wake(); }
+  }
 
   /** On a narrow window it takes more distance to see as much. */
   wider() { return clamp(1.25 / Math.max(0.1, this.aspect || 1.6), 1, 1.75); }
@@ -1155,6 +1176,14 @@ export class MountainScene {
     let moving = false;
 
     if (this.carryOn(now, dt)) moving = true;
+
+    if (this.turning) {
+      const { all } = this.turning;
+      const t = Math.min(1, (now - (this.turning.began ||= now)) / 900);
+      all.forEach(([value, from, to]) => value.copy(from).lerp(to, ease(t)));
+      if (t >= 1) this.turning = null;
+      moving = true;
+    }
 
     const o = this.orbit;
     const w = this.want;
