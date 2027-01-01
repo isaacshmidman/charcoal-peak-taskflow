@@ -12,12 +12,14 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2, Wind } from "lucide-react";
 import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { placeOf } from "@/lib/climb/map";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { trainingShown } from "@/lib/climb/shown";
+import { TRAINING_PATH } from "@/lib/world/parts";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { TabRidge } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
@@ -196,6 +198,12 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
                 <MapIcon className="h-5 w-5 opacity-80" />
                 Unfold the map
               </button>
+              {trainingShown() && (
+                <Link to={TRAINING_PATH} className={moreRow}>
+                  <Wind className="h-5 w-5 opacity-80" />
+                  Training
+                </Link>
+              )}
               <Link to="/RecentlyDeleted" className={cn(moreRow, pathname === "/RecentlyDeleted" && moreOn)}>
                 <Trash2 className="h-5 w-5 opacity-80" />
                 Recently deleted

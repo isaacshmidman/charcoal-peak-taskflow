@@ -7,6 +7,7 @@
  * Every number is counted by the same functions as the page it stands for
  * (lib/home-blocks.js, lib/task-views.js), so the two can't disagree.
  */
+import { minutesThisWeek, readSat } from "@/lib/train/log";
 import { finishedOn, inMetres } from "@/lib/climb/metres";
 import { toDateStr } from "@/lib/dates";
 import { clock } from "@/lib/day-picture";
@@ -162,5 +163,9 @@ export function glanceOf(place, known) {
   }
   if (place.kind === "camp") return { ...base, open: "Sit by the fire", line: left ? `${many(left, "thing")} to put away before the day is over.` : "The day is done. Come and sit.", facts: [] };
   if (place.kind === "range") return { ...base, open: "See your range", line: "Every day so far, as mountains.", facts: [{ n: n(new Set(tasks.map(finishedOn).filter(Boolean)).size), label: "days climbed", tone: "done" }] };
+  if (place.kind === "training") {
+    const minutes = minutesThisWeek(readSat());
+    return { ...base, open: "Take a breath", line: "A quiet minute, to settle down or get ready.", facts: minutes ? [{ n: n(minutes), label: minutes === 1 ? "minute this week" : "minutes this week", tone: "done" }] : [] };
+  }
   return { ...base, line: "How it looks, how it opens, and what it connects to.", facts: [] };
 }

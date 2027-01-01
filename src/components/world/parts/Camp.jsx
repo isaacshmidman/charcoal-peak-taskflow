@@ -8,6 +8,7 @@
  * are on the mountain (engine/scene.js).
  */
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Plus } from "lucide-react";
@@ -24,6 +25,8 @@ import { isDueByToday, openTasks } from "@/lib/task-views";
 import { isViewShown } from "@/lib/navigation";
 import { climbedDays, inMetres, peakName, seedOf, usualDay } from "@/lib/climb/metres";
 import { LOG_TITLE, withEntry } from "@/lib/climb/log";
+import { trainingShown } from "@/lib/climb/shown";
+import { breathePath } from "@/lib/world/parts";
 import * as sound from "@/lib/climb/sound";
 import { cn } from "@/lib/utils";
 import RouteCard from "@/components/climb/RouteCard";
@@ -207,6 +210,8 @@ export default function Camp({ stage, place, route, tasks, priorities, hidden, t
                     <p className="mt-1.5 text-sm text-ink-300" role="status">{kept ? `Written down in your note “${LOG_TITLE}”.` : `Goes in your notes, in “${LOG_TITLE}”.`}</p>
                   </section>
                 )}
+
+                {trainingShown() && <p className="mt-7 text-[15px] text-ink-200"><Link to={breathePath({ breathe: "slow" })} className="rounded font-medium text-ink-50 underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-sun-400">Breathe slowly for a few minutes</Link> before you turn in.</p>}
 
                 <Button className="mt-8 h-12 px-6 text-base" onClick={() => setOut(true)}>Put out the fire</Button>
               </motion.div>

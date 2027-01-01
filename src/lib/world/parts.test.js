@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { climbPath, expeditionPath, movedTo, partOf, setOffPath } from "./parts";
+import { breathePath, climbPath, expeditionPath, movedTo, partOf, setOffPath } from "./parts";
 
 const part = (path) => partOf(new URLSearchParams(path.split("?")[1] || ""));
 
@@ -11,6 +11,9 @@ describe("the parts of the mountain", () => {
     expect(part(climbPath("a b&c"))).toEqual({ part: "climb", of: "a b&c" });
     expect(part(expeditionPath("Run & rest"))).toEqual({ part: "way", of: "Run & rest" });
     expect(part(setOffPath("Work"))).toEqual({ part: "expeditions", of: "" });
+    expect(part(breathePath({}))).toEqual({ part: "training", of: "" });
+    expect(part(breathePath({ breathe: "steady", then: "a&b" }))).toEqual({ part: "training", of: "" });
+    expect(new URLSearchParams(breathePath({ then: "a&b" }).split("?")[1]).get("then")).toBe("a&b");
     expect(part("/Mountain?view=nonsense")).toEqual({ part: "", of: "" });
   });
 

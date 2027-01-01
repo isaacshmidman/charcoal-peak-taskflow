@@ -4,11 +4,12 @@
  * (map/TrailMap.jsx) and on the mountain (world/World.jsx), what it is
  * there, and where it leads. Pages turned off in Settings aren't among them.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useHiddenViews, useNavCounts } from "@/components/nav/useNav";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { isPlaceShown, isViewShown, NAV_LABELS, placePath } from "@/lib/navigation";
-import { BOARD_PATH, CAMP_PATH, RANGE_PATH, setOffPath, TODAY_PATH } from "@/lib/world/parts";
+import { subscribeToTrainingShown, trainingShown } from "@/lib/climb/shown";
+import { BOARD_PATH, CAMP_PATH, RANGE_PATH, setOffPath, TODAY_PATH, TRAINING_PATH } from "@/lib/world/parts";
 
 const n = (count) => count.toLocaleString("en-US");
 
@@ -16,6 +17,8 @@ export function usePages({ route, shown, tasks }) {
   const hidden = useHiddenViews();
   const counts = useNavCounts();
   const { all } = useExpeditions();
+  const [training, setTraining] = useState(trainingShown);
+  useEffect(() => subscribeToTrainingShown(() => setTraining(trainingShown())), []);
   return useMemo(() => {
     const done = tasks.filter((t) => t.status === "done" && !t.parent_id).length;
     const under = all.filter((way) => !way.stored.reached).length;
@@ -31,9 +34,10 @@ export function usePages({ route, shown, tasks }) {
       { id: "camp", name: "Evening camp", sub: "the fire", to: CAMP_PATH, on: shown },
       { id: "expeditions", name: "Expeditions", sub: under ? `the guides' board, ${under} under way` : "the guides' board", to: BOARD_PATH, on: shown },
       { id: "range", name: "Your range", sub: "the lookout", to: RANGE_PATH, on: shown },
+      { id: "training", name: "Training", sub: "the clearing", to: TRAINING_PATH, on: training },
       { id: "settings", name: "Settings", sub: "your pack", to: "/Settings", on: true },
       { id: "deleted", name: "Recently deleted", sub: "the crevasse", to: "/RecentlyDeleted", on: true },
       { id: "unclimbed", name: "Unclimbed", sub: "plan an expedition", to: setOffPath(), on: shown },
     ].filter((page) => page.on);
-  }, [hidden, counts, all, route, shown, tasks]);
+  }, [hidden, counts, all, route, shown, tasks, training]);
 }

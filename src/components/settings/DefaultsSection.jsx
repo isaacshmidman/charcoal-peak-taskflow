@@ -19,6 +19,7 @@
  * `defaultCalendarView` key the Calendar page reads when it opens.
  */
 import { useState } from "react";
+import { Wind } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   HIDEABLE_VIEWS,
@@ -42,7 +43,7 @@ import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
 import { fullClock } from "@/lib/day-picture";
-import { airShown, climbShown, setAirShown, setClimbShown } from "@/lib/climb/shown";
+import { airShown, climbShown, setAirShown, setClimbShown, setTrainingShown, trainingShown } from "@/lib/climb/shown";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "@/components/nav/useNav";
 import LookSection from "./LookSection";
@@ -110,6 +111,7 @@ export default function DefaultsSection() {
     ? start.tasksView
     : TASKS_VIEW_OPTIONS.find((o) => o.path === taskViews[0]?.path)?.value;
   const [climb, setClimb] = useState(climbShown);
+  const [training, setTraining] = useState(trainingShown);
   const [air, setAir] = useState(airShown);
   const [calendarView, setCalendarView] = useState(getSavedCalendarView);
 
@@ -263,6 +265,15 @@ export default function DefaultsSection() {
               </div>
             );
           })}
+          {/* On the mountain and the map only, so it has no order to be in. */}
+          <div data-testid="place-training" className="flex min-h-[2.75rem] items-center gap-3 py-1.5 pl-4 pr-[4.75rem]">
+            <Wind className={cn("h-[18px] w-[18px] shrink-0", training ? "text-ink-500 dark:text-ink-400" : "text-ink-300 dark:text-ink-600")} />
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate text-sm font-medium", training ? "text-ink-900 dark:text-ink-100" : "text-ink-400 dark:text-ink-500")}>Training</span>
+              <span className="block truncate text-xs text-ink-500 dark:text-ink-400">Breathing exercises, on the mountain and the map</span>
+            </span>
+            <Switch checked={training} onChange={(next) => { setTraining(next); setTrainingShown(next); }} label="Show Training" />
+          </div>
         </div>
       </SettingsSection>
 

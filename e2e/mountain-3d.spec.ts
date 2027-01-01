@@ -113,6 +113,17 @@ test("camp and the lookout are parts of it, and Escape comes back out", async ({
   expect(errors).toEqual([]);
 });
 
+test("Training is a clearing on it, and breathing there goes on with the land behind", async ({ page }) => {
+  const { errors } = await climb(page, {}, "/Mountain?view=training");
+  await soon(page.getByTestId("training")).toBeVisible();
+  await page.getByRole("button", { name: "Settle, 1 minute" }).click();
+  await soon(page.getByTestId("breath-word")).toContainText("Breathe in", { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await soon(page).toHaveURL(/\/Mountain$/);
+  await soon(place(page, /^Training/)).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test("tags go on and off it and things go where they are put, and stay there", async ({ page }) => {
   const { backend } = await climb(page);
   await page.getByRole("button", { name: "Arrange the mountain" }).click();

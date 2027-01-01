@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { grown, mapFor, placeOf, ROOM, tagsOnMap, trailsOf, wayBetween } from "./map";
 
-const ALL = ["home", "today", "climb", "tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted", "unclimbed"];
+const ALL = ["home", "today", "climb", "tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted", "training", "unclimbed"];
 const pages = ALL.map((id) => ({ id, name: id, sub: "", to: `/${id}` }));
 const tag = (name, i = 0, more = {}) => ({ name, since: `2026-01-${String(i + 1).padStart(2, "0")}`, open: 3, done: 10 * i, late: 0, ...more });
 const make = (more = {}) => mapFor({ width: 1400, height: 820, tags: [], pages, route: { name: "Kettle Peak", at: 1, stops: [{}, {}] }, tagPath: (t) => `/Active?tag=${t}`, ...more });
@@ -93,6 +93,7 @@ it("knows which place a page is", () => {
   expect(placeOf("/Active", "?tag=work")).toBe("tag:work");
   expect(placeOf("/Mountain", "?to=Run%20a%20marathon")).toBe("tag:Run a marathon");
   expect(placeOf("/Mountain", "?view=camp")).toBe("camp");
+  expect(placeOf("/Mountain", "?view=training")).toBe("training");
   expect(placeOf("/Mountain", "")).toBe("climb");
   expect(placeOf("/Somewhere", "")).toBe("home");
 });

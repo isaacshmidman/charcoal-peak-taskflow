@@ -5,6 +5,7 @@
  *   - the climb itself: the climber and the dog on every page, the way in
  *     from the navigation, Home and Today, and the metres that go up when
  *     something is finished
+ *   - Training, the place to breathe, which goes on without the climb
  *   - the air: the season on the land, and the weather over it
  */
 
@@ -35,4 +36,5 @@ function remembered(key, event) {
 }
 
 export const { shown: climbShown, set: setClimbShown, subscribe: subscribeToClimbShown } = remembered("climbHidden", "climbShownChanged");
+export const { shown: trainingShown, set: setTrainingShown, subscribe: subscribeToTrainingShown } = remembered("trainingHidden", "trainingShownChanged");
 export const { shown: airShown, set: setAirShown, subscribe: subscribeToAirShown } = remembered("airHidden", "airShownChanged");

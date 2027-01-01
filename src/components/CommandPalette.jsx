@@ -20,7 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Dog, Flag as FlagIcon, House, LayoutGrid, ListTodo, Map as MapIcon, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, Dog, Flag as FlagIcon, House, LayoutGrid, ListTodo, Map as MapIcon, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2, Wind } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
@@ -33,7 +33,7 @@ import { Ridge, Stars } from "@/components/sky/Scene";
 import { askDog } from "@/lib/climb/fetch";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { climbShown } from "@/lib/climb/shown";
-import { BOARD_PATH, CAMP_PATH, climbPath, RANGE_PATH, setOffPath, TODAY_PATH } from "@/lib/world/parts";
+import { BOARD_PATH, CAMP_PATH, climbPath, RANGE_PATH, setOffPath, TODAY_PATH, TRAINING_PATH } from "@/lib/world/parts";
 import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
 import { skyVars } from "@/lib/sky";
 import { cn } from "@/lib/utils";
@@ -53,6 +53,7 @@ const NAV_COMMANDS = [
   { key: "nav:climb", label: "Pick something to climb (focus timer)", icon: Mountain, path: climbPath() },
   { key: "nav:today-up", label: "Stand on today's way up", icon: Mountain, path: TODAY_PATH },
   { key: "nav:camp", label: "Go to camp: end the day", icon: Tent, path: CAMP_PATH },
+  { key: "nav:training", label: "Go to Training: breathe for a minute", icon: Wind, path: TRAINING_PATH },
   { key: "nav:range", label: "Go to your range: metres so far", icon: MountainSnow, path: RANGE_PATH },
   { key: "nav:expeditions", label: "Go to expeditions: big goals", icon: FlagIcon, path: BOARD_PATH },
   { key: "nav:set-off", label: "Plan an expedition", icon: FlagIcon, path: setOffPath() },

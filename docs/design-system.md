@@ -42,6 +42,7 @@ nothing is said only by the picture: the same thing is always in words too.
 | Snow, blossom or red leaves on the ridges | The season where the person is. |
 | The land sliding sideways between pages | Which way you went: the places are in a row, in the person's own order. |
 | A constellation at camp | What was finished today, a star each. |
+| Mist rising and sinking at Training | A breath: up as you breathe in, down as you breathe out. |
 | A mountain in the range | A day, as tall as what was finished on it. |
 | A mountain taller than the window, or alone on Home's horizon | An expedition: a big goal. A camp every few steps, lanterns lit at the ones reached. |
 | A mountain on the map | A tag, as big as all that was ever finished on it. |
@@ -293,6 +294,17 @@ there (`movedTo`). There is one mountain and one map; don't add another.
   Whoever wants to can plan tomorrow's hours there, on a card
   (`climb/RouteCard.jsx`): an ordinary note with a schedule, that the bag
   is written onto, and that burns if it is thrown in the fire (with Undo).
+- **Training** (`parts/Training.jsx`): a clearing with a bell, looking out
+  over the clouds, for a minute or more of breathing. Three exercises, each
+  with something behind it (`src/lib/train/breath.js`): Settle for stress,
+  Steady before focus, Slow for the end of the day. No fast breathing and no
+  long holds. A ring and the mist fill and empty with the breath, and the
+  words and a count say the same, so with less motion nothing moves and
+  nothing is lost. It waits while the tab is hidden. It is offered before a
+  climb, at a rest and at camp, never by itself, and leads back to the climb
+  it came from. How it felt is kept on the device (`src/lib/train/log.js`),
+  and used only to say which one works best for this person. Nothing counts
+  days in a row or says one was missed. Settings can turn it off.
 - **The range** (`parts/Range.jsx`): every day so far, and out over the
   clouds the real mountains all of it adds up to.
 - **Metres are worked out, never stored** (`src/lib/climb/metres.js`): 60
