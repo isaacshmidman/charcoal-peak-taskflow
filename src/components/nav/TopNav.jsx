@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Hash, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
+import { Hash, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2, UserRound, Wind } from "lucide-react";
 import Logo from "@/components/Logo";
 import OfflineStatus from "@/components/nav/OfflineStatus";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ import { MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { placeOf } from "@/lib/climb/map";
 import { isMacLike } from "@/lib/shortcuts";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
+import { trainingShown } from "@/lib/climb/shown";
+import { TRAINING_PATH } from "@/lib/world/parts";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { NavClimb } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
@@ -109,6 +111,12 @@ function YouMenu() {
           <MapIcon className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
           Unfold the map
         </button>
+        {trainingShown() && (
+          <Link to={TRAINING_PATH} onClick={() => setOpen(false)} className={menuRow}>
+            <Wind className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
+            Training
+          </Link>
+        )}
         <Link
           to="/Settings"
           onClick={() => { setOpen(false); window.dispatchEvent(new Event("settingsNavClicked")); }}

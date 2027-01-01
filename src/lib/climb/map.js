@@ -27,7 +27,7 @@ export const ROOM = 16;
 const WIDE = {
   home: [0.5, 0.85], today: [0.5, 0.67], climb: [0.5, 0.43],
   tasks: [0.355, 0.735], completed: [0.635, 0.735], notes: [0.285, 0.875], calendar: [0.755, 0.86],
-  camp: [0.605, 0.905], expeditions: [0.125, 0.725], range: [0.885, 0.735], settings: [0.4, 0.925], deleted: [0.92, 0.915],
+  camp: [0.605, 0.905], expeditions: [0.125, 0.725], range: [0.885, 0.735], settings: [0.4, 0.925], training: [0.215, 0.79], deleted: [0.92, 0.915],
 };
 /** @type {Point[]} */
 const SPOTS = [
@@ -38,7 +38,7 @@ const SPOTS = [
 /** On a narrow sheet, taller than the window: shares of its width, and pixels down from where the low country begins. */
 const TALL = {
   today: [0.5, 26], home: [0.5, 154], tasks: [0.18, 34], completed: [0.82, 34], notes: [0.18, 172], calendar: [0.82, 164],
-  camp: [0.5, 252], expeditions: [0.2, 296], range: [0.8, 286], settings: [0.5, 356], deleted: [0.82, 396],
+  camp: [0.5, 252], expeditions: [0.2, 296], range: [0.8, 286], settings: [0.5, 356], training: [0.2, 398], deleted: [0.82, 396],
 };
 const ROW = 158;
 
@@ -113,7 +113,7 @@ export function mapFor({ width, height, tags, ways = [], pages, route = null, ta
   if (route) {
     put("climb", { r: wide ? Math.min(150, W * 0.105) : Math.min(120, W * 0.27), high: 0.82, done: route.at, open: route.stops.length - route.at });
   }
-  for (const id of ["tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted"]) put(id);
+  for (const id of ["tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted", "training"]) put(id);
 
   const spot = (/** @type {number} */ i) => {
     if (wide) return SPOTS[i] && /** @type {Point} */ ([SPOTS[i][0] * W, SPOTS[i][1] * H]);
@@ -235,6 +235,6 @@ export function placeOf(pathname, search) {
   const params = new URLSearchParams(search);
   const tag = params.get("tag") || (pathname === "/Mountain" && params.get("to"));
   if (tag) return `tag:${tag}`;
-  if (pathname === "/Mountain") return { camp: "camp", range: "range", expeditions: "expeditions" }[params.get("view") || ""] || "climb";
+  if (pathname === "/Mountain") return { camp: "camp", range: "range", training: "training", expeditions: "expeditions" }[params.get("view") || ""] || "climb";
   return { "/Today": "today", "/Active": "tasks", "/Groupings": "tasks", "/Completed": "completed", "/Calendar": "calendar", "/Notes": "notes", "/Settings": "settings", "/RecentlyDeleted": "deleted" }[pathname] || "home";
 }

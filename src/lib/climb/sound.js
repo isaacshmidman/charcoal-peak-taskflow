@@ -109,6 +109,38 @@ export function bell() {
   [0, 0.9].forEach((from) => { ring(523.3, { from, length: 2.4, loud: 0.12 }); ring(1318, { from, length: 1.2, loud: 0.03 }); });
 }
 
+/**
+ * A breath, as long as it is: air that brightens going in and darkens going out.
+ * @param {boolean} inward @param {number} seconds
+ * @returns {() => void} what to call to end it early
+ */
+export function breath(inward, seconds) {
+  const d = desk();
+  if (!d) return () => {};
+  const at = d.ctx.currentTime;
+  const source = d.ctx.createBufferSource();
+  source.buffer = d.hiss;
+  source.loop = true;
+  const low = d.ctx.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.setValueAtTime(inward ? 260 : 820, at);
+  low.frequency.linearRampToValueAtTime(inward ? 900 : 220, at + seconds);
+  const gain = d.ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.1, at + seconds * 0.45);
+  gain.gain.linearRampToValueAtTime(0, at + seconds);
+  source.connect(low).connect(gain).connect(d.out);
+  source.start(at);
+  source.stop(at + seconds + 0.05);
+  return () => {
+    const now = d.ctx.currentTime;
+    if (now >= at + seconds) return;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now, 0.06);
+    source.stop(now + 0.4);
+  };
+}
+
 /** The dog, pleased. */
 export function yip() {
   const d = desk();

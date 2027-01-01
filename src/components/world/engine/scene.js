@@ -99,7 +99,7 @@ export class MountainScene {
     this.lamp = 1;
     this.rise = still ? 1 : 0;
     this.until = 0;
-    /** What is being done here, if not just looking: a climb, camp, the lookout, or an expedition (`climb`, `camp`, `range`, `way`). */
+    /** What is being done here, if not just looking: a climb, camp, the lookout, or an expedition (`climb`, `camp`, `range`, `training`, `way`). */
     this.play = null;
     /** How much of the picture a panel lies over, so that what matters is in the middle of the rest. */
     this.room = { x: 0, y: 0, wantX: 0, wantY: 0 };
@@ -155,6 +155,7 @@ export class MountainScene {
    */
   setLight(c) {
     this.colours = c;
+    this.ambient = null;
     const of = (hex) => new THREE.Color(hex);
     const white = of("#ffffff");
     const set = (u, colour) => u.value.copy(colour);
@@ -347,7 +348,7 @@ export class MountainScene {
       // Nor where someone would stand to look at a place.
       if (places.some((p) => { const d = Math.hypot(p.x, p.z); return !p.r && d > 1 && Math.hypot(p.x * (1 + 11 / d) - x, p.z * (1 + 11 / d) - z) < 4.5; })) continue;
       // Nor between the fire and whoever is sitting by it.
-      if (places.some((p) => { const d = Math.hypot(p.x, p.z); return p.id === "camp" && Math.hypot(p.x * (1 - 10 / d) - x, p.z * (1 - 10 / d) - z) < 6; })) continue;
+      if (places.some((p) => { const d = Math.hypot(p.x, p.z); return (p.id === "camp" || p.id === "training") && Math.hypot(p.x * (1 - 10 / d) - x, p.z * (1 - 10 / d) - z) < 6; })) continue;
       if (this.lake && Math.hypot(this.lake.x - x, this.lake.z - z) < this.lake.r + 1.5) continue;
       if (paths.some(([a, b]) => Math.abs(a - x) < 1.7 && Math.abs(b - z) < 1.7)) continue;
       if (far < 50 && Math.abs(turnBetween(Math.round(turn / DAY_TURN) * DAY_TURN, turn)) < 0.17) continue;
@@ -605,6 +606,7 @@ export class MountainScene {
     this.hiker.rotation.set(0, 0, 0);
     this.dog.rotation.set(0, 0, 0);
     if (this.play?.line) { this.onLine(); return; }
+    if (this.play?.kind === "training") { this.onStone(); return; }
     if (this.play?.kind === "camp" && this.fire) { this.byFire(); return; }
     this.bearing({ glass: true });
     const today = this.world_.faces[0];
@@ -655,10 +657,27 @@ export class MountainScene {
     this.dog.rotation.y = a - 1.1;
   }
 
+  /** Sitting on the flat stone, looking out. */
+  onStone() {
+    const { place } = this.play;
+    const a = Math.atan2(place.x, place.z);
+    this.hiker.scale.setScalar(1.35);
+    this.dog.scale.setScalar(1.35);
+    const y = this.ground_(place.x, place.z);
+    this.hiker.position.set(place.x, y - 0.02, place.z);
+    this.hiker.rotation.y = a;
+    this.bearing({ sit: true });
+    const [x, z] = this.about(place, -2.5, 0.9);
+    this.dog.position.set(x, this.ground_(x, z) - 0.5, z);
+    this.dog.rotation.y = a + 0.5;
+  }
+
   // ── What can be done here ──
 
   /** Whatever was being done is over; something else may be about to start. */
   clean() {
+    this.breathe(null);
+    this.mist = null;
     this.play = null;
     this.near = false;
     this.eyes = false;
@@ -744,6 +763,47 @@ export class MountainScene {
       this.putHiker();
     }
     this.wake(3000);
+  }
+
+  /** The clearing, to breathe in: out over the edge of the land, with the mist below. @param {{ place: any }} c */
+  train(c) {
+    const on = this.play?.kind === "training";
+    if (!on) this.clean();
+    this.play = on ? Object.assign(this.play, c) : { kind: "training", full: 0, ...c };
+    this.putHiker();
+    if (on) { this.wake(600); return; }
+    const r = rng(23);
+    this.mist = new THREE.InstancedMesh(buildPuff(), this.thing, this.small ? 18 : 30);
+    this.mist.frustumCulled = false;
+    this.mist.userData.spots = Array.from({ length: this.mist.count }, () => { const out = 12 + r() * 24; return [...this.about(c.place, (r() - 0.5) * (36 + out * 2.2), out), 3 + r() * 4, r()]; });
+    for (let i = 0; i < this.mist.count; i += 1) this.mist.setColorAt(i, new THREE.Color("#ffffff"));
+    this.world.add(this.mist);
+    this.extras = [this.mist];
+    this.fill(0);
+    const narrow = this.aspect < 0.8;
+    const [x, z] = this.about(c.place, narrow ? 0.6 : 1, narrow ? -14 : -11);
+    this.fly(() => { this.stand = { x, z, turn: Math.atan2(c.place.x, c.place.z), tilt: narrow ? -0.04 : 0.02, fov: 58, up: 3.4 }; }, { ms: 1700, lift: 8 });
+  }
+
+  /** The land breathes as `full` says (0 to 1, asked for each picture), or stops. @param {(() => number) | null} full */
+  breathe(full) {
+    this.breath = this.still ? null : full;
+    if (this.ambient) { light.uAmb.value.copy(this.ambient); this.ambient = null; }
+    if (this.play?.kind === "training") this.wake(300);
+  }
+
+  /** The mist risen and the light come up by so much. */
+  fill(full) {
+    const at = new THREE.Object3D();
+    this.mist.userData.spots.forEach(([x, z, s, k], i) => {
+      at.position.set(x, CLOUDS + 1 + k * 2 + full * (3.2 + k * 2.4), z);
+      const big = s * (0.85 + full * 0.35);
+      at.scale.set(big, big * 0.5, big * 0.8);
+      at.rotation.y = k * 6;
+      at.updateMatrix();
+      this.mist.setMatrixAt(i, at.matrix);
+    });
+    this.mist.instanceMatrix.needsUpdate = true;
   }
 
   /** Something thrown on it: it leaps up, in a cloud of sparks. */
@@ -881,6 +941,17 @@ export class MountainScene {
         if (this.eyes && this.stand) Object.assign(this.stand, { x, z });
         this.want.at.set(x, this.ground_(x, z) + 2.6, z);
       }
+    }
+    if (p?.kind === "training" && this.mist) {
+      // Stopped half way, it settles; and it is never jerked about.
+      const goal = this.breath ? this.breath() : 0;
+      const gap = goal - p.full;
+      if (Math.abs(gap) > 0.001) {
+        p.full += gap * (1 - Math.exp(-dt * 6));
+        this.fill(p.full);
+        if (!this.breath) moving = true;
+      }
+      if (this.breath) { this.ambient ||= light.uAmb.value.clone(); light.uAmb.value.copy(this.ambient).multiplyScalar(1 + p.full * 0.14); }
     }
     if (this.fire) {
       const lit = p?.kind === "camp" && !p.lit ? 0 : 1;
@@ -1223,7 +1294,7 @@ export class MountainScene {
 
     // The climber is you: seen from the air, and not while you are the one standing there.
     const standing = Boolean(this.stand) && !(this.travel?.fromAir && now - this.travel.began < this.travel.ms * 0.6);
-    const seen = !this.play ? !this.alone && !standing : this.play.kind === "camp" ? this.heat > 0.25 : this.play.kind === "climb" ? !(this.eyes && standing) : this.play.kind === "way";
+    const seen = !this.play ? !this.alone && !standing : this.play.kind === "camp" ? this.heat > 0.25 : this.play.kind === "climb" ? !(this.eyes && standing) : this.play.kind === "training" ? !this.alone : this.play.kind === "way";
     this.party?.forEach((it) => { it.visible = seen; });
     // Nothing stands between the climber and whoever is watching: not the gate, not a signpost.
     const close = this.play?.kind === "climb" && this.hiker ? this.hiker.position : null;
@@ -1246,7 +1317,7 @@ export class MountainScene {
     if (moving) this.until = Math.max(this.until, now + 120);
     if (now < this.until) requestAnimationFrame(this.frame);
     // While something is being done here it goes on, but gently: a clock can run for an hour.
-    else if (!this.still && (this.play?.kind === "climb" || this.play?.kind === "camp")) { this.paced = true; this.later = setTimeout(() => requestAnimationFrame(this.frame), 100); } else this.running = false;
+    else if (!this.still && (this.play?.kind === "climb" || this.play?.kind === "camp" || this.breath)) { this.paced = true; this.later = setTimeout(() => requestAnimationFrame(this.frame), this.breath ? 24 : 100); } else this.running = false;
   }
 
   draw() {

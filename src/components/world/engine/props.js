@@ -165,6 +165,14 @@ const BUILD = {
     for (let i = 0; i < 8; i += 1) kit.stone("#7f8583", 0.42, { at: [Math.sin(i * 0.79) * 1.6, 0.12, Math.cos(i * 0.79) * 1.6] });
     kit.rod(WOOD, 0.42, 3, { at: [-2.9, 0.42, 0.6], turn: [Math.PI / 2, 0, 0.35] }, 7).rod(WOOD, 0.42, 3, { at: [2.8, 0.42, 0.4], turn: [Math.PI / 2, 0, -0.3] }, 7);
   },
+  training(kit) {
+    // A flat stone to sit on, and a bell between two posts.
+    kit.rod("#b9b8ab", 1.9, 0.5, { at: [0, 0.2, 0] }, 9);
+    for (const x of [1.9, 4.5]) kit.rod(DARKWOOD, 0.17, 4, { at: [x, 2, 1.6] });
+    kit.box("#e2521f", 3.9, 0.3, 0.6, { at: [3.2, 4.1, 1.6] }).rod(DARKWOOD, 0.06, 0.6, { at: [3.2, 3.7, 1.6] });
+    kit.add(new THREE.CylinderGeometry(0.42, 0.72, 1.2, 9), "#ffc02e", { at: [3.2, 2.9, 1.6], glow: 0.35 }).stone(DARKWOOD, 0.15, { at: [3.2, 2.2, 1.6] });
+    [[-3.4, 2.4, 0.5], [-4.3, 0.6, 0.72], [-3, -2.2, 0.42]].forEach(([x, z, r]) => kit.stone(ROCK, r, { at: [x, r * 0.3, z], size: [1, 0.6, 1] }, 1));
+  },
   climb(kit) { flag(kit, "#e2521f", { h: 7, s: 1.7 }); kit.stone(ROCK, 1, { size: [1.2, 0.6, 1.2] }); },
   tag(kit) { kit.rod("#e9dfc8", 0.1, 2.2, { at: [0, 1.1, 0] }).stone("#ffffff", 0.34, { at: [0, 2.3, 0], glow: 0.7 }, 1); },
   // A white one marks the goal; the red one is planted by hand, at the top.
@@ -188,7 +196,7 @@ export function buildPlace(kind) {
 /** Where light falls from each place after dark: x, y, z, how big, what colour. */
 export const LIGHTS = {
   home: [[0.6, 1, 2.6, 7, "#ff8a3c"], [-2.2, 1, 2.6, 3.4, "#ffc56a"]], today: [[-2.4, 4.2, 0.5, 4, "#ffd98a"], [2.4, 4.2, 0.5, 4, "#ffd98a"]],
-  notes: [[-1.3, 1.6, 2.2, 5, "#ffc56a"]], camp: [[0, 1.3, 0, 12, "#ff7a2e"]], tasks: [[0, 5.2, 0.4, 2.6, "#ffd98a"]], range: [[0, 6.6, 0, 4, "#ffc56a"]], calendar: [[-5, 2.4, 1.2, 3.6, "#ffd98a"]],
+  notes: [[-1.3, 1.6, 2.2, 5, "#ffc56a"]], camp: [[0, 1.3, 0, 12, "#ff7a2e"]], tasks: [[0, 5.2, 0.4, 2.6, "#ffd98a"]], training: [[3.2, 2.9, 1.6, 4.5, "#ffd98a"]], range: [[0, 6.6, 0, 4, "#ffc56a"]], calendar: [[-5, 2.4, 1.2, 3.6, "#ffd98a"]],
 };
 
 /** A fir, for a wood of them. */

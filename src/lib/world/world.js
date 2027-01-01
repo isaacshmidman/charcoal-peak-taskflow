@@ -35,7 +35,7 @@ const at = (/** @type {number} */ deg, /** @type {number} */ r) => around(deg * 
 export const PLACES = {
   climb: [0, 0],
   today: at(3, 52), home: at(-9, 70), camp: at(9, 82), tasks: at(25, 66), calendar: at(45, 74), settings: at(-25, 84),
-  notes: at(-41, 68), completed: at(-66, 64), expeditions: at(83, 66), range: at(-104, 66), deleted: at(131, 66),
+  notes: at(-41, 68), completed: at(-66, 64), expeditions: at(83, 66), range: at(-104, 66), training: at(-14, 92), deleted: at(131, 66),
 };
 /** Where tags go, in the order the spots are taken. @type {Spot[]} */
 const SPOTS = [

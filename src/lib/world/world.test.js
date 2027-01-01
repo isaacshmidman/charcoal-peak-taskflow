@@ -58,7 +58,7 @@ describe("the land", () => {
 describe("what stands where", () => {
   it("has a spot for every page, none on top of another", () => {
     const { places } = world();
-    expect(places).toHaveLength(12);
+    expect(places).toHaveLength(13);
     for (const a of places) for (const b of places) if (a !== b) expect(apart(a, b)).toBeGreaterThan(10);
   });
 

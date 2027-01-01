@@ -1,4 +1,4 @@
-import { climbShown } from "./climb/shown.js";
+import { climbShown, trainingShown } from "./climb/shown.js";
 
 /**
  * The app's map. Five places in the navigation; the board and the list of
@@ -161,6 +161,7 @@ export function isPlaceShown(path, hidden = readHiddenViews()) {
  * @param {string[]} [hidden]
  */
 export function isGoToShown(path, hidden = readHiddenViews()) {
+  if (path.startsWith("/Mountain?view=training")) return trainingShown();
   // The climb has a switch of its own (lib/climb/shown.js).
   if (path.startsWith("/Mountain?")) return climbShown();
   if (!HIDEABLE_VIEWS.includes(path)) return true;

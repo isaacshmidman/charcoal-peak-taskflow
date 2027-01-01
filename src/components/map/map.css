@@ -195,7 +195,7 @@
   .map-title { left: 1.6rem; top: 1.4rem; max-width: calc(100% - 7rem); }
   .map-title .map-heading { font-size: 2.2rem; }
   .map-close { right: 1.5rem; top: 1.4rem; }
-  .map-compass { right: auto; left: 1.4rem; bottom: 1.4rem; width: 3.6rem; }
+  .map-compass { right: auto; left: 38%; bottom: 1.4rem; width: 3.6rem; }
   .map-link { max-width: 8.6rem; }
   .map-name b { font-size: 0.95rem; }
   .map-name i { font-size: 0.9rem; }

@@ -12,6 +12,7 @@ import Board from "./Board";
 import Camp from "./Camp";
 import Climbing from "./Climbing";
 import Range from "./Range";
+import Training from "./Training";
 import Way from "./Way";
 
 export default function Parts({ part, of, stage, plain = false, places, faces, spotBy, ui }) {
@@ -24,6 +25,7 @@ export default function Parts({ part, of, stage, plain = false, places, faces, s
   if (part === "climb") return <Climbing id={of} faces={faces} {...here} />;
   if (part === "camp") return <Camp place={at("camp")} {...here} />;
   if (part === "range") return <Range place={at("range")} {...here} />;
+  if (part === "training") return <Training place={at("training")} {...here} />;
   if (!ready) return null;
   if (part === "expeditions") return <Board spot={spotBy?.("expeditions")} all={all} tags={tags} tasks={tasks} today={today} stage={stage} ui={ui} />;
   const way = all.find((e) => e.name === of);

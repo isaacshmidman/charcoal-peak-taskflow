@@ -21,13 +21,16 @@ import { climbOn, clockOf, endPitch, howFar, LENGTHS, longer, rest, startPitch }
 import * as sound from "@/lib/climb/sound";
 import { isModalOpen, isTypingTarget } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
-import { CAMP_PATH, climbPath, MOUNTAIN_PATH } from "@/lib/world/parts";
+import { trainingShown } from "@/lib/climb/shown";
+import { breathePath, CAMP_PATH, climbPath, MOUNTAIN_PATH } from "@/lib/world/parts";
 import { toClimb } from "@/lib/world/pick";
 import { faceFor } from "@/lib/world/world";
 import Panel, { partButton } from "./Panel";
 
 /** How many of a group are listed before you say more about what you want. */
 const MOST = 40;
+/** The way to a quiet minute, for whoever wants one. */
+const breathe = "mt-3 inline-block rounded text-[15px] font-medium text-ink-100 underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-sun-400";
 const big = "h-11 px-5 text-[15px]";
 
 /** Which one? */
@@ -200,6 +203,7 @@ function Climb({ stage, task, tasks, priorities, faces, route, clock, ui }) {
             </button>
           ))}
         </div>
+        {trainingShown() && <Link to={breathePath({ breathe: "steady", then: id })} className={breathe}>Breathe for a minute or two first</Link>}
         <Parts parts={parts} onToggle={ui.toggleDone} />
       </Panel>
     );
@@ -220,6 +224,7 @@ function Climb({ stage, task, tasks, priorities, faces, route, clock, ui }) {
           : <Button variant="outline" className={big} onClick={resting ? climbOn : rest}>{resting ? "Climb on" : "Rest"}</Button>}
         <Button variant="ghost" className="h-11 px-3 text-[15px]" onClick={comeDown}>Come down</Button>
       </div>
+      {resting && trainingShown() && <Link to={breathePath({ breathe: "settle", then: id })} className={breathe}>Breathe for a minute</Link>}
     </Panel>
   );
 }
