@@ -1,0 +1,48 @@
+name: Site check
+
+# Is zephyrly.app answering? Checked from outside the house every few
+# minutes. Opens one issue when it's down and closes it when it's back
+# (scripts/site-check.mjs). It never fails, so an outage doesn't mean an
+# email every five minutes: the issue is the one notice.
+#
+# GitHub runs scheduled checks only from the default branch, can start them
+# a few minutes late, and pauses them after 60 days without any commit to
+# the repository (it emails first; any push starts them again).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: site-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/site-check.mjs
+            .nvmrc
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check zephyrly.app
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE_URL: https://zephyrly.app/api/health
+          NOTIFY: ${{ github.repository_owner }}
+        run: node scripts/site-check.mjs
