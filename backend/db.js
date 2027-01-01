@@ -589,6 +589,20 @@ export function createDatabase(config = backendConfig) {
     }
   }
   mergeDuplicateAiConnections(db);
+  // What went wrong for each AI connection lately (backend/ai/problems.js),
+  // so the next "Claude keeps disconnecting" can be traced to a reason.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_grant_problems (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      grant_id TEXT NOT NULL,
+      code TEXT NOT NULL,
+      detail TEXT,
+      count INTEGER NOT NULL DEFAULT 1,
+      first_at TEXT NOT NULL,
+      last_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_grant_problems_grant ON ai_grant_problems(grant_id, last_at);
+  `);
   // When this calendar's whole 30-days-back, 90-days-ahead window was last
   // read (sync/window.js). The usual sync only hears about changes.
   try {

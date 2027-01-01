@@ -471,7 +471,7 @@ export function createE2EApiClient() {
         const state = /** @type {any} */ (backend.state);
         const shown = (state.aiGrants || []).filter((g) => !g.revoked && !g.dismissed);
         return {
-          grants: clone(shown.map((g) => ({ status: "active", redirect_host: null, ended_reason: null, ended_at: null, ...g }))),
+          grants: clone(shown.map((g) => ({ status: "active", redirect_host: null, ended_reason: null, ended_at: null, problems: [], ...g }))),
           mcp_url: `${window.location.origin}/api/mcp`,
         };
       },

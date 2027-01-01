@@ -67,6 +67,49 @@ export function connectionDetail(grant) {
   return `${via} · added ${shortDate(grant.created_date)}`;
 }
 
+/** "3:12 PM" today, "Dec 29, 3:12 PM" before. */
+export function problemTime(iso, now = new Date()) {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return at.toDateString() === now.toDateString() ? time : `${shortDate(iso)}, ${time}`;
+}
+
+const PROBLEMS_SHOWN_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * What went wrong for this connection lately (backend/ai/problems.js): the
+ * newest in a line, the rest a tap away. Nothing after a quiet week.
+ */
+function RecentProblems({ problems }) {
+  const [open, setOpen] = useState(false);
+  const recent = (problems || []).filter((p) => Date.now() - Date.parse(p.last_at) < PROBLEMS_SHOWN_FOR_MS);
+  if (!recent.length) return null;
+  const line = (p) => `${p.message}${p.count > 1 ? ` (${p.count} times)` : ""}`;
+  return (
+    <div className="mt-1 text-xs leading-5 text-ink-500 dark:text-ink-400" data-testid="ai-grant-problems">
+      <p>
+        <span className="font-medium text-ink-600 dark:text-ink-300">Last problem, {problemTime(recent[0].last_at)}:</span> {line(recent[0])}
+      </p>
+      {recent.length > 1 && (
+        <>
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="font-medium hover:underline">
+            {open ? "Hide earlier problems" : `Earlier problems (${recent.length - 1})`}
+          </button>
+          {open && (
+            <ul className="mt-1 space-y-1" data-testid="ai-grant-problems-earlier">
+              {recent.slice(1).map((p) => (
+                <li key={`${p.code}-${p.first_at}`}>
+                  {problemTime(p.last_at)}: {line(p)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** What happened to a connection that ended without the person doing it. */
 export function endedMessage(grant) {
   const name = grant.label;
@@ -276,6 +319,7 @@ function GrantRow({ grant, online, onChanged }) {
               {grant.label}. That replaces this connection and keeps its settings.
             </p>
           )}
+          <RecentProblems problems={grant.problems} />
         </div>
         <AlertDialog>
           <AlertDialogTrigger asChild>

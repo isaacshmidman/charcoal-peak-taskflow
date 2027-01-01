@@ -55,6 +55,7 @@ import {
   noteRefusedRefresh,
   revokeGrantById,
 } from "./grants.js";
+import { noteProblem } from "./problems.js";
 import { takeSlot } from "./rate-limit.js";
 
 export const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -556,7 +557,10 @@ function exchangeRefresh(db, config, form) {
     )
     .get(sha256(form.refresh_token));
   if (!row || row.app_id !== config.appId || row.revoked_at) throw bad();
-  if (row.expires_at && row.expires_at <= new Date().toISOString()) throw bad();
+  if (row.expires_at && row.expires_at <= new Date().toISOString()) {
+    noteProblem(db, row.grant_id, "refresh_expired");
+    throw bad();
+  }
   if (form.client_id && form.client_id !== row.client_id) throw bad();
   if (row.used_at) {
     // Rotation: a refresh token works once. See the top of this file for
