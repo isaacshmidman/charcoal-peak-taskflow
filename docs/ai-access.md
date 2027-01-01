@@ -181,6 +181,13 @@ and `https://zephyrly.app/api/v1/openapi.json` describes it all in OpenAPI
   use) to Allow. If your plan only has the on/off switch, turn off
   **Block AI bots** under Security → Settings. Zephyrly has nothing a
   crawler could train on behind sign-in anyway.
+- **Knowing when the site is down.** The Site check workflow
+  (`.github/workflows/site-check.yml`) asks `/api/health` from outside the
+  house every five minutes. When it's down it opens one issue labelled
+  `site-down`, which GitHub emails you about, saying what Cloudflare
+  answered (530 / 1033 = no tunnel from the box) and what that usually
+  means. It closes the issue, with how long it lasted, when the site is
+  back. The watchdog on the box does the restarting; this only tells you.
 - New tables and routes: deploying this needs a **backend restart**
   (`docker compose up -d --build`).
 
