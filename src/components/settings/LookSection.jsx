@@ -4,7 +4,7 @@
  * coat and the dog's name, with the two of them walking past above as
  * they will be on every page. Kept on this device (lib/climb/look.js).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Company from "@/components/company/Company";
 import { Hills, Journey, Stars } from "@/components/sky/Scene";
 import { COATS, HATS, JACKETS, NAME_LENGTH, PACKS, setLook, SKINS, useLook, USUAL } from "@/lib/climb/look";
@@ -52,9 +52,14 @@ function Swatches({ label, part, choices, value }) {
 export default function LookSection() {
   const look = useLook();
   const [name, setName] = useState(look.name);
+  // Changed from outside this box (put back, or another tab): show that. What
+  // is being typed is kept, spaces and all, while it means the same name.
+  useEffect(() => {
+    setName((typed) => (typed.replace(/\s+/g, " ").trim() === look.name ? typed : look.name));
+  }, [look.name]);
   const changed = Object.keys(USUAL).some((part) => look[part] !== USUAL[part]);
   return (
-    <SettingsSection label="The climber and the dog" footnote="They are on every page, on this device. Press the dog, or f on a keyboard, and it fetches you something to do next.">
+    <SettingsSection id="set-look" label="The climber and the dog" footnote="Press the dog, or f, and it fetches you something to do.">
       <div aria-hidden="true" data-testid="look-preview" className="relative mb-1 h-[170px] overflow-hidden rounded-[1.4rem]" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
         <Stars />
         <Journey size={34} top={22} bottom={60} from={12} to={34} />

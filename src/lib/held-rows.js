@@ -1,39 +1,52 @@
 // @ts-check
 /**
- * @file A ticked row stays for a beat, with its box filled, before it leaves.
- * The tick is saved at once; only the lists go on showing the task as it was
- * until the beat is over, so nothing is lost by leaving the page.
+ * @file A ticked row stays, with its box filled, while the ticking goes on:
+ * the list closes up a second after the last tick, so the next press lands on
+ * what was under the pointer. The tick is saved at once; only the lists go on
+ * showing the task as it was, so nothing is lost by leaving the page.
  */
 import { useMemo, useSyncExternalStore } from "react";
 
-/** How long a ticked row stays. */
-export const BEAT_MS = 550;
+/** How long after the last tick the ticked rows stay. */
+export const BEAT_MS = 1000;
 
-/** @typedef {{ was: Record<string, any>, timer: ReturnType<typeof setTimeout>, undo: () => void }} Held */
+/** @typedef {{ was: Record<string, any>, undo: () => void }} Held */
 
 /** @type {Map<string, Held>} */
 let held = new Map();
+/** @type {ReturnType<typeof setTimeout> | null} */
+let closing = null;
 /** @type {Set<() => void>} */
 const listeners = new Set();
 const tell = () => listeners.forEach((heard) => heard());
 
+/** They all go at once, so the list moves once. */
+function releaseAll() {
+  closing = null;
+  held = new Map();
+  tell();
+}
+
 /**
  * @param {Record<string, any>} task  as it was before the tick
- * @param {() => void} undo  takes the tick back, for a second press within the beat
+ * @param {() => void} undo  takes the tick back, for a second press while it is here
  */
 export function holdRow(task, undo) {
-  releaseRow(task.id);
-  held = new Map(held).set(task.id, { was: task, undo, timer: setTimeout(() => releaseRow(task.id), BEAT_MS) });
+  held = new Map(held).set(task.id, { was: task, undo });
+  if (closing) clearTimeout(closing);
+  closing = setTimeout(releaseAll, BEAT_MS);
   tell();
 }
 
 /** @param {string} id */
 export function releaseRow(id) {
-  const row = held.get(id);
-  if (!row) return;
-  clearTimeout(row.timer);
+  if (!held.has(id)) return;
   held = new Map(held);
   held.delete(id);
+  if (!held.size && closing) {
+    clearTimeout(closing);
+    closing = null;
+  }
   tell();
 }
 

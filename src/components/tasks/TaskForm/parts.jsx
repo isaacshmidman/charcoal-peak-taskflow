@@ -9,7 +9,7 @@
  *   DateField   the date button and its pop-up calendar (DatePopover is
  *               the pop-up alone, for a date that isn't shown as a field).
  */
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { Calendar as CalendarIcon } from "lucide-react";
@@ -18,8 +18,48 @@ import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fromDateStr, toDateStr } from "@/lib/dates";
-import { comingMonday } from "@/lib/title-when";
+import { quickDays } from "@/lib/quick-days";
 import { cn } from "@/lib/utils";
+
+/** How far a pull has to go to close, and how quick a shorter one has to be (px per ms). */
+const PULL_CLOSES = 90;
+const FLICK = 0.5;
+
+/**
+ * On a phone the form is put away as a sheet is anywhere: pulled down by its
+ * head. The form follows the finger, and goes back if let go early.
+ * @param {() => void} close
+ */
+function usePullDown(close) {
+  const from = useRef(/** @type {{ id: number, y: number, at: number, sheet: HTMLElement } | null} */ (null));
+  const end = (/** @type {import("react").PointerEvent<HTMLElement>} */ e, /** @type {boolean} */ mayClose) => {
+    const start = from.current;
+    if (!start || e.pointerId !== start.id) return;
+    from.current = null;
+    const pulled = e.clientY - start.y;
+    const quick = pulled > 30 && pulled / Math.max(1, e.timeStamp - start.at) > FLICK;
+    if (mayClose && (pulled > PULL_CLOSES || quick)) { close(); return; }
+    start.sheet.style.transition = "translate 200ms";
+    start.sheet.style.translate = "";
+  };
+  return {
+    onPointerDown: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      // A finger on a narrow screen, and not on the button that lives there.
+      if (e.pointerType !== "touch" || window.innerWidth >= 768 || /** @type {Element} */ (e.target).closest("button")) return;
+      const sheet = /** @type {HTMLElement | null} */ (e.currentTarget.closest("[role=dialog]"));
+      if (!sheet) return;
+      from.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp, sheet };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      sheet.style.transition = "none";
+    },
+    onPointerMove: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => {
+      const start = from.current;
+      if (start && e.pointerId === start.id) start.sheet.style.translate = `0 ${Math.max(0, e.clientY - start.y)}px`;
+    },
+    onPointerUp: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => end(e, true),
+    onPointerCancel: (/** @type {import("react").PointerEvent<HTMLElement>} */ e) => end(e, false),
+  };
+}
 
 /**
  * @param {{
@@ -38,6 +78,7 @@ import { cn } from "@/lib/utils";
  * }} props
  */
 export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, titleAside, titleEnd, children }) {
+  const pull = usePullDown(() => onOpenChange(false));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -78,7 +119,9 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
         data-testid={testid}
       >
         <form onSubmit={(e) => e.preventDefault()} onKeyDown={onKeyDown} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", side && "lg:min-h-[min(92dvh,38rem)]")}>
-          <div className="relative flex items-baseline gap-2 px-5 pb-1 pt-4 text-[13px] leading-none text-ink-500 dark:text-ink-400">
+          <div {...pull} data-testid="form-head" className="relative flex items-baseline gap-2 px-5 pb-1 pt-4 text-[13px] leading-none text-ink-500 max-md:touch-none max-md:select-none max-md:pb-2 dark:text-ink-400">
+            {/* Says the form can be pulled down, where it can. */}
+            <span aria-hidden="true" className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full bg-ink-200 md:hidden dark:bg-night-high" />
             <DialogTitle className="text-[13px] font-medium leading-none tracking-normal">{title}</DialogTitle>
             {titleAside}
             {/* Out of the flow, so the heading is the same height with it or without. */}
@@ -146,7 +189,7 @@ export function friendlyDate(dateStr) {
  *   value: string,                       // "yyyy-MM-dd" or ""
  *   onChange: (next: string) => void,    // "" when cleared
  *   clearLabel?: string,                 // omit to offer no way to clear
- *   shortcuts?: boolean,                 // Today / Tomorrow / Next week
+ *   shortcuts?: boolean,                 // the quick days (lib/quick-days)
  *   clearTestid?: string,
  *   align?: "start" | "center" | "end",
  *   children: import("react").ReactNode,
@@ -155,12 +198,7 @@ export function friendlyDate(dateStr) {
 export function DatePopover({ value, onChange, clearLabel, shortcuts = true, clearTestid, align = "start", children }) {
   const [open, setOpen] = useState(false);
   const pick = (next) => { onChange(next); setOpen(false); };
-  const today = new Date();
-  const quick = [
-    ["Today", toDateStr(today)],
-    ["Tomorrow", toDateStr(addDays(today, 1))],
-    ["Next week", toDateStr(comingMonday(today))],
-  ];
+  const quick = quickDays();
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -175,19 +213,24 @@ export function DatePopover({ value, onChange, clearLabel, shortcuts = true, cle
         />
         {(shortcuts || (clearLabel && value)) && (
           <div className="flex flex-wrap items-center gap-1 border-t border-border-hairline p-2">
-            {shortcuts && quick.map(([label, dateStr]) => (
-              <Button
-                key={label}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cn("h-auto flex-1 flex-col gap-0 px-2 py-1 text-xs", value === dateStr && "bg-selected")}
-                onClick={() => pick(dateStr)}
-              >
-                <span>{label}</span>{" "}
-                <span className="text-[11px] font-normal text-ink-500 dark:text-ink-400">{format(fromDateStr(dateStr), "EEE, MMM d")}</span>
-              </Button>
-            ))}
+            {shortcuts && (
+              // Two by two once there are four, so none is left on a line alone.
+              <div className={cn("grid w-full gap-1", quick.length > 3 ? "grid-cols-2" : "grid-cols-3")}>
+                {quick.map((day) => (
+                  <Button
+                    key={day.id}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={cn("h-auto flex-col gap-0 px-2 py-1 text-xs", value === day.date && "bg-selected")}
+                    onClick={() => pick(day.date)}
+                  >
+                    <span>{day.label}</span>{" "}
+                    <span className="text-[11px] font-normal text-ink-500 dark:text-ink-400">{format(fromDateStr(day.date), "EEE, MMM d")}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
             {clearLabel && value && (
               <Button
                 type="button"

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { cn } from "@/lib/utils";
 import { getNextRecurrenceDate } from "@/lib/recurrence";
 import { fromDateStr, toDateStr } from "@/lib/dates";
-import { repeatLine } from "@/lib/repeat-words";
+import { nextLine, repeatLine } from "@/lib/repeat-words";
 import { DateField, Field } from "./parts.jsx";
 
 const WEEKDAYS = [
@@ -27,7 +27,7 @@ const WEEKDAYS = [
 
 const PATTERNS = [
   ["daily", "Every day"],
-  ["weekdays", "Every weekday (Mon–Fri)"],
+  ["weekdays", "Every weekday"],
   ["weekly", "Every week"],
   ["biweekly", "Every 2 weeks"],
   ["monthly", "Every month"],
@@ -35,12 +35,17 @@ const PATTERNS = [
   ["yearly", "Every year"],
 ];
 
-export default function RepeatFields({ form, setForm, showEndDate, setShowEndDate, disabled = false, seriesNote = false }) {
+/**
+ * `seriesNote`: the task repeats already. `keepsPast`: its rule has just been
+ * changed and it has finished rounds, which stay as they are.
+ */
+export default function RepeatFields({ form, setForm, showEndDate, setShowEndDate, disabled = false, seriesNote = false, keepsPast = false }) {
   const recurring = form.task_type === "recurring";
   const value = recurring ? (form.recurrence && form.recurrence !== "none" ? form.recurrence : "weekly") : "none";
   const days = form.recurrence_days || [];
   const needsDay = recurring && form.recurrence === "custom_days" && days.length === 0;
   const line = repeatLine(form);
+  const upcoming = nextLine(form);
 
   const choose = (next) => {
     // Radix's hidden native <select> can report "" as the form opens.
@@ -94,10 +99,12 @@ export default function RepeatFields({ form, setForm, showEndDate, setShowEndDat
         label="Repeat"
         hint={
           needsDay ? <span className="text-red-600 dark:text-red-400">Pick at least one day.</span>
-            : line || seriesNote ? (
+            : line || seriesNote || keepsPast ? (
               <>
                 {line && <span className="block text-ink-500 dark:text-ink-400" data-testid="repeat-line">{line}</span>}
-                {seriesNote && recurring && <span className="block">Changes are for this one and those to come.</span>}
+                {upcoming && <span className="block" data-testid="repeat-next">{upcoming}</span>}
+                {keepsPast ? <span className="block">The ones you’ve finished stay as they are.</span>
+                  : seriesNote && recurring && <span className="block">Changes are for this one and those to come.</span>}
               </>
             ) : null
         }

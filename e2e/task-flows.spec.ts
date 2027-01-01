@@ -809,6 +809,8 @@ test("a very long link in the task form wraps instead of making the form scroll 
   // itself in one line.
   expect((await title.boundingBox())!.height).toBeGreaterThan(60);
 
+  // On a phone the details are under More.
+  await page.getByTestId("task-form-dialog").getByRole("button", { name: /^More/ }).first().click();
   await page.getByTestId("task-form-dialog").locator(".tiptap-prose").click();
   await page.keyboard.insertText(long);
   await page.getByLabel("Add a tag").fill(long.slice(0, 120));

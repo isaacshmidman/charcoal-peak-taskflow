@@ -16,6 +16,10 @@
  * touch screen it stays one line and scrolls sideways, the way a phone's
  * own format bar does — two lines of buttons over a keyboard leave no
  * room for the words.
+ *
+ * A note on a phone asks for `phone` instead: five buttons a thumb can't
+ * miss (text style, bold, list, checklist, More), and everything else named
+ * in the panel More opens.
  */
 import { useEffect, useReducer, useRef, useState } from "react";
 import {
@@ -37,6 +41,8 @@ import {
   Heading,
   RemoveFormatting,
   Link2,
+  Ellipsis,
+  ListOrdered,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -114,7 +120,7 @@ const LIST_OPTIONS = [
 ];
 
 /** A toolbar icon button. Uses onMouseDown+preventDefault for iOS focus. */
-function TBtn({ active, disabled, onAction, title, children, testid }) {
+function TBtn({ active, disabled, onAction, title, children, testid, className }) {
   // Where the finger went down, to tell a tap from a swipe along the bar.
   const touchStart = useRef(null);
   return (
@@ -147,7 +153,8 @@ function TBtn({ active, disabled, onAction, title, children, testid }) {
         active
           ? "bg-ink-900/10 text-ink-900 dark:bg-white/15 dark:text-ink-50"
           : "text-ink-600 dark:text-ink-300 hover:bg-selected",
-        disabled && "opacity-40 cursor-not-allowed"
+        disabled && "opacity-40 cursor-not-allowed",
+        className
       )}
     >
       {children}
@@ -160,7 +167,7 @@ function TBtn({ active, disabled, onAction, title, children, testid }) {
  * moves itself to stay on screen, so it is never cut off by the box it
  * sits in. Nothing in it takes focus: the caret stays in the text.
  */
-function Picker({ icon: Icon, title, open, setOpen, onOpenChange, children, openUp = true, testid }) {
+function Picker({ icon: Icon, title, open, setOpen, onOpenChange, children, openUp = true, testid, big = false }) {
   const triggerRef = useRef(null);
   const change = (next) => { setOpen(next); onOpenChange?.(next); };
   return (
@@ -177,11 +184,12 @@ function Picker({ icon: Icon, title, open, setOpen, onOpenChange, children, open
           onMouseDown={(e) => { e.preventDefault(); change(!open); }}
           className={cn(
             "inline-flex shrink-0 items-center gap-0.5 h-7 px-1.5 rounded-md text-ink-600 dark:text-ink-300 transition-colors",
-            open ? "bg-selected" : "hover:bg-selected"
+            open ? "bg-selected" : "hover:bg-selected",
+            big && "h-11 min-w-12 justify-center rounded-lg"
           )}
         >
-          <Icon className="w-4 h-4" />
-          <ChevronDown className="w-3 h-3" />
+          <Icon className={big ? "w-5 h-5" : "w-4 h-4"} />
+          {!big && <ChevronDown className="w-3 h-3" />}
         </button>
       </PopoverAnchor>
       <PopoverContent
@@ -206,7 +214,28 @@ function Picker({ icon: Icon, title, open, setOpen, onOpenChange, children, open
   );
 }
 
-export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, onMakeTask, placement = "docked", sayLeft = false }) {
+/** One thing in the phone's More panel: its picture and its name. */
+function MoreItem({ icon: Icon, label, active, disabled, onAction, testid }) {
+  return (
+    <button
+      type="button"
+      data-testid={testid}
+      aria-pressed={active === undefined ? undefined : !!active}
+      disabled={disabled}
+      onMouseDown={(e) => { e.preventDefault(); if (!disabled) onAction(); }}
+      className={cn(
+        "flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] text-ink-700 dark:text-ink-200",
+        active ? "bg-ink-900/10 dark:bg-white/15" : "hover:bg-selected",
+        disabled && "opacity-40"
+      )}
+    >
+      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      <span className="max-w-full truncate">{label}</span>
+    </button>
+  );
+}
+
+export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, onMakeTask, placement = "docked", sayLeft = false, phone = false }) {
   // Everything below reads live editor state (active marks, the selection
   // for Make task, undo availability), so the bar re-renders on every
   // editor transaction itself. It used to rely on its host re-rendering —
@@ -225,6 +254,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
   const [fontOpen, setFontOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   if (!editor) return null;
 
@@ -306,6 +336,166 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
   // re-renders per transaction (every editor.isActive() call below relies
   // on that), so this tracks the caret live.
   const hasSelection = editor.state.selection.to > editor.state.selection.from;
+  const makeTask = () => {
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, " ").trim();
+    if (text) onMakeTask(text, { from, to });
+  };
+  const closeMore = (fn) => pick(setMoreOpen, fn);
+
+  // The counter turns warm and counts down in the last tenth, where asked.
+  const nearlyFull = sayLeft && words >= wordLimit * 0.9;
+  const counter = (
+    <span
+      data-testid="richtext-words"
+      data-print-hide
+      className={cn(
+        "shrink-0 px-1 text-[11px] leading-7 tabular-nums",
+        nearlyFull ? "font-semibold text-sun-700 dark:text-sun-300"
+          : words >= wordLimit ? "text-red-500 dark:text-red-400 font-semibold" : "text-ink-400 dark:text-ink-500"
+      )}
+    >
+      {nearlyFull ? `${Math.max(0, wordLimit - words).toLocaleString()} words left` : `${words}/${wordLimit}`}
+    </span>
+  );
+
+  const styleMenu = (
+    <div className="w-40">
+      {TEXT_STYLES.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          data-testid={`richtext-style-${t.key}`}
+          onMouseDown={(e) => { e.preventDefault(); pick(setStyleOpen, () => setTextStyle(t.key)); }}
+          className={cn(
+            "w-full text-left px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected",
+            phone && "min-h-11",
+            activeStyle === t.key && "bg-selected"
+          )}
+        >
+          <span className={t.className}>{t.label}</span>
+        </button>
+      ))}
+      <div className="my-1 h-px bg-[var(--border-hairline)]" />
+      <button
+        type="button"
+        data-testid="richtext-clear-formatting"
+        onMouseDown={(e) => { e.preventDefault(); pick(setStyleOpen, clearFormatting); }}
+        className={cn("w-full flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected", phone && "min-h-11")}
+      >
+        <RemoveFormatting className="w-3.5 h-3.5 text-ink-500 dark:text-ink-400" />
+        Clear formatting
+      </button>
+    </div>
+  );
+
+  // The swatches and the fonts: in their own menus, or in the phone's More.
+  const swatch = phone ? "h-9 w-9" : "w-6 h-6";
+  const none = cn("mt-1.5 w-full text-[11px] text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 py-1 rounded hover:bg-selected", phone && "min-h-10");
+  const colors = (close) => (
+    <>
+      <div className={cn("grid grid-cols-5 gap-1", phone ? "justify-items-center" : "w-[150px]")}>
+        {TEXT_COLORS.map((c) => (
+          <button
+            key={c.hex}
+            type="button"
+            title={c.label}
+            aria-label={`${c.label} text`}
+            onMouseDown={(e) => { e.preventDefault(); close(() => editor.chain().focus().setColor(c.hex).run()); }}
+            className={cn("rounded-full border border-ink-200 dark:border-night-line-strong", swatch)}
+            style={{ backgroundColor: c.hex }}
+          />
+        ))}
+      </div>
+      <button type="button" onMouseDown={(e) => { e.preventDefault(); close(() => editor.chain().focus().unsetColor().run()); }} className={none}>
+        Default color
+      </button>
+    </>
+  );
+  const highlights = (close) => (
+    <>
+      <div className={cn("flex gap-1", phone && "justify-around")}>
+        {HIGHLIGHTS.map((c) => (
+          <button
+            key={c.hex}
+            type="button"
+            title={c.label}
+            aria-label={`${c.label} highlight`}
+            onMouseDown={(e) => { e.preventDefault(); close(() => editor.chain().focus().toggleHighlight({ color: c.hex }).run()); }}
+            className={cn("rounded border border-ink-200 dark:border-night-line-strong", swatch)}
+            style={{ backgroundColor: c.hex }}
+          />
+        ))}
+      </div>
+      <button type="button" onMouseDown={(e) => { e.preventDefault(); close(() => editor.chain().focus().unsetHighlight().run()); }} className={none}>
+        No highlight
+      </button>
+    </>
+  );
+  const fonts = (close) =>
+    FONTS.map((f) => (
+      <button
+        key={f.label}
+        type="button"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          close(() => {
+            if (f.stack) editor.chain().focus().setFontFamily(f.stack).run();
+            else editor.chain().focus().unsetFontFamily().run();
+          });
+        }}
+        className={cn("w-full text-left text-xs px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected", phone && "min-h-11")}
+        style={{ fontFamily: f.stack || undefined }}
+      >
+        {f.label}
+      </button>
+    ));
+
+  if (phone) {
+    const big = "h-11 min-w-12 rounded-lg";
+    const heading = "px-1 pb-1 pt-3 text-[11px] font-medium text-ink-500 dark:text-ink-400";
+    return (
+      <div className="px-2 py-1">
+        {nearlyFull && <p className="text-right">{counter}</p>}
+        <div className="flex items-center justify-between" data-testid="richtext-toolbar-row">
+          <Picker big icon={Heading} title="Text style" testid="richtext-style" open={styleOpen} setOpen={setStyleOpen} onOpenChange={anyPickerOpen}>
+            {styleMenu}
+          </Picker>
+          <TBtn className={big} title="Bold" active={editor.isActive("bold")} onAction={() => editor.chain().focus().toggleBold().run()}>
+            <Bold className="h-5 w-5" />
+          </TBtn>
+          <TBtn className={big} title="List" testid="richtext-list" active={editor.isActive("bulletList") || editor.isActive("orderedList")} onAction={() => (editor.isActive("orderedList") ? editor.chain().focus().toggleOrderedList() : editor.chain().focus().toggleBulletList()).run()}>
+            <ListIcon className="h-5 w-5" />
+          </TBtn>
+          <TBtn className={big} title="Checklist" active={editor.isActive("taskList")} onAction={() => editor.chain().focus().toggleTaskList().run()}>
+            <ListChecks className="h-5 w-5" />
+          </TBtn>
+          <Picker big icon={Ellipsis} title="More ways to write" testid="richtext-more" open={moreOpen} setOpen={setMoreOpen} onOpenChange={anyPickerOpen}>
+            <div className="max-h-[min(22rem,var(--radix-popover-content-available-height))] w-[min(19rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain" data-testid="richtext-more-panel">
+              <div className="grid grid-cols-3 gap-1">
+                <MoreItem icon={Undo2} label="Undo" testid="richtext-undo" disabled={!editor.can().undo()} onAction={() => editor.chain().focus().undo().run()} />
+                <MoreItem icon={Redo2} label="Redo" testid="richtext-redo" disabled={!editor.can().redo()} onAction={() => editor.chain().focus().redo().run()} />
+                {onMakeTask && <MoreItem icon={ListPlus} label="Make task" testid="richtext-make-task" disabled={!hasSelection} onAction={() => closeMore(makeTask)} />}
+                <MoreItem icon={Italic} label="Italic" active={editor.isActive("italic")} onAction={() => closeMore(() => editor.chain().focus().toggleItalic().run())} />
+                <MoreItem icon={UnderlineIcon} label="Underline" active={editor.isActive("underline")} onAction={() => closeMore(() => editor.chain().focus().toggleUnderline().run())} />
+                <MoreItem icon={Strikethrough} label="Strikethrough" active={editor.isActive("strike")} onAction={() => closeMore(() => editor.chain().focus().toggleStrike().run())} />
+                <MoreItem icon={Link2} label="Link" testid="richtext-link" onAction={() => closeMore(() => editor.commands.openLinkEditor())} />
+                <MoreItem icon={ListOrdered} label="Numbers" active={editor.isActive("orderedList")} onAction={() => closeMore(() => editor.chain().focus().toggleOrderedList().run())} />
+                <MoreItem icon={Indent} label="Indent" onAction={indent} />
+                <MoreItem icon={Outdent} label="Outdent" onAction={outdent} />
+              </div>
+              <p className={heading}>Text color</p>
+              {colors(closeMore)}
+              <p className={heading}>Highlight</p>
+              {highlights(closeMore)}
+              <p className={heading}>Font</p>
+              {fonts(closeMore)}
+            </div>
+          </Picker>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={cn(
@@ -334,32 +524,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
 
       {/* Text style */}
       <Picker icon={Heading} title="Text style" testid="richtext-style" open={styleOpen} setOpen={setStyleOpen} onOpenChange={anyPickerOpen} openUp={placement !== "standalone"}>
-        <div className="w-40">
-          {TEXT_STYLES.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              data-testid={`richtext-style-${t.key}`}
-              onMouseDown={(e) => { e.preventDefault(); pick(setStyleOpen, () => setTextStyle(t.key)); }}
-              className={cn(
-                "w-full text-left px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected",
-                activeStyle === t.key && "bg-selected"
-              )}
-            >
-              <span className={t.className}>{t.label}</span>
-            </button>
-          ))}
-          <div className="my-1 h-px bg-[var(--border-hairline)]" />
-          <button
-            type="button"
-            data-testid="richtext-clear-formatting"
-            onMouseDown={(e) => { e.preventDefault(); pick(setStyleOpen, clearFormatting); }}
-            className="w-full flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected"
-          >
-            <RemoveFormatting className="w-3.5 h-3.5 text-ink-500 dark:text-ink-400" />
-            Clear formatting
-          </button>
-        </div>
+        {styleMenu}
       </Picker>
 
       <span className="w-px h-4 bg-[var(--border-hairline)] mx-1 shrink-0" />
@@ -390,71 +555,17 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
 
       {/* Text color */}
       <Picker icon={Baseline} title="Text color" open={colorOpen} setOpen={setColorOpen} onOpenChange={anyPickerOpen} openUp={placement !== "standalone"}>
-        <div className="grid grid-cols-5 gap-1 w-[150px]">
-          {TEXT_COLORS.map((c) => (
-            <button
-              key={c.hex}
-              type="button"
-              title={c.label}
-              onMouseDown={(e) => { e.preventDefault(); pick(setColorOpen, () => editor.chain().focus().setColor(c.hex).run()); }}
-              className="w-6 h-6 rounded-full border border-ink-200 dark:border-night-line-strong"
-              style={{ backgroundColor: c.hex }}
-            />
-          ))}
-        </div>
-        <button
-          type="button"
-          onMouseDown={(e) => { e.preventDefault(); pick(setColorOpen, () => editor.chain().focus().unsetColor().run()); }}
-          className="mt-1.5 w-full text-[11px] text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 py-1 rounded hover:bg-selected"
-        >
-          Default color
-        </button>
+        {colors((fn) => pick(setColorOpen, fn))}
       </Picker>
 
       {/* Highlight */}
       <Picker icon={Highlighter} title="Highlight" open={hlOpen} setOpen={setHlOpen} onOpenChange={anyPickerOpen} openUp={placement !== "standalone"}>
-        <div className="flex gap-1">
-          {HIGHLIGHTS.map((c) => (
-            <button
-              key={c.hex}
-              type="button"
-              title={c.label}
-              onMouseDown={(e) => { e.preventDefault(); pick(setHlOpen, () => editor.chain().focus().toggleHighlight({ color: c.hex }).run()); }}
-              className="w-6 h-6 rounded border border-ink-200 dark:border-night-line-strong"
-              style={{ backgroundColor: c.hex }}
-            />
-          ))}
-        </div>
-        <button
-          type="button"
-          onMouseDown={(e) => { e.preventDefault(); pick(setHlOpen, () => editor.chain().focus().unsetHighlight().run()); }}
-          className="mt-1.5 w-full text-[11px] text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 py-1 rounded hover:bg-selected"
-        >
-          No highlight
-        </button>
+        {highlights((fn) => pick(setHlOpen, fn))}
       </Picker>
 
       {/* Font */}
       <Picker icon={Type} title="Font" open={fontOpen} setOpen={setFontOpen} onOpenChange={anyPickerOpen} openUp={placement !== "standalone"}>
-        <div className="w-44 max-h-56 overflow-y-auto">
-          {FONTS.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(setFontOpen, () => {
-                  if (f.stack) editor.chain().focus().setFontFamily(f.stack).run();
-                  else editor.chain().focus().unsetFontFamily().run();
-                });
-              }}
-              className="w-full text-left text-xs px-2 py-1.5 rounded text-ink-700 dark:text-ink-200 hover:bg-selected"
-              style={{ fontFamily: f.stack || undefined }}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <div className="w-44 max-h-56 overflow-y-auto">{fonts((fn) => pick(setFontOpen, fn))}</div>
       </Picker>
 
       <span className="w-px h-4 bg-[var(--border-hairline)] mx-1 shrink-0" />
@@ -499,11 +610,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
             title={hasSelection ? "Make task from selection" : "Select text to make a task"}
             disabled={!hasSelection}
             testid="richtext-make-task"
-            onAction={() => {
-              const { from, to } = editor.state.selection;
-              const text = editor.state.doc.textBetween(from, to, " ").trim();
-              if (text) onMakeTask(text, { from, to });
-            }}
+            onAction={makeTask}
           >
             <ListPlus className="w-4 h-4" />
           </TBtn>
@@ -513,17 +620,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
       </div>
 
       {/* Word counter — outside the row, so it stays put while the row scrolls. */}
-      <span
-        data-testid="richtext-words"
-        className={cn(
-          "shrink-0 px-1 text-[11px] leading-7 tabular-nums",
-          // Where asked, the last tenth turns warm and counts down.
-          sayLeft && words >= wordLimit * 0.9 ? "font-semibold text-sun-700 dark:text-sun-300"
-            : words >= wordLimit ? "text-red-500 dark:text-red-400 font-semibold" : "text-ink-400 dark:text-ink-500"
-        )}
-      >
-        {sayLeft && words >= wordLimit * 0.9 ? `${Math.max(0, wordLimit - words).toLocaleString()} words left` : `${words}/${wordLimit}`}
-      </span>
+      {counter}
     </div>
   );
 }

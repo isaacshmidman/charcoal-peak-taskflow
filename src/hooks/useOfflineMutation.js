@@ -91,7 +91,7 @@ export function useOfflineMutation() {
         // Its words are kept: Try again opens the form with all of them in it.
         const draft = { ...data };
         refusedCreates.set(optimisticId, draft);
-        reportSaveTrouble({ title: data.title, retry: () => (data.parent_id ? createTask(data) : openNewTask(draft)) });
+        reportSaveTrouble({ title: data.title, retry: () => (data.parent_id ? createTask(data) : openNewTask(draft)), error });
         return optimistic;
       }
     } else {
@@ -118,7 +118,7 @@ export function useOfflineMutation() {
           return;
         }
         invalidate();
-        reportSaveTrouble({ title, retry: () => updateTask(id, data) });
+        reportSaveTrouble({ title, retry: () => updateTask(id, data), error });
       }
     } else if (String(id).startsWith('offline_')) {
       TaskOffline.updateQueuedCreate(id, data);
@@ -211,7 +211,7 @@ export function useOfflineMutation() {
     });
 
     if (onlineDeleteIds.size > 0) {
-      let didFail = false;
+      let failure = null;
       await Promise.all(
         [...onlineDeleteIds].map((taskId) =>
           apiClient.entities.Task.delete(taskId).catch((error) => {
@@ -219,13 +219,13 @@ export function useOfflineMutation() {
               TaskOffline.queueMutation({ type: 'delete', id: taskId });
               return;
             }
-            didFail = true;
+            failure = error;
           })
         )
       );
-      if (didFail) {
+      if (failure) {
         invalidate();
-        reportSaveTrouble({ title: deletions[0]?.task?.title, retry: () => deleteTasks(normalizedIds, { skipDeletedRecord: true }) });
+        reportSaveTrouble({ title: deletions[0]?.task?.title, retry: () => deleteTasks(normalizedIds, { skipDeletedRecord: true }), error: failure });
       }
     } else {
       queuedDeleteIds.forEach((taskId) => TaskOffline.queueMutation({ type: 'delete', id: taskId }));

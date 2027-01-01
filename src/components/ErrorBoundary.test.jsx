@@ -43,6 +43,17 @@ describe("ErrorBoundary", () => {
     expect(screen.getByText("The page")).toBeTruthy();
   });
 
+  it("after a second failure offers the details to copy", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "test", onLine: true });
+    render(<ErrorBoundary resetKey="/Today"><Page /></ErrorBoundary>);
+    expect(screen.queryByRole("button", { name: "Copy the details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the details" }));
+    expect(writeText.mock.calls[0][0]).toContain("tasks.map is not a function");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+
   it("going to another page clears it", () => {
     const { rerender } = render(<ErrorBoundary resetKey="/Today"><Page /></ErrorBoundary>);
     expect(screen.getByRole("alert")).toBeTruthy();

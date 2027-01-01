@@ -1,10 +1,15 @@
-// @ts-check
-/**
- * @file What a chip on the calendar can ask of the page it is on, so the
- * views in between don't have to carry it down. Without a page to answer
- * (a test, the earlier design) a chip simply doesn't offer it.
- */
 import { createContext } from "react";
 
-/** @type {import("react").Context<null | ((task: any, by: { days?: number, minutes?: number }) => void)>} */
-export const ChipActions = createContext(/** @type {any} */ (null));
+/**
+ * What a chip can do besides open and tick, handed down by the page so it
+ * need not pass through every view: `nudge(task, { days, minutes })`, the
+ * keyboard's way to move one. Null where chips are not moved (the drag
+ * overlay, a test).
+ */
+export const ChipActions = createContext(null);
+
+/**
+ * The block in the hours that a finger has chosen by holding it, which shows
+ * a handle at each end: `{ id, choose(id) }`.
+ */
+export const ChosenBlock = createContext({ id: null, choose: () => {} });

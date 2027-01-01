@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Hash, Keyboard, LogOut, Map as MapIcon, Milestone, MountainSnow, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
+import { Hash, Keyboard, LogOut, Map as MapIcon, Milestone, MountainSnow, Pin, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
 import Logo from "@/components/Logo";
 import NavTip from "@/components/nav/NavTip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -30,6 +30,7 @@ import { isMacLike } from "@/lib/shortcuts";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { NavClimb } from "@/components/climb/MiniClimb";
+import { orderTags, pinnedTags, togglePin } from "@/lib/tag-order";
 import { cn } from "@/lib/utils";
 
 /** How many tags show before "Show all". */
@@ -39,17 +40,22 @@ const round =
   "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-700 outline-none transition-colors hover:bg-selected hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-selected dark:text-ink-300 dark:hover:text-ink-100";
 const menuRow = "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-ink-700 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-200 dark:hover:text-ink-100";
 
-/** The tags, each with how many open tasks wear it. */
+/**
+ * The tags, each with how many open tasks wear it: pinned ones first, then
+ * the ones opened most (lib/tag-order.js).
+ */
 function TagsMenu({ tags, activeTag, tagsTo, onTaskPage }) {
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const [words, setWords] = useState("");
+  const [pins, setPins] = useState(pinnedTags);
   useEffect(() => { setOpen(false); }, [pathname, search]);
-  useEffect(() => { if (!open) setWords(""); }, [open]);
+  useEffect(() => { if (!open) setWords(""); else setPins(pinnedTags()); }, [open]);
+  const ordered = orderTags(tags);
   const many = tags.length > TAGS_SHOWN;
   const wanted = words.trim().toLowerCase();
-  const shown = wanted ? tags.filter(({ tag }) => tag.toLowerCase().includes(wanted)) : all ? tags : tags.slice(0, TAGS_SHOWN);
+  const shown = wanted ? ordered.filter(({ tag }) => tag.toLowerCase().includes(wanted)) : all ? ordered : ordered.slice(0, TAGS_SHOWN);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <NavTip label="Tags">
@@ -60,6 +66,7 @@ function TagsMenu({ tags, activeTag, tagsTo, onTaskPage }) {
         </PopoverTrigger>
       </NavTip>
       <PopoverContent align="end" className="max-h-[70dvh] w-60 overflow-y-auto p-1.5">
+        {tags.length === 0 && <p className="px-2.5 py-2 text-sm leading-5 text-ink-600 dark:text-ink-300">Type # in a task's title to make your first tag</p>}
         {many && (
           <input
             type="search"
@@ -72,19 +79,37 @@ function TagsMenu({ tags, activeTag, tagsTo, onTaskPage }) {
         )}
         {wanted && shown.length === 0 && <p className="px-2.5 py-2 text-sm text-ink-500 dark:text-ink-400">No tag like that</p>}
         <nav aria-label="Tags" className="flex flex-col gap-0.5">
-          {shown.map(({ tag: name, count }) => (
-            <Link
-              key={name}
-              to={taskPagePath(onTaskPage ? pathname : tagsTo, name)}
-              aria-label={`Tag ${name}`}
-              aria-current={activeTag === name ? "page" : undefined}
-              className={cn(menuRow, activeTag === name && "bg-selected font-semibold text-ink-900 dark:text-ink-50")}
-            >
-              <Hash className="h-[15px] w-[15px] shrink-0 text-ink-400 dark:text-ink-500" />
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              {count > 0 && <span className="text-xs tabular-nums text-ink-400 dark:text-ink-500">{count}</span>}
-            </Link>
-          ))}
+          {shown.map(({ tag: name, count }) => {
+            const pinned = pins.includes(name);
+            return (
+              <div key={name} className="group/tag relative flex items-center">
+                <Link
+                  to={taskPagePath(onTaskPage ? pathname : tagsTo, name)}
+                  aria-label={`Tag ${name}`}
+                  aria-current={activeTag === name ? "page" : undefined}
+                  className={cn(menuRow, "min-w-0 flex-1 pr-10", activeTag === name && "bg-selected font-semibold text-ink-900 dark:text-ink-50")}
+                >
+                  <Hash className="h-[15px] w-[15px] shrink-0 text-ink-400 dark:text-ink-500" />
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {count > 0 && <span className="text-xs tabular-nums text-ink-400 dark:text-ink-500">{count}</span>}
+                </Link>
+                {/* Its room is always kept, so nothing moves as it shows. */}
+                <button
+                  type="button"
+                  onClick={() => setPins(togglePin(name))}
+                  aria-pressed={pinned}
+                  aria-label={`Keep ${name} on top`}
+                  title={pinned ? "Unpin" : "Keep on top"}
+                  className={cn(
+                    "absolute right-1 flex h-8 w-8 items-center justify-center rounded-md outline-none transition-opacity hover:text-ink-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:text-ink-100",
+                    pinned ? "text-ink-900 dark:text-ink-100" : "text-ink-400 opacity-0 group-focus-within/tag:opacity-100 group-hover/tag:opacity-100 dark:text-ink-500 [@media(hover:none)]:opacity-100",
+                  )}
+                >
+                  <Pin className={cn("h-3.5 w-3.5", pinned && "fill-current")} />
+                </button>
+              </div>
+            );
+          })}
         </nav>
         {many && !wanted && (
           <button
@@ -278,7 +303,7 @@ export default function TopNav({ mountain = false, items, counts, defaultNav, ta
               <MapIcon className="h-[18px] w-[18px]" />
             </button>
           </NavTip>
-          {!mountain && tags.length > 0 && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}
+          {!mountain && showTags && <TagsMenu tags={tags} activeTag={activeTag} tagsTo={tagsTo} onTaskPage={onTaskPage} />}
           <YouMenu mountain={mountain} onHelp={onHelp} />
           <NavTip label={addLabel} keys={singleKeys ? "n" : undefined} end className="ml-1">
             <Button aria-label={addLabel} data-testid={addLabel === "New note" ? "new-note-button" : undefined} onClick={onAdd} className="h-10 gap-1.5 px-4 text-[15px] max-md:w-10 max-md:px-0">

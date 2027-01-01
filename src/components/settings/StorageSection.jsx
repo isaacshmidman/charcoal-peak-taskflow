@@ -99,49 +99,41 @@ export default function StorageSection() {
   return (
     <div className="space-y-8">
       {isBasic && pct >= 80 && <PlusPrompt feature="More room for files" detail="Plus has 1 GB." />}
-      <SettingsSection label="Storage">
+      <SettingsSection id="set-storage" label="Storage">
         <RoomLeft pct={pct} />
         <p className="mt-3 px-1 text-sm text-ink-600 dark:text-ink-300">
           <span className="font-medium text-ink-900 dark:text-ink-100">{formatBytes(used)} of {formatBytes(max)} used</span>
-          , {formatBytes(free)} free. The ground fills up as you add files.
+          , {formatBytes(free)} free
         </p>
-        <p className={cn(settingsHint, "mt-1")}>
-          Removing a file frees its space straight away. A deleted task
-          keeps its files in Recently deleted, where they still count,
-          until it's restored or deleted for good.
-        </p>
+        <p className={cn(settingsHint, "mt-1")}>Recently deleted tasks still hold their files.</p>
       </SettingsSection>
 
+      {biggestTasks.length > 0 && (
       <SettingsSection label="Largest tasks">
-        {biggestTasks.length === 0 ? (
-          <p className={settingsHint}>
-            No files yet. Add one to any task and it shows up here.
-          </p>
-        ) : (
-          <ul className="ds-list">
-            {biggestTasks.map((task) => (
-              <li
-                key={`${task.task_id}:${task.in_recently_deleted ? "deleted" : "live"}`}
-                className="flex items-center gap-3 px-4 py-3"
-              >
-                <FileText className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-ink-900 dark:text-ink-100 truncate" title={task.task_title}>
-                    {task.task_title}
-                  </p>
-                  <p className="text-xs text-ink-500 dark:text-ink-400 mt-0.5">
-                    {task.file_count} file{task.file_count === 1 ? "" : "s"}
-                    {task.in_recently_deleted && " · in Recently deleted"}
-                  </p>
-                </div>
-                <p className="text-xs font-medium text-ink-700 dark:text-ink-200 shrink-0">
-                  {formatBytes(task.total_bytes)}
+        <ul className="ds-list">
+          {biggestTasks.map((task) => (
+            <li
+              key={`${task.task_id}:${task.in_recently_deleted ? "deleted" : "live"}`}
+              className="flex items-center gap-3 px-4 py-3"
+            >
+              <FileText className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-ink-900 dark:text-ink-100 truncate" title={task.task_title}>
+                  {task.task_title}
                 </p>
-              </li>
-            ))}
-          </ul>
-        )}
+                <p className="text-xs text-ink-500 dark:text-ink-400 mt-0.5">
+                  {task.file_count} file{task.file_count === 1 ? "" : "s"}
+                  {task.in_recently_deleted && " · in Recently deleted"}
+                </p>
+              </div>
+              <p className="text-xs font-medium text-ink-700 dark:text-ink-200 shrink-0">
+                {formatBytes(task.total_bytes)}
+              </p>
+            </li>
+          ))}
+        </ul>
       </SettingsSection>
+      )}
     </div>
   );
 }

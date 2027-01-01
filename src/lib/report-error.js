@@ -15,6 +15,8 @@
 import { appConfig, getStoredAccessToken } from "@/lib/app-config";
 
 const MOST_PER_VISIT = 5;
+/** The latest one, kept on this device for "Something not right?" in Settings → What's new. */
+export const LAST_TROUBLE_KEY = "lastTrouble";
 let sent = 0;
 const seen = new Set();
 
@@ -34,6 +36,9 @@ export function reportError(kind, error) {
     const message = error instanceof Error ? error.message : String(error ?? "");
     const stack = error instanceof Error && typeof error.stack === "string" ? error.stack : "";
     const key = `${kind}:${message}`;
+    if (message) {
+      try { window.localStorage.setItem(LAST_TROUBLE_KEY, JSON.stringify({ at: new Date().toISOString(), message: message.slice(0, 300), page: window.location.pathname.slice(0, 120) })); } catch { /* not kept */ }
+    }
     if (!message || seen.has(key) || sent >= MOST_PER_VISIT) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
     if (!appConfig.appId) return false;

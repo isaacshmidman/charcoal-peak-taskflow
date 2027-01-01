@@ -6,6 +6,10 @@
  * expeditions, and every page a place along the trails. Press a place and
  * you walk there, and the map folds itself away behind you.
  *
+ * The letters that follow g lead to the same places while it is open, and
+ * each name shows its letter. On a phone the small print waits for a
+ * closer look: two fingers apart, or on the place you are at.
+ *
  * The country is drawn once on a canvas (land.js, from lib/climb/map.js);
  * the places are ordinary links lying on it, so they can be tabbed
  * through, read out and opened in a new tab.
@@ -21,7 +25,10 @@ import { HikerMark } from "@/components/climb/Profile";
 import { usePitchClock } from "@/components/climb/usePitchClock";
 import { clockOf } from "@/lib/climb/pitch";
 import { climbPath, expeditionPath } from "@/lib/world/parts";
-import { useNavItems } from "@/components/nav/useNav";
+import { useHiddenViews, useNavItems } from "@/components/nav/useNav";
+import { readPref, usePref } from "@/lib/device-prefs";
+import { isGoToShown, placePath } from "@/lib/navigation";
+import { G_SEQUENCES } from "@/lib/shortcuts";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSize } from "@/hooks/useSize";
 import { taskPagePath } from "@/hooks/useTagFilter";
@@ -44,8 +51,30 @@ const SHUT = 84;
 
 const n = (count) => count.toLocaleString("en-US");
 
+/** The place on the map each letter after g goes to, where its page is drawn on it. */
+const PLACE_OF_LETTER = { h: "home", t: "today", a: "tasks", g: "tasks", c: "calendar", d: "completed", n: "notes", s: "settings", m: "climb", e: "expeditions" };
+/** The one written beside each name: the first that leads there. */
+const LETTER_OF = Object.fromEntries(Object.entries(PLACE_OF_LETTER).reverse().map(([letter, id]) => [id, letter]));
+/** How long after g a second letter may follow, as it does everywhere else. */
+const AFTER_G_MS = 600;
+/** How far a phone is pinched before the small print comes out. */
+const CLOSER = 1.35;
+
+/** Whether the person has come closer to the sheet with two fingers. */
+function useCloser() {
+  const [closer, setCloser] = useState(() => (window.visualViewport?.scale || 1) >= CLOSER);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return undefined;
+    const look = () => setCloser(view.scale >= CLOSER);
+    view.addEventListener("resize", look);
+    return () => view.removeEventListener("resize", look);
+  }, []);
+  return closer;
+}
+
 /** One place: a drawing, a mountain's top or a flag, with its name under it. */
-function Place({ place, here, delay, onGo, onLook }) {
+function Place({ place, letter, here, delay, onGo, onLook }) {
   const { kind, x, y, name, sub, to, late, way, done } = place;
   const peak = kind === "tag" || kind === "way";
   return (
@@ -58,6 +87,7 @@ function Place({ place, here, delay, onGo, onLook }) {
         onFocus={() => onLook(place)}
         onBlur={() => onLook(null)}
         aria-current={here ? "page" : undefined}
+        aria-keyshortcuts={letter}
         aria-label={[name, sub, late ? `${late} late` : ""].filter(Boolean).join(", ")}
         className="map-link"
       >
@@ -70,7 +100,7 @@ function Place({ place, here, delay, onGo, onLook }) {
           {late > 0 && <Storm className="map-storm" />}
         </span>
         <span className="map-name" aria-hidden="true">
-          <b>{name}</b>
+          <b>{name}{letter && <kbd className="map-letter">{letter}</kbd>}</b>
           <i>{sub}{late > 0 && <em>, {late} late</em>}</i>
           {peak && done > 0 && !way && <u>{n(done)} done</u>}
         </span>
@@ -80,16 +110,18 @@ function Place({ place, here, delay, onGo, onLook }) {
 }
 
 /** The sheet itself, inside the dialog that holds it. `closer` is given what folds it. */
-function Sheet({ phase, setPhase, closer, onClose }) {
+function Sheet({ phase, setPhase, closer, keys, onClose }) {
   const still = useReducedMotion();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { route, shown, tasks: everything, hidden: hiddenCalendars, todayStart } = useClimb();
   const { tags: saved, all: ways, today } = useExpeditions();
   const { tagsTo, showTags } = useNavItems();
+  const singleKeys = usePref("singleKeys") === "on";
+  const hiddenViews = useHiddenViews();
   const tasks = useMemo(() => everything.filter((t) => !hiddenCalendars.has(calendarKeyForTask(t))), [everything, hiddenCalendars]);
   const pages = usePages({ route, shown, tasks });
-  const { pitch, seconds, left, over, resting } = usePitchClock();
+  const { pitch, seconds, left, over, resting, since } = usePitchClock();
 
   const [frame, { width, height }] = useSize();
   const { sheet, rest } = useMemo(() => {
@@ -204,11 +236,12 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   }, [sheet, here]);
   const line = (points) => (points.length ? `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}` : "");
 
-  const go = (place) => {
+  const go = (place, { other = false } = {}) => {
     // On the mountain itself the map is for finding your way: you go there, and the page is yours to open.
     const arrive = () => { if (!sendOnMountain(place.id)) navigate(place.to); close(); };
     if (going.current) { if (going.current === "walking") { stop.current(); arrive(); } return; }
-    if (place.id === hereId) { close(); return; }
+    // `other`: another page at the same place, the board where the list is.
+    if (place.id === hereId && !other) { close(); return; }
     const points = wayTo(place);
     if (still || points.length < 2) { arrive(); return; }
     going.current = "walking";
@@ -249,6 +282,24 @@ function Sheet({ phase, setPhase, closer, onClose }) {
     stop.current = () => cancelAnimationFrame(frameId);
   };
 
+  // The letters, as the holder hears them.
+  keys.current = (letter) => {
+    const path = G_SEQUENCES[letter];
+    if (!path || !isGoToShown(path, hiddenViews)) return false;
+    const place = places.get(PLACE_OF_LETTER[letter]);
+    const to = placePath(path);
+    // Out on the mountain itself, which is no one place on the sheet.
+    if (!place) {
+      if (letter !== "o") return false;
+      navigate(to);
+      close();
+      return true;
+    }
+    const other = `${pathname}${search}` !== to && (letter === "a" || letter === "g");
+    go({ ...place, to }, { other });
+    return true;
+  };
+
   const ahead = look && phase === "open" ? wayTo(look) : [];
   /** At night it is read by headlamp. */
   const shine = (e) => {
@@ -257,11 +308,12 @@ function Sheet({ phase, setPhase, closer, onClose }) {
     world.current.style.setProperty("--ly", `${e.clientY - box.top}px`);
   };
 
+  const closerLook = useCloser();
   const total = useMemo(() => tasks.filter((t) => !t.parent_id && t.status === "done").length, [tasks]);
   const order = useMemo(() => [...places.values()].sort((a, b) => Number(Boolean(a.r)) - Number(Boolean(b.r))), [places]);
 
   return (
-    <div ref={frame} className="map-frame">
+    <div ref={frame} className="map-frame" data-closer={closerLook || undefined}>
       <div ref={strips} className="map-strips" aria-hidden="true" />
       {phase === "cover" && !still && (
         <div className="map-cover" aria-hidden="true">
@@ -284,6 +336,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
               <p aria-hidden="true" className="by-hand map-heading">The map</p>
               <p>{format(todayStart, sheet.wide ? "EEEE, MMMM d" : "EEE, MMM d")}. {total ? `${n(total)} things done.` : "Nothing done yet, so it is all still ahead."}</p>
               {sheet.wide && !rest.length && <p className="map-key">A mountain grows with everything you finish on it. A storm means something there is late.</p>}
+              {!sheet.wide && !closerLook && <p className="map-key map-pinch">Pinch closer for the small print.</p>}
               {rest.length > 0 && (
                 <p className="map-key">Off the edge: {rest.slice(0, 6).map((tag, i) => (
                   <span key={tag.name}>{i > 0 && ", "}<Link to={taskPagePath(tagsTo, tag.name)} onClick={(e) => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); navigate(taskPagePath(tagsTo, tag.name)); close(); } }}>{tag.name}</Link></span>
@@ -293,7 +346,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
 
             <ol aria-label="Places" className="contents">
               {order.map((place) => (
-                <Place key={place.id} place={place} here={place.id === hereId} delay={Math.min(620, Math.hypot(place.x - here.x, place.y - here.y) * 0.62)} onGo={go} onLook={setLook} />
+                <Place key={place.id} place={place} letter={singleKeys && isGoToShown(G_SEQUENCES[LETTER_OF[place.id]] || "", hiddenViews) ? LETTER_OF[place.id] : undefined} here={place.id === hereId} delay={Math.min(620, Math.hypot(place.x - here.x, place.y - here.y) * 0.62)} onGo={go} onLook={setLook} />
               ))}
             </ol>
 
@@ -317,7 +370,7 @@ function Sheet({ phase, setPhase, closer, onClose }) {
         <Link to={climbPath(pitch.taskId)} onClick={(e) => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); navigate(climbPath(pitch.taskId)); close(); } }} className="map-climbing">
           <HikerMark stepping={!resting && !over} className="h-7 w-7 shrink-0" />
           <span className="min-w-0 truncate">{pitch.title || "Untitled"}</span>
-          <b>{over ? "Time" : clockOf(pitch.minutes ? left : seconds)}</b>
+          <b>{over ? "Time" : since || clockOf(pitch.minutes ? left : seconds)}</b>
         </Link>
       )}
     </div>
@@ -329,6 +382,24 @@ export default function TrailMap({ onClose }) {
   const [phase, setPhase] = useState("cover");
   const closer = useRef(onClose);
   const holder = useRef(null);
+  const keys = useRef(null);
+  const afterG = useRef(0);
+  useEffect(() => () => clearTimeout(afterG.current), []);
+  const onKeyDown = (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || readPref("singleKeys") === "off") return;
+    const letter = e.key.toLowerCase();
+    if (letter === "u") { e.preventDefault(); closer.current(); return; }
+    const pending = afterG.current;
+    clearTimeout(pending);
+    afterG.current = 0;
+    // g alone is the board, but waits a moment: "g t" typed here from habit still means Today.
+    if (letter === "g" && !pending) {
+      e.preventDefault();
+      afterG.current = setTimeout(() => { afterG.current = 0; keys.current?.("g"); }, AFTER_G_MS);
+      return;
+    }
+    if (keys.current?.(letter)) e.preventDefault();
+  };
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) closer.current(); }}>
       <DialogPrimitive.Portal>
@@ -341,10 +412,10 @@ export default function TrailMap({ onClose }) {
           aria-describedby={undefined}
           tabIndex={-1}
           onOpenAutoFocus={(e) => { e.preventDefault(); holder.current?.focus(); }}
-          onKeyDown={(e) => { if ((e.key === "u" || e.key === "U") && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); closer.current(); } }}
+          onKeyDown={onKeyDown}
         >
           <DialogPrimitive.Title className="sr-only">The map</DialogPrimitive.Title>
-          <Sheet phase={phase} setPhase={setPhase} closer={closer} onClose={onClose} />
+          <Sheet phase={phase} setPhase={setPhase} closer={closer} keys={keys} onClose={onClose} />
           <DialogPrimitive.Close className="map-close" aria-label="Fold the map" title="Fold the map (u)"><X className="h-5 w-5" /></DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

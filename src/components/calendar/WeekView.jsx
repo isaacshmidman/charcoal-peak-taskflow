@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isWeekend } from "date-fns/isWeekend";
 import { useDroppable } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
@@ -8,36 +9,31 @@ import { cn } from "@/lib/utils";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
 import Ground from "./Ground";
 import { parseTaskTime, compareTaskTime } from "@/lib/sort-helpers";
-import { layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
+import { gapAt, layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
-import { useWeekStart } from "@/lib/device-prefs";
-import { weekRange } from "@/lib/week";
+import { sayHour } from "@/lib/clock";
+import { usePref, useWeekStart } from "@/lib/device-prefs";
+import { weekNumber, weekRange } from "@/lib/week";
 import { addDaysTo } from "../../../backend/lib/task-times.js";
 import { useEmptySlotClick } from "./useEmptySlotClick";
-import SlotGhost from "./SlotGhost";
+import SlotGhost, { GapNote } from "./SlotGhost";
+import { useHourHeight } from "./hours";
+import { useHourScroll } from "./useHourScroll";
 import NowLine from "./NowLine";
 import { gridLine, useHourSky } from "./useHourSky";
 import TimedEventBlock from "./TimedEventBlock";
 
-const HOUR_HEIGHT = 44;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const DAY_HEADER_HEIGHT = 48;
 const NONE = [];
 const COLLAPSE_KEY = "calendar_week_allday_collapsed";
 
-const formatHour = (h) => {
-  if (h === 0) return "12 AM";
-  if (h === 12) return "12 PM";
-  if (h < 12) return `${h} AM`;
-  return `${h - 12} PM`;
-};
-
-function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, onDraw, dropPreview, onResizeEnd, widenTo }) {
+function TimedColumn({ date, hourHeight, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, onDraw, dropPreview, onResizeEnd, onResizeStart, widenTo }) {
   const dateStr = toDateStr(date);
-  const slot = useEmptySlotClick({ onCreate, onDraw, hourHeight: HOUR_HEIGHT });
+  const slot = useEmptySlotClick({ onCreate, onDraw, hourHeight });
   const { setNodeRef, isOver } = useDroppable({
     id: `timed-${dateStr}`,
-    data: { kind: "timed", dateStr, hourHeight: HOUR_HEIGHT },
+    data: { kind: "timed", dateStr, hourHeight },
   });
   const isToday = isSameDay(date, new Date());
 
@@ -51,38 +47,42 @@ function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClic
       className={cn(
         "relative min-w-0 flex-1 select-none border-l",
         gridLine,
-        // Today stands in its own light.
+        // The weekend is a shade quieter; today stands in its own light.
+        isWeekend(date) && !isToday && "bg-ink-900/[0.05] dark:bg-black/[0.16]",
         isToday && "bg-white/25 dark:bg-white/[0.05]",
         isOver && "bg-sun-200/40 dark:bg-sun-400/15"
       )}
-      style={{ height: HOURS.length * HOUR_HEIGHT }}
+      style={{ height: HOURS.length * hourHeight }}
     >
       {HOURS.map((h) => (
         <div
           key={h}
           className={cn("absolute left-0 right-0 border-t", gridLine)}
-          style={{ top: h * HOUR_HEIGHT, height: HOUR_HEIGHT }}
+          style={{ top: h * hourHeight, height: hourHeight }}
         />
       ))}
 
-      <SlotGhost minutes={slot.hoverMinutes} hourHeight={HOUR_HEIGHT} />
-      {slot.drawn && <SlotGhost variant="draw" minutes={slot.drawn.start} endMinutes={slot.drawn.end} hourHeight={HOUR_HEIGHT} />}
+      <SlotGhost minutes={slot.hoverMinutes} hourHeight={hourHeight} />
+      {slot.drawn && <SlotGhost variant="draw" minutes={slot.drawn.start} endMinutes={slot.drawn.end} hourHeight={hourHeight} />}
       {dropPreview?.dateStr === dateStr && (
-        <SlotGhost variant="drop" minutes={dropPreview.start} endMinutes={dropPreview.end} hourHeight={HOUR_HEIGHT} />
+        <SlotGhost variant="drop" minutes={dropPreview.start} endMinutes={dropPreview.end} hourHeight={hourHeight} />
       )}
 
-      {isToday && <NowLine hourHeight={HOUR_HEIGHT} className="left-0 right-0" />}
+      <GapNote gap={slot.hoverMinutes == null ? null : gapAt(laidOut, slot.hoverMinutes)} hourHeight={hourHeight} />
+
+      {isToday && <NowLine hourHeight={hourHeight} className="left-0 right-0" />}
 
       {laidOut.map((layout) => (
         <TimedEventBlock
           key={layout.began ? `${layout.task.id}-rest` : layout.task.id}
           layout={layout}
-          hourHeight={HOUR_HEIGHT}
+          hourHeight={hourHeight}
           minHeight={22}
           priorities={priorities}
           onTaskClick={onTaskClick}
           onToggleDone={onToggleDone}
           onResize={onResizeEnd}
+          onResizeStart={onResizeStart}
           widenTo={widenTo}
         />
       ))}
@@ -93,17 +93,19 @@ function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClic
 function DayHeader({ date, onClick }) {
   const isToday = isSameDay(date, new Date());
   const dateStr = toDateStr(date);
+  const weekend = isWeekend(date);
   return (
     <button
       type="button"
       onClick={() => onClick?.(dateStr)}
       className="flex min-w-0 flex-1 flex-col items-center justify-center gap-x-2 text-ink-900 transition-colors hover:bg-selected dark:text-ink-50 sm:flex-row"
     >
-      <span className="text-[11px] leading-tight text-ink-700 dark:text-ink-300 sm:text-[15px]">{format(date, "EEE")}</span>
+      <span className={cn("text-[11px] leading-tight text-ink-700 dark:text-ink-300 sm:text-[15px]", weekend && "opacity-75")}>{format(date, "EEE")}</span>
       <span
         data-today-number={isToday ? "" : undefined}
         className={cn(
           "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none sm:h-9 sm:min-w-9 sm:text-xl",
+          weekend && !isToday && "font-medium text-ink-700 dark:text-ink-300",
           isToday && "bg-sun-400 text-ink-900 dark:text-ink-900"
         )}
       >
@@ -116,10 +118,17 @@ function DayHeader({ date, onClick }) {
 /**
  * Week view — 7 day columns of hours, on the sky they really have, over the
  * ground (Ground.jsx), which stays at the foot of the view and rises under
- * a day with more on it at no particular time.
+ * a day with more on it at no particular time. A phone held upright has room
+ * for three of them (`count`), starting at the day looked at.
  */
 export default function WeekView({
   anchorDate,
+  // How many days to show: the whole week, or this many from `anchorDate`.
+  count = 7,
+  // The tasks are in, so where to scroll to can be settled.
+  ready = true,
+  // Something is being carried: a new week keeps the scroll where it is.
+  carrying = false,
   tasks,
   priorities,
   onTaskClick,
@@ -133,18 +142,21 @@ export default function WeekView({
   dropPreview,
   // (task, endMinutes) — see DayView.
   onResizeEnd,
+  onResizeStart,
 }) {
   const scrollRef = useRef(null);
+  const hourHeight = useHourHeight("week");
+  const weekNumbers = usePref("weekNumbers") === "on";
   const weekStartsOn = useWeekStart();
-  // The middle of the week stands for all of it: the sun moves a minute or two a day.
-  const weekStart = useMemo(
-    () => weekRange(anchorDate, weekStartsOn).start,
-    [anchorDate, weekStartsOn]
+  const first = useMemo(
+    () => (count === 7 ? weekRange(anchorDate, weekStartsOn).start : anchorDate),
+    [anchorDate, weekStartsOn, count]
   );
-  const sky = useHourSky(addDays(weekStart, 3));
+  // The middle day stands for all of them: the sun moves a minute or two a day.
+  const sky = useHourSky(addDays(first, Math.floor(count / 2)));
   const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
-    [weekStart]
+    () => Array.from({ length: count }, (_, i) => addDays(first, i)),
+    [first, count]
   );
 
   // Default: the ground's all-day tasks start COLLAPSED on first open (no stored
@@ -188,23 +200,17 @@ export default function WeekView({
     return map;
   }, [tasks, days]);
 
-  const dateKey = toDateStr(weekStart);
-  // If today is in the visible week, auto-scroll so the red now-line sits
-  // near the vertical center of the scroll area. Otherwise fall back to 7 AM.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const now = new Date();
-    const nowInWeek = days.some((d) => isSameDay(d, now));
-    if (nowInWeek) {
-      const mins = now.getHours() * 60 + now.getMinutes();
-      const target = (mins / 60) * HOUR_HEIGHT - el.clientHeight / 2;
-      el.scrollTop = Math.max(0, target);
-    } else {
-      el.scrollTop = 7 * HOUR_HEIGHT;
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateKey]);
+  const now = new Date();
+  const starts = [...byDay.values()].flatMap((day) => day.timed.map((task) => parseTaskTime(task.task_time)));
+  useHourScroll(scrollRef, {
+    range: `${toDateStr(first)}+${count}`,
+    ready,
+    hold: carrying,
+    now: days.some((d) => isSameDay(d, now)) ? now.getHours() * 60 + now.getMinutes() : null,
+    first: starts.length ? Math.min(...starts) : null,
+    hourHeight,
+    header: DAY_HEADER_HEIGHT,
+  });
 
   return (
     <div
@@ -216,7 +222,13 @@ export default function WeekView({
         {/* Sticky day-header row (on top) */}
         <div className="sticky top-0 z-40 bg-[var(--sky-top)]">
           <div className="flex" style={{ height: DAY_HEADER_HEIGHT }}>
-            <div className="w-12 shrink-0" />
+            <div className="flex w-12 shrink-0 items-end justify-end pb-2 pr-2">
+              {weekNumbers && (
+                <span data-testid="calendar-week-number" className="text-[11px] font-medium tabular-nums leading-none text-ink-700 dark:text-ink-300">
+                  <span aria-hidden="true">W</span><span className="sr-only">Week </span>{weekNumber(days[0], weekStartsOn)}
+                </span>
+              )}
+            </div>
             {days.map((d) => (
               <DayHeader key={toDateStr(d)} date={d} onClick={onDayClick} />
             ))}
@@ -229,7 +241,7 @@ export default function WeekView({
         <div style={{ background: sky.background }} className="pt-2.5">
         {/* Timed grid */}
         <div className="flex">
-          <div className="w-12 shrink-0 relative" style={{ height: HOURS.length * HOUR_HEIGHT }}>
+          <div className="w-12 shrink-0 relative" style={{ height: HOURS.length * hourHeight }}>
             {/* Centred on the hour line rather than sitting under it, and
                 right-aligned so the gap to the grid is identical for
                 "1 AM" and "12 PM". Matches DayView. */}
@@ -237,9 +249,9 @@ export default function WeekView({
               <div
                 key={h}
                 className={cn("absolute left-0 right-0 -translate-y-1/2 whitespace-nowrap pr-2 text-right text-[11px]", sky.label(h))}
-                style={{ top: h * HOUR_HEIGHT }}
+                style={{ top: h * hourHeight }}
               >
-                {formatHour(h)}
+                {sayHour(h)}
               </div>
             ))}
           </div>
@@ -249,6 +261,7 @@ export default function WeekView({
               <TimedColumn
                 key={toDateStr(d)}
                 date={d}
+                hourHeight={hourHeight}
                 timedTasks={bucket?.timed || NONE}
                 fromNightBefore={bucket?.nightBefore || NONE}
                 priorities={priorities}
@@ -256,10 +269,11 @@ export default function WeekView({
                 onToggleDone={onToggleDone}
                 onCreate={onCreateAt ? (minutes) => onCreateAt(toDateStr(d), minutes) : undefined}
                 onDraw={onDrawAt ? (start, end) => onDrawAt(toDateStr(d), start, end) : undefined}
-                // Toward the middle of the week, where there is room to grow.
-                widenTo={column > 3 ? "left" : "right"}
+                // Toward the middle, where there is room to grow.
+                widenTo={column > (count - 1) / 2 ? "left" : "right"}
                 dropPreview={dropPreview}
                 onResizeEnd={onResizeEnd}
+                onResizeStart={onResizeStart}
               />
             );
           })}

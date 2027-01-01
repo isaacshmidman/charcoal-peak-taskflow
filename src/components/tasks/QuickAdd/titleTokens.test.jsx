@@ -96,6 +96,12 @@ describe("completedTokenAt", () => {
     expect(completedTokenAt("x !high", 7, { tags: true, priority: false }, PRIORITIES)).toBeNull();
   });
 
+  it('keeps "#4" as words, unless quoted', () => {
+    for (const text of ["issue #4", "see #12.", "room #7,"]) expect(completedTokenAt(text, text.length, ALL, PRIORITIES)).toBeNull();
+    expect(completedTokenAt("x #4k", 5, ALL, PRIORITIES)?.fields).toEqual({ tags: ["4k"] });
+    expect(completedTokenAt('x #"4"', 6, ALL, PRIORITIES)?.fields).toEqual({ tags: ["4"] });
+  });
+
   it("ignores ordinary words entirely", () => {
     for (const text of ["thursday", "7pm", "tomorrow", "every monday"]) {
       expect(completedTokenAt(text, text.length, ALL, PRIORITIES)).toBeNull();

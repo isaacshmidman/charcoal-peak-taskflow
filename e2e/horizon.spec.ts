@@ -145,13 +145,13 @@ test("the week: the ground shows the first of a full day, says how many more, an
   await installMockBackend(page, { tasks: Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Errand ${i}`)), priorities: [priority] });
   await page.goto("/Calendar");
   const today = page.getByTestId("calendar-allday-2026-12-16");
-  await expect(today.getByText(/^Errand/)).toHaveCount(2);
+  await expect(today.getByText(/^Errand/)).toHaveCount(3);
   // Written on the hill, not under it.
-  const more = today.getByRole("button", { name: "4 more" });
+  const more = today.getByRole("button", { name: "3 more" });
   const box = (await more.boundingBox())!;
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [box.x + 12, box.y + 10])).toBe("4 more");
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [box.x + 12, box.y + 10])).toBe("3 more");
   await more.click();
   await expect(today.getByText(/^Errand/)).toHaveCount(6);
   await page.getByRole("button", { name: "Collapse all-day" }).click();
-  await expect(today.getByText(/^Errand/)).toHaveCount(2);
+  await expect(today.getByText(/^Errand/)).toHaveCount(3);
 });

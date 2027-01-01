@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AnimatedSearchInput } from "./animated-search-input";
+import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 
 function Harness({ initial = "" }) {
   const [value, setValue] = useState(initial);
@@ -51,5 +52,13 @@ describe("leaving the search box", () => {
     fireEvent.keyDown(box, { key: "Escape" });
     expect(box.value).toBe("");
     expect(screen.getByTestId("open").textContent).toBe("false");
+  });
+});
+
+describe("the \"/\" key", () => {
+  it("has the caret in the box before it has opened, so no letter is lost", () => {
+    render(<AnimatedSearchInput open={false} value="" onChange={() => {}} onClose={() => {}} />);
+    emitShortcut(SHORTCUT_EVENTS.search);
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 });

@@ -85,7 +85,7 @@ describe("TaskCard", () => {
 
     // Calendar imports store HTML; the preview must read as plain text.
     rerender(<TaskCard task={{ ...recurringTask, description: "Join <b>Zoom</b><br>room 4" }} {...props} />);
-    expect(screen.getByTestId("task-has-description-series-1").getAttribute("title")).toBe("Join Zoom room 4");
+    expect(screen.getByTestId("task-has-description-series-1").getAttribute("title")).toBe("Join Zoom\nroom 4");
 
     // Whitespace alone is not a description.
     rerender(<TaskCard task={{ ...recurringTask, description: "  \n " }} {...props} />);
@@ -108,7 +108,7 @@ describe("TaskCard", () => {
     expect(onEdit).toHaveBeenCalledTimes(2);
 
     fireEvent.click(row, { shiftKey: true });
-    expect(onChoose).toHaveBeenCalledWith(recurringTask);
+    expect(onChoose).toHaveBeenCalledWith(recurringTask, { range: true });
     expect(onEdit).toHaveBeenCalledTimes(2);
 
     expect(rowKey("j")).toBe(true);

@@ -6,14 +6,17 @@
  * scrolls inside its own column. The row ends with a low hill for what has
  * no tag. Carrying a task to another mountain swaps one tag for the other,
  * and a side with more behind it fades and has an arrow.
+ *
+ * A tag with nothing open has no mountain: it stands with the others in one
+ * line at the foot, where it still takes a task, and where a new one is made.
+ * What is late comes first on its mountain.
  */
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Flag } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
 import { DndContext, pointerWithin, useDroppable } from "@dnd-kit/core";
 import { RowPresence } from "@/components/ui/row-presence";
 import { Peak } from "@/components/sky/Scene";
-import { settingsPath } from "@/lib/settings-sections";
 import { cn } from "@/lib/utils";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
@@ -44,7 +47,9 @@ function TagMountain({ tag, way, tasks, share, index, priorities, sorting, isLat
   const { setNodeRef, isOver } = useDroppable({ id: `tag:${tag}` });
   const none = tag === NO_TAG;
   const name = none ? "No tag" : tag;
-  const list = useGrowingList(useSorted(tasks, sorting));
+  const sorted = useSorted(tasks, sorting);
+  const lateFirst = useMemo(() => [...sorted.filter(isLate), ...sorted.filter((task) => !isLate(task))], [sorted, isLate]);
+  const list = useGrowingList(lateFirst);
   const face = FACES[index % FACES.length];
   const foot = FEET[index % FEET.length];
   return (
@@ -90,13 +95,86 @@ function TagMountain({ tag, way, tasks, share, index, priorities, sorting, isLat
   );
 }
 
+/** A tag with nothing open: a task can be set down on it, or started on it. */
+function QuietTag({ tag, onAdd }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `tag:${tag}` });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      data-testid={`group-tag-${tag}`}
+      aria-label={`${tag}, nothing open. Add a task tagged ${tag}`}
+      title={`Add a task tagged ${tag}`}
+      onClick={() => onAdd(tag)}
+      className={cn(
+        "inline-flex h-10 max-w-[12rem] shrink-0 items-center rounded-full border border-border-hairline px-3.5 text-sm text-ink-100 outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sun-500",
+        isOver && "border-2 border-dashed !border-sun-300",
+      )}
+    >
+      <span className="truncate">{tag}</span>
+    </button>
+  );
+}
+
+/**
+ * "New tag": the button becomes a box for its name. Enter makes it, Escape
+ * or leaving it empty puts the button back.
+ * @param {{ onCreate: (name: string) => void }} props
+ */
+export function NewTag({ onCreate }) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const button = useRef(null);
+  const stop = (refocus) => {
+    setNaming(false);
+    setName("");
+    if (refocus) setTimeout(() => button.current?.focus());
+  };
+  const make = () => {
+    const wanted = name.trim().replace(/^#+/, "").trim();
+    if (wanted) onCreate(wanted);
+  };
+  if (!naming) {
+    return (
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setNaming(true)}
+        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-current px-3.5 text-sm font-medium text-ink-100 outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sun-500"
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />New tag
+      </button>
+    );
+  }
+  return (
+    <input
+      autoFocus
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => { make(); stop(false); }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(true); }
+        if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        make();
+        stop(true);
+      }}
+      maxLength={50}
+      aria-label="Name of the new tag"
+      placeholder="Name it, then Enter"
+      className="h-10 w-48 shrink-0 rounded-full border border-border-hairline bg-transparent px-3.5 text-base text-ink-50 outline-none placeholder:text-ink-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sun-500 sm:text-sm"
+    />
+  );
+}
+
 /**
  * `groups` are the mountains, the untagged hill (`tag: NO_TAG`) among them
- * when it has anything. `quiet` is how many tags have nothing open.
+ * when it has anything. `quiet` names the tags with nothing open, and
+ * `onNewTag(name)` makes one; without it there is no line at the foot.
  * `onSwap(task, from, to)` moves a task from one tag to another.
  * @type {import("react").ForwardRefExoticComponent<any>}
  */
-const TagBoard = forwardRef(function TagBoard({ groups, quiet, onSwap, ...rest }, ref) {
+const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, onSwap, ...rest }, ref) {
   const { shown } = useClimb();
   const { all } = useExpeditions();
   const sensors = useBoardSensors();
@@ -156,13 +234,6 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet, onSwap, ...rest }
           {places.map(({ tag, tasks }, index) => (
             <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={tasks.length / most} index={index} {...rest} />
           ))}
-          {quiet > 0 && (
-            <div className="land land-5 dark flex w-48 shrink-0 flex-col justify-end px-5 pb-6">
-              <Link to={settingsPath("tasks")} className="rounded text-[15px] text-ink-100 underline decoration-1 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-sun-500">
-                {quiet === 1 ? "1 tag has nothing open" : `${quiet} tags have nothing open`}
-              </Link>
-            </div>
-          )}
         </div>
         {more.left && (
           <button type="button" aria-label="Earlier tags" className={cn(arrow, "left-3")} onClick={() => along(-1)}>
@@ -173,6 +244,13 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet, onSwap, ...rest }
           <button type="button" aria-label="More tags" className={cn(arrow, "right-3")} onClick={() => along(1)}>
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
+        )}
+        {onNewTag && (
+          <div role="group" aria-label="Tags with nothing open" data-testid="quiet-tags" className="land land-5 dark relative z-[2] flex shrink-0 items-center gap-2 overflow-x-auto border-t border-border-hairline px-[var(--gutter)] py-2 [scrollbar-width:none]">
+            {quiet.length > 0 && <span className="shrink-0 text-[13px] text-ink-300">Nothing open</span>}
+            {quiet.map((tag) => <QuietTag key={tag} tag={tag} onAdd={rest.onAdd} />)}
+            <NewTag onCreate={onNewTag} />
+          </div>
         )}
       </div>
       <InHand task={held} />

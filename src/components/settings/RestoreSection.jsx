@@ -70,11 +70,10 @@ export default function RestoreSection() {
   };
 
   return (
-    <div className="space-y-3 pt-5">
+    <div id="set-restore" className="space-y-3 pt-5">
       <h2 className={settingsLabel}>Restore from an export</h2>
       <p className={cn(settingsHint, "!mt-1.5")}>
-        Choose an export you downloaded (the .zip, or its data.json) to bring back anything that's missing. Nothing
-        already here is changed or removed.
+        Brings back what's missing. Nothing here is changed.
       </p>
 
       <input

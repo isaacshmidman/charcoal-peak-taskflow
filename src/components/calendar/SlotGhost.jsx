@@ -1,6 +1,25 @@
 // @ts-nocheck
 import { cn } from "@/lib/utils";
+import { sayLength } from "@/lib/calendar-layout";
 import { slotLabel, timeRangeLabel } from "./useEmptySlotClick";
+
+/**
+ * How long the empty stretch under the pointer is, between the thing before
+ * it and the thing after (lib/calendar-layout gapAt).
+ */
+export function GapNote({ gap, hourHeight }) {
+  if (!gap) return null;
+  return (
+    <span
+      aria-hidden
+      data-testid="calendar-gap"
+      className="pointer-events-none absolute right-1 z-20 -translate-y-1/2 whitespace-nowrap rounded-full bg-surface-card px-1.5 py-px text-[10px] font-medium text-ink-700 dark:text-ink-200"
+      style={{ top: (((gap.start + gap.end) / 2) / 60) * hourHeight }}
+    >
+      {sayLength(gap.end - gap.start)} free
+    </span>
+  );
+}
 
 /**
  * An outline on the hour grid, in one of three roles:

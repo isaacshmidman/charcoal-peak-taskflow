@@ -10,7 +10,10 @@
  * It looks like what it does: a lighthouse at night, its beam on whatever
  * is being looked for.
  *
- * A task opens over whatever page is open (lib/task-window.js).
+ * A task opens over whatever page is open (lib/task-window.js), and Mod+Enter
+ * marks it done from here. A day typed ("friday") offers that day in the
+ * calendar, and a setting is gone to by its own row (lib/settings-rows.js).
+ * What was chosen before for the same letters comes first.
  *
  * Recents: the last 8 executed command keys in localStorage. Task
  * selections are not recented (ids go stale).
@@ -22,7 +25,7 @@ import { CalendarDays, CalendarRange, CheckCircle2, Circle, Dog, Flag as FlagIco
 import { format } from "date-fns/format";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
-import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
+import { SHORTCUT_EVENTS, emitShortcut, isMacLike } from "@/lib/shortcuts";
 import { fuzzyFilter, fuzzyScore } from "@/lib/fuzzy";
 import { isGoToShown, isViewShown, placePath, readHiddenViews, tagsPath, tagsShown } from "@/lib/navigation";
 import { excludeExternalEvents, isExternalEvent } from "@/lib/task-filters";
@@ -31,6 +34,10 @@ import { settingsPath, SETTINGS_SECTIONS } from "@/lib/settings-sections";
 import { newNote, newTask } from "@/lib/new-thing";
 import { openNewTask, openTask } from "@/lib/task-window";
 import { useNavCounts } from "@/components/nav/useNav";
+import { useTaskActions } from "@/hooks/useTaskActions";
+import { parseWhen } from "@/lib/title-when";
+import { lightSetting, SETTINGS_ROWS } from "@/lib/settings-rows";
+import { chosenBefore, rememberChosen } from "@/lib/palette-memory";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { useTodayStart } from "@/hooks/useTodayStart";
@@ -119,21 +126,51 @@ const ACTION_COMMANDS = [
   },
 ];
 
+/** From the start of a word: "art" is not asking for "start page". */
+const ASKED_FOR = 70;
+
 /**
- * The sections of Settings that answer to what was typed, by name or by the
- * plain words for what is in them.
+ * The settings that answer to what was typed: single rows first, named as on
+ * their page, then whole sections that have no row of their own among them.
  */
 function settingsFor(query) {
   if (query.length < 2) return [];
-  return SETTINGS_SECTIONS.map((section) => ({
-    section,
-    score: Math.max(...[section.label, ...section.words].map((words) => fuzzyScore(query, words))),
-  }))
-    // From the start of a word: "art" is not asking for "start page".
-    .filter((found) => found.score >= 70)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
-    .map(({ section }) => ({ key: `settings:${section.id}`, label: `Settings: ${section.label}`, icon: SlidersHorizontal, to: settingsPath(section.id) }));
+  const best = (names) => names
+    .map((name) => ({ name, score: fuzzyScore(query, name) }))
+    .reduce((top, each) => (each.score > top.score ? each : top), { name: "", score: -Infinity });
+  const found = (list) => list
+    .map((item) => ({ item, ...best([item.label, ...item.words]) }))
+    .filter((each) => each.score >= ASKED_FOR)
+    .sort((a, b) => b.score - a.score);
+  const sectionName = (id) => SETTINGS_SECTIONS.find((section) => section.id === id)?.label || "";
+  const rows = found(SETTINGS_ROWS).map(({ item, name }) => ({
+    key: `setting:${item.section}:${item.label}`,
+    label: `Settings: ${item.label}`,
+    // The word that matched, when the row's name doesn't say it.
+    says: item.label.toLowerCase().includes(name.toLowerCase()) ? "" : name,
+    note_end: sectionName(item.section),
+    icon: SlidersHorizontal,
+    to: settingsPath(item.section),
+    light: item,
+    section: item.section,
+  }));
+  const sections = found(SETTINGS_SECTIONS)
+    .filter(({ item }) => !rows.some((row) => row.section === item.id))
+    .map(({ item }) => ({ key: `settings:${item.id}`, label: `Settings: ${item.label}`, icon: SlidersHorizontal, to: settingsPath(item.id) }));
+  return [...rows, ...sections].slice(0, 4);
+}
+
+/** The day typed ("tomorrow", "dec 18"), offered in the calendar. */
+function dayFor(query) {
+  // The parser reads a day at the end of a title, so it is given one.
+  const read = parseWhen(`x ${query}`, new Date());
+  if (!read || read.title !== "x" || !read.date || read.time) return [];
+  return [{
+    key: `day:${read.date}`,
+    label: `Open ${dayFinished(`${read.date}T12:00`)} in the calendar`,
+    icon: CalendarDays,
+    to: `/Calendar?date=${read.date}&view=day`,
+  }];
 }
 
 /** "Fri, Dec 18", with the year when it isn't this one. */
@@ -267,6 +304,7 @@ export default function CommandPalette({ open, onOpenChange }) {
   const { tags } = useNavCounts();
   const { hidden: hiddenCalendars } = useCalendarOrderState();
   const todayStart = useTodayStart();
+  const actions = useTaskActions();
 
   /** What the dog would have brought, opened straight away. */
   const pickNext = () => {
@@ -345,7 +383,11 @@ export default function CommandPalette({ open, onOpenChange }) {
       { key: "make:task", label: `New task “${q}”`, icon: Plus, run: () => openNewTask({ title: q }) },
       notesShown && { key: "make:note", label: `New note “${q}”`, icon: NotebookPen, run: () => newNote(navigate, path, q) },
     ].filter(Boolean);
-    return [
+    const day = isGoToShown("/Calendar", hidden) ? dayFor(q) : [];
+    // "today" is the page before it is a day of the calendar.
+    const dayFirst = q.toLowerCase() !== "today";
+    const found = [
+      { title: "Day", items: dayFirst ? day : [] },
       { title: "Tasks", items: taskMatches },
       { title: "Finished", items: finishedMatches },
       { title: "Events", items: eventMatches },
@@ -353,7 +395,15 @@ export default function CommandPalette({ open, onOpenChange }) {
       { title: "Notes", items: noteMatches },
       { title: "Settings", items: settingsMatches },
       { title: "Do or go", items: commandMatches },
+      { title: "Day", items: dayFirst ? [] : day },
       { title: "Make", items: make },
+    ];
+    // What these letters led to last time goes on top.
+    const before = chosenBefore(q);
+    const again = found.flatMap((section) => section.items).find((item) => item.key === before);
+    return [
+      { title: "Last time", items: again ? [again] : [] },
+      ...found.map((section) => ({ ...section, items: section.items.filter((item) => item !== again) })),
     ].filter((section) => section.items.length);
   }, [query, path, open, notes, notesShown, allTasks, tags]);
 
@@ -369,6 +419,12 @@ export default function CommandPalette({ open, onOpenChange }) {
   const execute = (command) => {
     onOpenChange(false);
     if (!command) return;
+    rememberChosen(query, command.key);
+    if (command.light) {
+      navigate(command.to);
+      lightSetting(command.light);
+      return;
+    }
     if (command.task) {
       openTask(command.task.id);
       return;
@@ -394,6 +450,14 @@ export default function CommandPalette({ open, onOpenChange }) {
     // Defer action events one tick so the dialog's close (and its focus
     // restoration) never races the handler opening another dialog.
     setTimeout(() => command.run?.({ navigate, path, pickNext }), 50);
+  };
+
+  /** Mod+Enter on a task: done, with the row's own message and Undo. */
+  const finish = (command) => {
+    if (!command?.task || command.task.status === "done") return;
+    rememberChosen(query, command.key);
+    onOpenChange(false);
+    actions.toggleDone(command.task);
   };
 
   const today = toDateStr(new Date());
@@ -440,7 +504,8 @@ export default function CommandPalette({ open, onOpenChange }) {
                   setActiveIndex((i) => (flat.length ? (i - 1 + flat.length) % flat.length : 0));
                 } else if (e.key === "Enter") {
                   e.preventDefault();
-                  execute(flat[clampedIndex]);
+                  if (e.metaKey || e.ctrlKey) finish(flat[clampedIndex]);
+                  else execute(flat[clampedIndex]);
                 } else if (e.key === "Escape" && !e.defaultPrevented) {
                   // In the first moments the dialog doesn't listen for it yet.
                   onOpenChange(false);
@@ -497,7 +562,7 @@ export default function CommandPalette({ open, onOpenChange }) {
           </div>
           {/* Where there is a keyboard to do it with. */}
           <p className="mt-auto hidden shrink-0 pt-3 text-center text-[13px] text-ink-300 [@media(hover:hover)_and_(pointer:fine)]:block" data-testid="palette-keys">
-            ↑↓ to move, Enter to open, Esc to close
+            ↑↓ to move, Enter to open, {isMacLike() ? "⌘" : "Ctrl"} Enter to mark a task done, Esc to close
           </p>
         </div>
       </DialogContent>

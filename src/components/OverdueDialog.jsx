@@ -1,9 +1,11 @@
 // @ts-nocheck
 /**
  * @file "Still with you": what was left behind on earlier days, and one
- * thing to do about it. Every late task is here, ticked, in the page's own
- * order; the ticked ones come along to today, or lose their date. What is
- * unticked is remembered while the page is open. Not now always closes.
+ * thing to do about it. Every late task is here in the page's own order,
+ * ticked; the ticked ones come along to today, or lose their date. With more
+ * than ten (back after a while) none start ticked: taking a few is easier
+ * than leaving most. What was ticked or unticked is remembered while the
+ * page is open. Not now always closes.
  */
 import React, { useState } from "react";
 import { format } from "date-fns/format";
@@ -13,6 +15,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { FlaggedTitle } from "@/components/tasks/Flag";
 import { Hills, Journey, Ridge, Stars } from "@/components/sky/Scene";
 import { fromDateStr, lateLabel } from "@/lib/dates";
+
+/** More late than this and they start unticked. */
+const MANY = 10;
 
 /** @type {import("@/components/sky/Scene").Hill[]} */
 const FAR = [
@@ -28,23 +33,19 @@ function leftBehind(dateStr) {
 }
 
 export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], priorities = [], onMoveToToday, onClearDate }) {
-  // Kept is what was unticked, so anything newly late arrives ticked.
-  const [unticked, setUnticked] = useState(() => new Set());
-  const checked = overdueTasks.filter((task) => !unticked.has(task.id)).map((task) => task.id);
+  // Kept is what was pressed, so anything newly late arrives as the rest did.
+  const [pressed, setPressed] = useState(() => new Map());
+  const n = overdueTasks.length;
+  const isTicked = (id) => pressed.get(id) ?? n <= MANY;
+  const checked = overdueTasks.filter((task) => isTicked(task.id)).map((task) => task.id);
 
-  const toggle = (id) =>
-    setUnticked((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggle = (id) => setPressed((prev) => new Map(prev).set(id, !(prev.get(id) ?? n <= MANY)));
+  const tickAll = (on) => setPressed(new Map(overdueTasks.map((task) => [task.id, on])));
 
   const act = (run) => {
     run(checked);
     onOpenChange(false);
   };
-
-  const n = overdueTasks.length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -57,7 +58,7 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
             Still with you
           </DialogTitle>
           <p className="relative mt-1.5 text-[15px] text-ink-800 dark:text-ink-200" data-testid="overdue-count">
-            {n} left behind. Pick what comes with you today.
+            {n > MANY ? "It’s been a while. Start from here." : `${n} left behind. Pick what comes with you today.`}
           </p>
         </div>
 
@@ -65,14 +66,14 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
           <Ridge on={4} seed={13} width={620} height={56} trees={18} treeHeight={38} />
           {n > 1 && (
             <div className="flex shrink-0 gap-1 px-4">
-              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => setUnticked(new Set(overdueTasks.map((task) => task.id)))} disabled={checked.length === 0}>Tick none</Button>
-              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => setUnticked(new Set())} disabled={checked.length === n}>Tick all</Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => tickAll(false)} disabled={checked.length === 0}>Tick none</Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => tickAll(true)} disabled={checked.length === n}>Tick all</Button>
             </div>
           )}
           <div className="min-h-0 overflow-y-auto px-3 pt-1">
             {overdueTasks.map((task) => (
               <label key={task.id} className="flex cursor-pointer items-start gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-white/[0.07]">
-                <Checkbox className="mt-1" checked={!unticked.has(task.id)} onCheckedChange={() => toggle(task.id)} />
+                <Checkbox className="mt-1" checked={isTicked(task.id)} onCheckedChange={() => toggle(task.id)} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-medium leading-6 text-ink-50 [overflow-wrap:anywhere]">
                     <FlaggedTitle title={task.title} priority={priorities.find((p) => p.id === task.priority_id)} />

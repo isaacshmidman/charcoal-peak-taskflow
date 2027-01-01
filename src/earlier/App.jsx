@@ -152,7 +152,7 @@ const AuthenticatedApp = () => {
         <Route path="/Settings" element={<Settings />} />
         <Route path="/RecentlyDeleted" element={<RecentlyDeleted />} />
         {/* Pages only the present design has: a link to one opens the start page. */}
-        {["/Mountain", "/Climb/*", "/Expeditions/*"].map((path) => <Route key={path} path={path} element={<DefaultRedirect />} />)}
+        {["/Mountain", "/Climb/*", "/Expeditions/*", "/share"].map((path) => <Route key={path} path={path} element={<DefaultRedirect />} />)}
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

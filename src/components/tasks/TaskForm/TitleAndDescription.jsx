@@ -70,14 +70,11 @@ export function EditorPlaceholder() {
   );
 }
 
-export default function TitleAndDescription({
-  form, setForm, task, priorities = [], savedTags = [], onTitleEnter, readOnly = false,
-  seed = null,        // a new task's description, when it starts with one
-  round = 0,          // counts the fresh forms of "Add another"
-  lead = null,        // before the title: the task's tick box
-  under = null,       // between the title and the description
-  titleEvents = {},
-}) {
+/**
+ * The details box on its own, for a form that puts it somewhere else.
+ * The editor reads its words once, as it mounts: `task`'s, or a new one's `seed`.
+ */
+export function Description({ form, setForm, task, seed = null, round = 0, readOnly = false }) {
   // The editor hydrates ONCE at mount. Read its initial content straight
   // from the `task` prop (available on first render) rather than from
   // `form.description_json` — the form's hydration effect runs after the
@@ -86,6 +83,33 @@ export default function TitleAndDescription({
   // remounts the editor when you switch which task you're editing, but
   // NOT on every keystroke (onChange writes to form, never to the key).
   const editorKey = task?.id || `new-${round}`;
+  return (
+    <EditorLoadBoundary fallback={<PlainDescriptionFallback form={form} setForm={setForm} />}>
+      <Suspense fallback={<EditorPlaceholder />}>
+        <RichDescriptionEditor
+          key={editorKey}
+          valueJson={task ? task.description_json : seed?.description_json}
+          plainFallback={task ? task.description : seed?.description}
+          // The form's <fieldset disabled> reaches inputs but not a
+          // contenteditable, so a read-only event's description stayed
+          // typeable — and every edit was silently thrown away.
+          disabled={readOnly}
+          onChange={({ json, text }) => setForm((f) => ({ ...f, description_json: json, description: text }))}
+        />
+      </Suspense>
+    </EditorLoadBoundary>
+  );
+}
+
+export default function TitleAndDescription({
+  form, setForm, task, priorities = [], savedTags = [], onTitleEnter, readOnly = false,
+  seed = null,        // a new task's description, when it starts with one
+  round = 0,          // counts the fresh forms of "Add another"
+  lead = null,        // before the title: the task's tick box
+  under = null,       // between the title and the description
+  titleEvents = {},
+  details = true,     // false: the form shows the Description elsewhere
+}) {
   return (
     <>
       {/* Title understands !priority / #tag tokens (with a dropdown),
@@ -112,22 +136,11 @@ export default function TitleAndDescription({
       </div>
       {under}
 
-      <div className="mt-2">
-      <EditorLoadBoundary fallback={<PlainDescriptionFallback form={form} setForm={setForm} />}>
-        <Suspense fallback={<EditorPlaceholder />}>
-          <RichDescriptionEditor
-            key={editorKey}
-            valueJson={task ? task.description_json : seed?.description_json}
-            plainFallback={task ? task.description : seed?.description}
-            // The form's <fieldset disabled> reaches inputs but not a
-            // contenteditable, so a read-only event's description stayed
-            // typeable — and every edit was silently thrown away.
-            disabled={readOnly}
-            onChange={({ json, text }) => setForm((f) => ({ ...f, description_json: json, description: text }))}
-          />
-        </Suspense>
-      </EditorLoadBoundary>
-      </div>
+      {details && (
+        <div className="mt-2">
+          <Description form={form} setForm={setForm} task={task} seed={seed} round={round} readOnly={readOnly} />
+        </div>
+      )}
     </>
   );
 }

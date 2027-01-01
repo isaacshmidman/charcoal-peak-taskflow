@@ -2,8 +2,11 @@
  * @file A small label under a picture in the navigation, saying what it is
  * and which key does the same. It appears after a third of a second, for
  * the pointer and the keyboard alike, and is for the eyes only: the button
- * keeps its own name.
+ * keeps its own name. Once the button is pressed the label goes, so it isn't
+ * in the way of what opened under it, and stays away until the pointer (or
+ * the caret) has left.
  */
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,10 +14,17 @@ import { cn } from "@/lib/utils";
  *   `end`: lined up with the right edge, for what stands at the screen's edge
  */
 export default function NavTip({ label, keys, end = false, className, children }) {
+  const [pressed, setPressed] = useState(false);
   return (
-    <span className={cn("group/tip relative inline-flex shrink-0", className)}>
+    <span
+      className={cn("group/tip relative inline-flex shrink-0", className)}
+      onPointerDownCapture={() => setPressed(true)}
+      onClickCapture={() => setPressed(true)}
+      onPointerLeave={() => setPressed(false)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover")) setPressed(false); }}
+    >
       {children}
-      <span
+      {!pressed && <span
         aria-hidden="true"
         data-testid="nav-tip"
         className={cn(
@@ -26,7 +36,7 @@ export default function NavTip({ label, keys, end = false, className, children }
       >
         {label}
         {keys && <kbd className="rounded border border-white/25 px-1 font-sans text-[11px] text-ink-200">{keys}</kbd>}
-      </span>
+      </span>}
     </span>
   );
 }

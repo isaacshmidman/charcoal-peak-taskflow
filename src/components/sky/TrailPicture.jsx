@@ -61,7 +61,8 @@ export default function TrailPicture({ tasks, done = 0, isLate, onOpen }) {
         <path d={trees} fill="var(--tree-4)" />
         <path d={groundRim} fill="var(--rim-4)" />
         <path d={ground} fill="var(--hill-4)" />
-        <path d={TRAIL} fill="none" stroke="var(--sky-low)" strokeWidth="4.5" strokeLinecap="round" opacity=".85" />
+        {/* The sky's low colour by day. In the dark that is as dark as the rock, so there it is drawn pale. */}
+        <path d={TRAIL} fill="none" strokeWidth="4.5" strokeLinecap="round" opacity=".85" className="stroke-[var(--sky-low)] dark:stroke-ink-100" data-testid="trail-path" />
         {stops.behind.map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r="9" fill="#ffc84a" stroke="var(--hill-5)" strokeWidth="3.5" />
         ))}

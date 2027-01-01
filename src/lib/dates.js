@@ -7,6 +7,7 @@
  * cleanly without sliding by a day across timezones.
  */
 import { format } from "date-fns/format";
+import { sayTime } from "@/lib/clock";
 
 /**
  * @param {Date} date
@@ -19,9 +20,6 @@ export const toDateStr = (date) => format(date, "yyyy-MM-dd");
  * @returns {Date}  Local-midnight Date for that date
  */
 export const fromDateStr = (str) => new Date(str + "T00:00:00");
-
-/** "9:00AM" → "9:00 AM", for reading. The stored value keeps no space. */
-const spaced = (time) => String(time || "").replace(/\s*(AM|PM)$/i, " $1");
 
 /**
  * A day the way a person would say it: Today, Tomorrow, Yesterday, the
@@ -58,7 +56,7 @@ export function dayLabel(dateStr, now = new Date()) {
 export function dayTimeLabel(dateStr, time, now = new Date()) {
   const day = dayLabel(dateStr, now);
   if (!day || !time) return day;
-  return day === "Today" ? spaced(time) : `${day}, ${spaced(time)}`;
+  return day === "Today" ? sayTime(time) : `${day}, ${sayTime(time)}`;
 }
 
 /**

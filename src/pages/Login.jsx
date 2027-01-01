@@ -7,7 +7,7 @@ import { Ridge } from "@/components/sky/Scene";
 import { useWide } from "@/hooks/useWide";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/api/apiClient";
-import { useAuth, wasSignedOut } from "@/lib/AuthContext";
+import { useAuth, wasLoggedOut, wasSignedOut } from "@/lib/AuthContext";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { safeInAppPath, startPath } from "@/lib/navigation";
 
@@ -67,6 +67,7 @@ export default function Login() {
   const caret = useRef(null);
   const isOffline = !useOnlineStatus();
   const [signedOut] = useState(wasSignedOut);
+  const [loggedOut] = useState(wasLoggedOut);
   const supportEmail = appPublicSettings?.support_email;
 
   const hasSession = Boolean(isAuthenticated);
@@ -104,6 +105,18 @@ export default function Login() {
     return () => window.removeEventListener("online", ask);
   }, [appPublicSettings, checkAppState]);
 
+  // A password left showing is hidden again once nobody is looking at the page.
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === "hidden") setShown(false); };
+    const leave = () => setShown(false);
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, []);
+
   // Changing the box's type can move the caret, so it is put back where it was.
   useLayoutEffect(() => {
     const input = passwordRef.current;
@@ -122,6 +135,7 @@ export default function Login() {
     event.preventDefault();
     setLoginError("");
     setMissing(null);
+    setShown(false);
 
     const empty = !email.trim() ? "email" : !password ? "password" : null;
     if (empty) {
@@ -174,7 +188,11 @@ export default function Login() {
         <div className="relative mx-auto w-full max-w-sm">
         <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink-900 dark:text-ink-100">Welcome back</h2>
         <p className="mt-1.5 text-base text-ink-600 dark:text-ink-300">
-          {signedOut ? "You were signed out. Sign in to go back to where you were." : "Sign in to pick up where you left off."}
+          {signedOut
+            ? "You were signed out. Sign in to go back to where you were."
+            : loggedOut
+              ? "You're logged out. Nothing of yours is left on this device."
+              : "Sign in to pick up where you left off."}
         </p>
 
         {emailPasswordEnabled ? (
@@ -285,15 +303,16 @@ export default function Login() {
                   ? "Google sign-in isn't available here. Use your email and password."
                   : "Sign-in isn't available right now. Try again in a little while."}
           </p>
-          {emailPasswordEnabled && (googleEnabled || supportEmail) && (
+          {emailPasswordEnabled && (
             <p className="mt-2 text-center text-[13px] leading-5 text-ink-500 dark:text-ink-300">
-              Can&apos;t get in? {googleEnabled && "Try Sign in with Google"}
-              {googleEnabled && supportEmail && ", or "}
-              {supportEmail && (
+              Can&apos;t get in? {googleEnabled && "Try Sign in with Google, or "}
+              {supportEmail ? (
                 <>
                   {googleEnabled ? "write to " : "Write to "}
                   <a href={`mailto:${supportEmail}`} className="underline underline-offset-2">{supportEmail}</a>
                 </>
+              ) : (
+                `${googleEnabled ? "ask" : "Ask"} whoever gave you this account`
               )}
               .
             </p>

@@ -15,6 +15,7 @@ import { format } from "date-fns/format";
 import { EditorLoadBoundary, EditorPlaceholder } from "@/components/tasks/TaskForm/TitleAndDescription";
 import TimeFields from "@/components/tasks/TaskForm/TimeFields";
 import { FormDialog, formTitleClass } from "@/components/tasks/TaskForm/parts";
+import MakeOwnTask from "@/components/tasks/TaskCard/MakeOwnTask";
 
 // Same lazy rich editor the task description and notes use, so every
 // multi-line box in the app behaves identically — markdown shortcuts as
@@ -116,6 +117,7 @@ export default function SubtaskForm({ open, onOpenChange, task, parentId, onSubm
       }}
       footerStart={
         task && onDelete ? (
+          <>
           <Button
             aria-label="Delete subtask"
             type="button"
@@ -126,6 +128,8 @@ export default function SubtaskForm({ open, onOpenChange, task, parentId, onSubm
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          <MakeOwnTask task={task} before={commitAndClose} />
+          </>
         ) : null
       }
       footerEnd={

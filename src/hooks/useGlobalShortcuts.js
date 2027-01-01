@@ -16,10 +16,11 @@
  *   /              → open + focus search (page handles)
  *   ?              → the list of shortcuts
  *   z or Mod+Z     → undo what was just done, again for the one before (DeleteToast handles)
+ *   Mod+Shift+Z    → do again what was just undone, where that can be done
  *   Calendar page only: d/w/m/y views, t today, ←/→ step, r sync
  *
  * With single keys off (Settings → Appearance) no character does anything
- * by itself; Mod+K, Mod+Z, Escape and the arrows still do.
+ * by itself; Mod+K, Mod+Z, Mod+Shift+Z, Escape and the arrows still do.
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -103,6 +104,13 @@ export function useGlobalShortcuts() {
       if (mod && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
         if (typing || modal) return;
         emitShortcut(SHORTCUT_EVENTS.undoDelete);
+        return;
+      }
+      // Mod+Shift+Z → do again what was just undone, by the same rules.
+      if (mod && e.shiftKey && (e.key === "z" || e.key === "Z")) {
+        if (typing || modal) return;
+        e.preventDefault();
+        emitShortcut(SHORTCUT_EVENTS.redo);
         return;
       }
       // All remaining bindings are bare keys — never with Mod held.

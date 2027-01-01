@@ -2,19 +2,29 @@
 /**
  * @file Completed: what was finished, a hill for each week with a window lit
  * for everything on it. This week and last are divided by day, what is older
- * by month, and each row says when it was finished.
+ * by month, and each row says when it was finished: the hour under a day's
+ * heading, the day under a month's.
+ *
+ * The months along the top go to where each begins, and rows can be picked
+ * to open again or delete together.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RowPresence } from "@/components/ui/row-presence";
 import { useQuery } from "@tanstack/react-query";
 import { useGrowingList } from "@/hooks/useGrowingList";
-import { Copy, Trash2 } from "lucide-react";
+import { useVillage } from "@/lib/village";
+import { Copy, RotateCcw, Trash2 } from "lucide-react";
 import { format } from "date-fns/format";
 import { apiClient } from "@/api/apiClient";
-import { formatDeleteLabel, restoreDeletionSnapshots } from "@/hooks/useDeleteWithUndo";
+import { formatDeleteLabel, restoreDeletionSnapshots, truncateToastTitle } from "@/hooks/useDeleteWithUndo";
 import { useDeletedTasks } from "@/hooks/useDeletedTasks";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { buildCompletedItems, completedAsText, weeksOfCompleted } from "@/lib/completedItems";
+import { nothingMatches, searchLine, wasClose } from "@/lib/search-tasks";
+import { useChoosing } from "@/hooks/useChoosing";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { sayDateTime } from "@/lib/clock";
+import { placePath } from "@/lib/navigation";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { SearchEverything, SearchWords } from "@/components/search/Found";
 import { usePageSearch } from "@/hooks/usePageSearch";
@@ -52,13 +62,18 @@ const WEEKS = [
 /** Houses on a week's ridge: enough for its lights, with a few still dark. */
 const homesFor = (lights) => Math.min(26, Math.max(9, lights + 4));
 
-/** The row's date: the day it was finished, with the time and the due date on hover. */
-function finishedOn(item) {
+/**
+ * What a row says of when it was finished: the time under a day's heading,
+ * the day under a month's. The whole of it, and the due date, on hover.
+ * @param {any} item
+ * @param {boolean} underADay
+ */
+function finishedOn(item, underADay) {
   const when = new Date(item.completedAt);
   if (Number.isNaN(when.getTime())) return { label: "", title: "" };
   const day = (date) => format(date, date.getFullYear() === new Date().getFullYear() ? "EEE, MMM d" : "EEE, MMM d, yyyy");
   const due = item.dueDate ? `. It was due ${day(new Date(`${item.dueDate}T00:00:00`))}` : "";
-  return { label: day(when), title: `Finished ${day(when)} at ${format(when, "h:mm a")}${due}` };
+  return { label: underADay ? sayDateTime(when) : day(when), title: `Finished ${day(when)} at ${sayDateTime(when)}${due}` };
 }
 
 export default function Completed() {
@@ -129,18 +144,13 @@ export default function Completed() {
     return map;
   }, [tasks]);
 
-  const completedItems = useMemo(() => {
-    const items = buildCompletedItems({
-      tasks, search, sorts, priorityOrderMap,
-      hiddenCalendars, calendarIndexByKey,
-    });
-    return tag ? items.filter((item) => hasTag(item.task, tag)) : items;
-  }, [priorityOrderMap, search, sorts, tasks, hiddenCalendars, calendarIndexByKey, tag]);
+  const keep = useMemo(() => (tag ? (task) => hasTag(task, tag) : undefined), [tag]);
+  const completedItems = useMemo(
+    () => buildCompletedItems({ tasks, search, sorts, priorityOrderMap, hiddenCalendars, calendarIndexByKey, keep }),
+    [priorityOrderMap, search, sorts, tasks, hiddenCalendars, calendarIndexByKey, keep],
+  );
   // How many there are with no search on.
-  const all = useMemo(() => {
-    const items = buildCompletedItems({ tasks, hiddenCalendars });
-    return tag ? items.filter((item) => hasTag(item.task, tag)).length : items.length;
-  }, [tasks, hiddenCalendars, tag]);
+  const all = useMemo(() => buildCompletedItems({ tasks, hiddenCalendars, keep }).length, [tasks, hiddenCalendars, keep]);
 
   // By the week each was finished in, by day or month within it, and in the
   // chosen order within that.
@@ -156,6 +166,48 @@ export default function Completed() {
   const list = useGrowingList(inOrder);
   const drawn = useMemo(() => new Set(list.shown.map((item) => item.id)), [list.shown]);
   const shownWeeks = WEEKS.filter(({ key }) => weeks[key].some((group) => group.items.some((item) => drawn.has(item.id))));
+
+  // A house pressed goes to its day in the list.
+  const village = useVillage({ weeks, inOrder, drawn, reach: list.reach });
+
+  // The months there is anything in, latest first.
+  const months = useMemo(() => {
+    const thisYear = String(todayStart.getFullYear());
+    const found = new Set(inOrder.map((item) => format(new Date(item.completedAt || 0), "yyyy-MM")));
+    return [...found].sort().reverse().map((key) => {
+      const first = new Date(`${key}-01T00:00:00`);
+      return { key, label: format(first, key.startsWith(thisYear) ? "MMM" : "MMM yyyy"), name: format(first, "MMMM yyyy") };
+    });
+  }, [inOrder, todayStart]);
+  // A month pressed: draw as far as it, then bring its heading under the header.
+  const [going, setGoing] = useState(null);
+  const goTo = (month) => {
+    const at = inOrder.findIndex((item) => format(new Date(item.completedAt || 0), "yyyy-MM") === month);
+    list.reach(at + 40);
+    setGoing(month);
+  };
+  useEffect(() => {
+    const heading = going && document.querySelector(`[data-month="${going}"]`);
+    if (!heading) return;
+    const edge = document.querySelector(".ds-page-head")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollTo(0, window.scrollY + heading.getBoundingClientRect().top - edge - 8);
+    heading.focus({ preventScroll: true });
+    setGoing(null);
+  }, [going, drawn]);
+
+  const picked = useChoosing(useMemo(() => inOrder.map((item) => item.task), [inOrder]));
+
+  /** Take the tick off every chosen one, with one Undo for them all. */
+  const openAgain = (chosen) => {
+    const before = chosen.map((task) => ({ id: task.id, status: task.status, completed_at: task.completed_at || "" }));
+    before.forEach(({ id }) => updateTask(id, { status: "todo", completed_at: "" }));
+    let undone = null;
+    showDeleteToast({
+      label: chosen.length === 1 ? `Open again: “${truncateToastTitle(chosen[0].title || "Untitled")}”` : `${count(chosen.length, "task")} open again`,
+      undone: chosen.length === 1 ? `“${truncateToastTitle(chosen[0].title || "Untitled")}” is done again` : `${count(chosen.length, "task")} done again`,
+      onUndo: () => (undone ||= Promise.all(before.map(({ id, ...was }) => updateTask(id, was)))),
+    });
+  };
 
   // The same tick as everywhere, but here taking it off is what's asked.
   const handleToggleDone = (task) => actions.toggleDone(task);
@@ -176,6 +228,7 @@ export default function Completed() {
     if (completedItems.length > 0) {
       showDeleteToast({
         label: formatDeleteLabel({ scenario: "task_bulk", count: completedItems.length }),
+        undone: completedItems.length === 1 ? "The task is back" : `${completedItems.length} tasks are back`,
         onUndo: async () => {
           await restoreDeletionSnapshots(taskDeletions, { createTask, permanentlyDelete });
         },
@@ -187,10 +240,31 @@ export default function Completed() {
     <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]">
       <PageHeader
         title={tag || "Tasks"}
-        sub={isLoading ? NO_COUNT_YET : search.trim() ? `${completedItems.length} of ${count(all, "task")}` : <>{completedItems.length} completed{tag ? " with this tag" : ""}{completedItems.length && !tag ? ", each a light left on" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET
+          : search.trim() ? searchLine({ words: search, found: completedItems.length, all, close: wasClose(completedItems.map((item) => item.task), tasks, search) })
+          : completedItems.length > 0 && <>{completedItems.length} completed{tag ? " with this tag" : ", each a light left on"}</>}
         back={tag ? () => navigate("/Completed") : undefined}
         backLabel="All completed tasks"
-        below={<div className="mt-3 flex"><TasksViewSwitch className="flex-1 sm:flex-none" /></div>}
+        below={
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <TasksViewSwitch className="flex-1 sm:flex-none" />
+            {months.length > 1 && (
+              <nav aria-label="Months" className="flex min-w-0 max-w-full gap-1 overflow-x-auto [scrollbar-width:none]">
+                {months.map(({ key, label, name }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={`Go to ${name}`}
+                    onClick={() => goTo(key)}
+                    className="h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-ink-700 outline-none hover:bg-selected hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:text-ink-200 dark:hover:text-ink-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </div>
+        }
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search finished tasks" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="completed" />
@@ -232,11 +306,14 @@ export default function Completed() {
             <TaskRowsPlaceholder />
           </HillSection>
         ) : completedItems.length === 0 ? (
-          <HillSection title={search ? "No light by that name" : tag ? "Nothing finished with this tag" : "The village is waiting"} on={4} seed={24} homes={9} trees={16} last>
+          <HillSection title={search ? nothingMatches(search) : tag ? "Nothing finished with this tag" : "The village is waiting"} on={4} seed={24} homes={9} trees={16} last>
             <p className="max-w-md text-[17px] text-ink-200">
               {search ? "Try another word, or clear the search." : "Everything you finish leaves a light on here."}
             </p>
             <SearchEverything words={search} />
+            {!search && (
+              <Button type="button" className="mt-4 h-10 px-5" onClick={() => navigate(placePath("/Today"))}>See what's on today</Button>
+            )}
           </HillSection>
         ) : (
           <SearchWords words={search}>
@@ -251,6 +328,7 @@ export default function Completed() {
                   seed={seed}
                   homes={homesFor(lit)}
                   lights={lit}
+                  {...village(key, homesFor(lit))}
                   trees={12}
                   doing={i === 0 ? "stroll" : undefined}
                   last={i === shownWeeks.length - 1}
@@ -263,7 +341,14 @@ export default function Completed() {
                 >
                   {weeks[key].filter((group) => group.items.some((item) => drawn.has(item.id))).map((group, index) => (
                     <div key={group.key}>
-                      <h3 className={cn("pb-0.5 text-[13px] font-medium text-ink-600 dark:text-ink-300", index > 0 && "pt-3")}>{group.title}</h3>
+                      <h3
+                        data-month={group.key.slice(0, 7)}
+                        data-day={group.key}
+                        tabIndex={-1}
+                        className={cn("rounded pb-0.5 text-[13px] font-medium text-ink-600 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-ink-300", index > 0 && "pt-3")}
+                      >
+                        {group.title}
+                      </h3>
                       <div className="ds-list max-w-5xl">
                         <RowPresence mode="popLayout">
                           {group.items.filter((item) => drawn.has(item.id)).map((item) => (
@@ -278,9 +363,10 @@ export default function Completed() {
                                 setShowForm(true);
                               }}
                               onDelete={actions.remove}
-                              finished={finishedOn(item)}
+                              finished={finishedOn(item, group.key.length > 7)}
                               settled
                               hideMenu
+                              {...picked.rowProps(item.task)}
                             />
                           ))}
                         </RowPresence>
@@ -295,6 +381,13 @@ export default function Completed() {
         )}
       </div>
 
+      <ChooseBar
+        picked={picked}
+        buttons={[
+          { label: "Open again", icon: RotateCcw, run: openAgain },
+          { label: "Delete", icon: Trash2, run: actions.many.remove, danger: true },
+        ]}
+      />
       {actions.dialogs}
       <TaskForm
         open={showForm}

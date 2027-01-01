@@ -5,6 +5,8 @@
  * tested without a calendar.
  */
 import { format } from "date-fns/format";
+import { sayTime } from "./clock.js";
+import { providerLabel } from "./integrationNotices.js";
 import { minutesToTaskTime, parseTaskTime } from "./sort-helpers.js";
 import { addDaysTo, endsNextDay, taskEnd } from "../../backend/lib/task-times.js";
 
@@ -65,16 +67,63 @@ export function nudgePatch(task, { days = 0, minutes = 0 }) {
 }
 
 /**
- * Said when someone tries to move what a connected calendar won't let us change.
+ * Said when someone tries to move what a connected calendar won't let us
+ * change: where it lives, which is where it can be moved. No curly quotes
+ * round the calendar's name: the message would cut it short.
  * @param {any} task
  */
-export const cantMoveMessage = (task) => `${task?.source_calendar_name || "This calendar"} can’t be changed from here`;
+export function cantMoveMessage(task) {
+  const service = task?.source_provider ? providerLabel(task.source_provider) : "";
+  const calendar = task?.source_calendar_name;
+  if (!service) return `${calendar || "This calendar"} can’t be changed from here`;
+  return `Move it in ${service}${calendar ? ` (${calendar})` : ""}`;
+}
 
-/** "2:00PM" → "2:00 PM". */
-const friendlyTime = (time) => String(time).replace(/(AM|PM)$/i, " $1");
+/**
+ * The way to the calendar an event lives in. Google opens on the event's own
+ * day; iCloud has no such address, so its calendar. Null for any other.
+ * @param {any} task
+ * @returns {{ label: string, url: string } | null}
+ */
+export function openThere(task) {
+  const label = "Open it there";
+  if (task?.source_provider === "apple") return { label, url: "https://www.icloud.com/calendar/" };
+  if (task?.source_provider !== "google") return null;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(task.due_date || "");
+  const path = day ? `/r/day/${day[1]}/${Number(day[2])}/${Number(day[3])}` : "";
+  return { label, url: `https://calendar.google.com/calendar${path}` };
+}
+
+/** What a copy leaves behind: who it was, what came of it, and where it came from. */
+const NOT_COPIED = ["id", "created_date", "updated_date", "created_by", "created_by_id", "attachment_count", "order", "is_sample",
+  "completed_at", "also_in", "source_provider", "source_kind", "source_calendar_id", "source_calendar_name", "source_color_hex",
+  "source_writable", "source_recurrence_rule"];
+
+/**
+ * A new open task like this one, where `patch` puts it. One copy of a
+ * repeating task is just that day: it doesn't repeat.
+ *
+ * @param {any} task
+ * @param {Record<string, string>} patch
+ * @returns {Record<string, any>}
+ */
+export function copyFields(task, patch) {
+  const kept = Object.fromEntries(Object.entries(task).filter(([key]) => !NOT_COPIED.includes(key)));
+  const once = task.task_type === "recurring" ? { task_type: "one_time", recurrence: "none", recurrence_days: [], recurrence_end_date: "" } : {};
+  return { ...kept, ...once, ...patch, status: "todo", completed_at: "" };
+}
 
 /** @param {string} dateStr */
-const friendlyDate = (dateStr) => format(new Date(`${dateStr}T00:00:00`), "EEE, MMM d");
+export const friendlyDate = (dateStr) => format(new Date(`${dateStr}T00:00:00`), "EEE, MMM d");
+
+/**
+ * A short, quoted title for a message.
+ * @param {any} task
+ */
+export function quoted(task) {
+  const raw = String(task?.title || "Task");
+  return `“${raw.length > 32 ? `${raw.slice(0, 31)}…` : raw}”`;
+}
 
 /**
  * The toast line for a move, e.g. Moved “Standup” to Thu, Sep 24 at 2:00 PM.
@@ -83,8 +132,7 @@ const friendlyDate = (dateStr) => format(new Date(`${dateStr}T00:00:00`), "EEE, 
  * @param {Record<string, string>} after  the changed fields (moveChanges().after)
  */
 export function describeMove(task, after) {
-  const rawTitle = String(task?.title || "Task");
-  const title = `“${rawTitle.length > 32 ? `${rawTitle.slice(0, 31)}…` : rawTitle}”`;
+  const title = quoted(task);
   const date = after.due_date ?? task?.due_date ?? "";
   const time = "task_time" in after ? after.task_time : task?.task_time || "";
 
@@ -92,11 +140,11 @@ export function describeMove(task, after) {
 
   // Only the end moved: a resize.
   if (Object.keys(after).length === 1 && "task_end_time" in after) {
-    return `${title} now ends ${friendlyTime(after.task_end_time)}`;
+    return `${title} now ends ${sayTime(after.task_end_time)}`;
   }
   const where = "task_time" in after && !after.task_time
     ? `all day ${friendlyDate(date)}`
-    : time ? `${friendlyDate(date)} at ${friendlyTime(time)}` : friendlyDate(date);
+    : time ? `${friendlyDate(date)} at ${sayTime(time)}` : friendlyDate(date);
   // A repeating task takes its later days with it, which is worth saying.
   return repeats && "due_date" in after
     ? `Moved ${title} to ${where}. It now repeats from that day`

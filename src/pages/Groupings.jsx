@@ -1,12 +1,20 @@
 // @ts-nocheck
-import { useState, useMemo, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+/**
+ * @file The board: tasks standing on the land, by date or by tag. The address
+ * says which (`?view=tag`), so Back, a reload and a bookmark keep it, and the
+ * board opens the way it was left on this device.
+ */
+import { useCallback, useState, useMemo, useEffect, useRef } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { usePageSearch } from "@/hooks/usePageSearch";
-import { searchTasks } from "@/lib/search-tasks";
+import { nothingMatches, searchLine, searchTasks, wasClose } from "@/lib/search-tasks";
+import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
+import { ChevronUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useHeld } from "@/lib/held-rows";
 import { SearchEverything, SearchWords } from "@/components/search/Found";
 import { Calendar } from "@/components/ui/calendar";
@@ -29,7 +37,7 @@ import { hasTag, isOverdue } from "@/lib/task-views";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import DateBoard from "@/components/board/DateBoard";
-import TagBoard, { NO_TAG } from "@/components/board/TagBoard";
+import TagBoard, { NewTag, NO_TAG } from "@/components/board/TagBoard";
 import HillSection from "@/components/sky/HillSection";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
@@ -104,12 +112,31 @@ export default function Groupings() {
   const [savedView, setSavedView] = useState(() => {
     try { return localStorage.getItem("groupings_view") === "tag" ? "tag" : "date"; } catch { return "date"; }
   });
+  const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const asked = ["date", "tag"].includes(params.get("view")) ? params.get("view") : null;
   // One tag's tasks are always laid out by date.
-  const view = onlyTag ? "date" : savedView;
-  const chooseView = (next) => {
-    setSavedView(next);
-    try { localStorage.setItem("groupings_view", next); } catch { /* private mode: just don't remember */ }
+  const view = onlyTag ? "date" : asked || savedView;
+  const showInAddress = (which, replace) => {
+    const next = new URLSearchParams(params);
+    next.set("view", which);
+    setParams(next, { replace, state });
   };
+  const chooseView = (next) => {
+    if (onlyTag || next === view) return;
+    // The board left behind is written down first, so Back finds it.
+    if (!asked) showInAddress(view, true);
+    showInAddress(next, false);
+  };
+  // Left by tag: the address says so, to be bookmarked as it is.
+  useEffect(() => {
+    if (!onlyTag && !asked && savedView === "tag") showInAddress("tag", true);
+  });
+  useEffect(() => {
+    if (onlyTag || view === savedView) return;
+    setSavedView(view);
+    try { localStorage.setItem("groupings_view", view); } catch { /* private mode: just don't remember */ }
+  }, [onlyTag, view, savedView]);
   const scrollContainerRef = useRef(null);
   const pageRef = useRef(null);
   useSidewaysScroll(pageRef, scrollContainerRef);
@@ -176,9 +203,10 @@ export default function Groupings() {
     });
   }, [tasks, hiddenCalendars, onlyTag]);
   const topLevel = useMemo(() => {
-    const found = new Set(searchTasks(tasks, search));
+    const found = new Set(searchTasks(tasks, search, open));
     return open.filter((t) => found.has(t));
   }, [open, tasks, search]);
+  const isLate = useCallback((task) => isOverdue(task, startOfDay(new Date())), []);
   const getDate = (t) => t.due_date ? new Date(t.due_date + "T00:00:00") : null;
 
   const groups = useMemo(() => {
@@ -211,10 +239,10 @@ export default function Groupings() {
       }))
       .filter(g => g.tasks.length > 0);
     const untagged = topLevel.filter((t) => !t.tags?.length);
-    if (mountains.length && untagged.length) mountains.push({ tag: NO_TAG, tasks: untagged });
     // Tags that exist and have nothing open anywhere.
-    const quiet = allUniqueTags.filter((tag) => !usedTags.has(tag)).length;
-    return { mountains, quiet };
+    const quiet = allUniqueTags.filter((tag) => !usedTags.has(tag));
+    if ((mountains.length || quiet.length) && untagged.length) mountains.push({ tag: NO_TAG, tasks: untagged });
+    return { mountains, quiet, all: allUniqueTags };
   }, [savedTags, tasks, topLevel]);
 
   /** The day a task gets when it is set down on each hill. */
@@ -255,6 +283,45 @@ export default function Groupings() {
     actions.moveDate(task, due);
   };
 
+  /** Everything on one hill to tomorrow, or to a day that is asked for. */
+  const moveAll = (group, to) => {
+    if (to === "tomorrow") actions.many.date(group.tasks, dayOf.tom);
+    else setPicking({ all: group.tasks, name: group.title });
+  };
+
+  /** What was moved or made since the board first had its tasks (DateBoard shows it). */
+  const first = useRef(null);
+  if (!first.current && !isLoading) first.current = new Map(open.map((t) => [t.id, t.due_date || ""]));
+  const landed = (task) => !!first.current && first.current.get(task.id) !== (task.due_date || "");
+
+  const partsOf = useMemo(() => {
+    const map = new Map();
+    for (const task of tasks) {
+      if (!task.parent_id) continue;
+      if (!map.has(task.parent_id)) map.set(task.parent_id, []);
+      map.get(task.parent_id).push(task);
+    }
+    return (id) => map.get(id);
+  }, [tasks]);
+
+  const savedTag = useOfflineEntityMutation("SavedTag");
+  const newTag = (name) => {
+    const there = tagGroups.all.find((tag) => tag.toLowerCase() === name.toLowerCase());
+    if (there) {
+      showDeleteToast({ label: `“${there}” is already there.`, hideUndo: true });
+      return;
+    }
+    // A failure is said by the saving itself (lib/save-trouble.js).
+    const made = savedTag.create({ name }).catch(() => null);
+    showDeleteToast({
+      label: `New tag “${name}”`,
+      onUndo: async () => {
+        const record = await made;
+        if (record?.id) await savedTag.remove(record.id);
+      },
+    });
+  };
+
   /** Everything late on one hill, dated today, with a way back. */
   const bringToToday = (late) => actions.many.date(late, dayOf.tod);
 
@@ -266,14 +333,22 @@ export default function Groupings() {
     const what = `“${truncateToastTitle(task.title)}”`;
     showDeleteToast({
       label: to === NO_TAG ? `Took ${from} off ${what}` : `Moved ${what} to ${to}`,
+      undone: `${what} is back where it was`,
       onUndo: () => actions.updateTask(task.id, { tags: before }),
     });
   };
 
   const sorting = useMemo(() => ({ sorts, priorityOrderMap, calendarIndexByKey }), [sorts, priorityOrderMap, calendarIndexByKey]);
-  const cardProps = { priorities, onToggleDone: ui.toggleDone, onEdit: ui.edit, onUpdate: ui.update };
+  const cardProps = { priorities, partsOf, onToggleDone: ui.toggleDone, onEdit: ui.edit, onUpdate: ui.update, onDelete: actions.remove };
   const words = search.trim();
   const counted = `${topLevel.length} task${topLevel.length !== 1 ? "s" : ""}`;
+  const hasLater = groups.future.length + groups.noDue.length > 0;
+  /** Up to the Later hill, which is above where the board opens. */
+  const toLater = () => {
+    const hill = document.querySelector('[data-testid="group-future"]');
+    const edge = document.querySelector('[data-testid="groupings-page"] .ds-page-head')?.getBoundingClientRect().bottom ?? 0;
+    if (hill) window.scrollTo(0, window.scrollY + hill.getBoundingClientRect().top - edge - 8);
+  };
 
   return (
     // By date the page is the land, as long as it is. By tag it is exactly
@@ -290,7 +365,7 @@ export default function Groupings() {
       <PageHeader
         title={onlyTag || "Tasks"}
         sub={isLoading ? NO_COUNT_YET
-          : words ? `${topLevel.length} of ${open.length} task${open.length !== 1 ? "s" : ""}`
+          : words ? searchLine({ words, found: topLevel.length, all: open.length, close: wasClose(topLevel, tasks, words) })
           : `${counted}${onlyTag ? " with this tag" : ""}${view === "date" && !dragged && topLevel.length ? ", drag a task to another day" : ""}`}
         back={onlyTag ? () => navigate("/Groupings") : undefined}
         backLabel="All tasks"
@@ -300,21 +375,29 @@ export default function Groupings() {
             {/* Columns by date or by tag. Within one tag there is only
                 the one way to divide it, so the choice goes away. */}
             {onlyTag && <ExpeditionDoor tag={onlyTag} />}
-            {!onlyTag && (
-              <div className="ds-seg flex-1 sm:flex-none" role="group" aria-label="Columns">
-                {VIEWS.map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => chooseView(key)}
-                    aria-pressed={view === key}
-                    className="ds-seg-item flex-1 px-3 py-1 text-xs sm:flex-none"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex flex-1 items-center gap-2 sm:flex-none">
+              {/* Kept in its place, unseen, on the tag board, so the switch beside it doesn't move. */}
+              {hasLater && (
+                <Button type="button" variant="ghost" size="sm" aria-label="Later, further up" className={cn("h-8 px-2.5 text-xs", view !== "date" && "invisible")} onClick={toLater}>
+                  <ChevronUp className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Later
+                </Button>
+              )}
+              {!onlyTag && (
+                <div className="ds-seg flex-1 sm:flex-none" role="group" aria-label="Columns">
+                  {VIEWS.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => chooseView(key)}
+                      aria-pressed={view === key}
+                      className="ds-seg-item flex-1 px-3 py-1 text-xs sm:flex-none"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         }
       >
@@ -327,21 +410,22 @@ export default function Groupings() {
           <>
             {words && !isLoading && topLevel.length === 0 && (
               <div className="on-sky relative pt-3">
-                <p className="text-[15px] text-ink-800 dark:text-ink-200">Nothing by that name.</p>
+                <p className="text-[15px] text-ink-800 dark:text-ink-200">{nothingMatches(words)}</p>
                 <SearchEverything words={search} />
               </div>
             )}
-            <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onBring={bringToToday} onAdd={(due_date) => addTask({ due_date })} onDrag={onDrag} ready={!isLoading} {...cardProps} />
+            <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onMoveAll={moveAll} landed={landed} onBring={bringToToday} onAdd={(due_date) => addTask({ due_date })} onDrag={onDrag} ready={!isLoading} {...cardProps} />
           </>
-        ) : tagGroups.mountains.length > 0 ? (
-          <TagBoard ref={scrollContainerRef} groups={tagGroups.mountains} quiet={words ? 0 : tagGroups.quiet} sorting={sorting} isLate={(task) => isOverdue(task, today)} onSwap={swapTag} onAdd={(tag) => addTask(tag ? { tags: [tag] } : {})} {...cardProps} />
+        ) : tagGroups.mountains.length > 0 || (!words && tagGroups.quiet.length > 0) ? (
+          <TagBoard ref={scrollContainerRef} groups={tagGroups.mountains} quiet={words ? [] : tagGroups.quiet} onNewTag={words ? undefined : newTag} sorting={sorting} isLate={isLate} onSwap={swapTag} onAdd={(tag) => addTask(tag ? { tags: [tag] } : {})} {...cardProps} />
         ) : isLoading ? null : (
           <div className="on-sky relative -mx-[var(--gutter)] mt-44 flex flex-1 flex-col" data-testid="groupings-no-tags">
-            <HillSection title={words ? "No tagged tasks match your search" : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
+            <HillSection title={words ? nothingMatches(words) : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
               <p className="max-w-md text-[17px] text-ink-200">
                 {words ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more there is to do, the taller it stands."}
               </p>
               <SearchEverything words={search} />
+              {!words && <div className="mt-4 flex"><NewTag onCreate={newTag} /></div>}
             </HillSection>
           </div>
         )}
@@ -350,19 +434,21 @@ export default function Groupings() {
       {ui.dialogs}
       {actions.dialogs}
 
+      {/* One task set down on Later, or a whole hill being moved. */}
       <Dialog open={!!picking} onOpenChange={(o) => { if (!o) setPicking(null); }}>
         <DialogContent className="w-auto max-w-[calc(100vw-2rem)]">
           <DialogHeader>
             <DialogTitle>Which day?</DialogTitle>
-            <DialogDescription>{picking ? `For “${truncateToastTitle(picking.title)}”` : ""}</DialogDescription>
+            <DialogDescription>{!picking ? "" : picking.all ? `For all ${picking.all.length} in ${picking.name}` : `For “${truncateToastTitle(picking.title)}”`}</DialogDescription>
           </DialogHeader>
           <Calendar
             mode="single"
-            defaultMonth={fromDateStr(dayOf.future)}
-            disabled={{ before: fromDateStr(dayOf.future) }}
+            defaultMonth={fromDateStr(picking?.all ? dayOf.tod : dayOf.future)}
+            disabled={{ before: fromDateStr(picking?.all ? dayOf.tod : dayOf.future) }}
             onSelect={(date) => {
               if (!date) return;
-              ui.update(picking, { due_date: toDateStr(date) });
+              if (picking.all) actions.many.date(picking.all, toDateStr(date));
+              else ui.update(picking, { due_date: toDateStr(date) });
               setPicking(null);
             }}
           />

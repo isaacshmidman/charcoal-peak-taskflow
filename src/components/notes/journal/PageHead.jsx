@@ -7,6 +7,7 @@
 import { memo, useMemo } from "react";
 import { format } from "date-fns/format";
 import { useClimb } from "@/components/climb/ClimbContext";
+import { sayDateTime } from "@/lib/clock";
 import { toDateStr } from "@/lib/dates";
 import { inMetres, peakName } from "@/lib/climb/metres";
 import { minutesOf, partOfDay, sunTimes } from "@/lib/sun";
@@ -22,7 +23,7 @@ function PageHead({ note, metresOn }) {
   const metres = metresOn?.(day) || 0;
   const thisYear = begun.getFullYear() === new Date().getFullYear();
   const fields = [
-    ["Begun", format(begun, thisYear ? "EEE, MMM d, h:mm a" : "MMM d yyyy, h:mm a")],
+    ["Begun", `${format(begun, thisYear ? "EEE, MMM d" : "MMM d yyyy")}, ${sayDateTime(begun)}`],
     ["Sky", SKY[partOfDay(minutesOf(begun), sunTimes(begun))]],
     ...(climb?.shown ? [["Peak", peakName(day)], ["Climbed", metres ? inMetres(metres) : "Nothing, a rest day"]] : []),
   ];

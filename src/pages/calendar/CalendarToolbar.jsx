@@ -70,6 +70,13 @@ export default function CalendarToolbar({
   calendarsList,
   hiddenCalendars,
   onHiddenCalendarsChange,
+  tags,
+  hiddenTags,
+  onHiddenTagsChange,
+  // Finished things are hidden.
+  hideDone,
+  // No calendar is connected: the Shown panel leads to connecting one.
+  connect,
   activeIntegration,
   online,
   syncing,
@@ -80,6 +87,7 @@ export default function CalendarToolbar({
   onToday,
 }) {
   const hiddenCount = calendarsList.filter((calendar) => hiddenCalendars.has(calendar.key)).length;
+  const hiddenTagCount = tags.filter((tag) => hiddenTags.has(tag)).length;
   return (
     <PageHeader
       title="Calendar"
@@ -87,6 +95,8 @@ export default function CalendarToolbar({
         `${scopedCount} task${scopedCount !== 1 ? "s" : ""}`,
         scopedEvents > 0 && `${scopedEvents} event${scopedEvents !== 1 ? "s" : ""}`,
         hiddenCount > 0 && `${hiddenCount} calendar${hiddenCount !== 1 ? "s" : ""} hidden`,
+        hiddenTagCount > 0 && `${hiddenTagCount} tag${hiddenTagCount !== 1 ? "s" : ""} hidden`,
+        hideDone && view !== "year" && "finished hidden",
       ].filter(Boolean).join(", ")}
       below={
         // Where you are and how you're looking at it. Left, in the order
@@ -168,6 +178,11 @@ export default function CalendarToolbar({
         calendars={calendarsList}
         hidden={hiddenCalendars}
         onChange={onHiddenCalendarsChange}
+        tags={tags}
+        hiddenTags={hiddenTags}
+        onHiddenTagsChange={onHiddenTagsChange}
+        view={view}
+        connect={connect}
       />
       <MultiSortPanel sorts={sorts} onSortsChange={onSortsChange} page="calendar" />
     </PageHeader>

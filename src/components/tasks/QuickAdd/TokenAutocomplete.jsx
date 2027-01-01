@@ -35,7 +35,7 @@ export default function TokenAutocomplete({ open, items, activeIndex, onHover, o
           {item.sigil === "#" && (
             <span className="text-ink-400 dark:text-ink-500 shrink-0">#</span>
           )}
-          <span className="truncate">{item.label}</span>
+          <span className="truncate">{item.create ? <>{item.label} <span className="text-ink-400 dark:text-ink-500">new tag</span></> : item.label}</span>
         </button>
       ))}
     </div>

@@ -41,6 +41,30 @@ export function setNotToday(day, id) {
   try { localStorage.setItem(SKIPPED, JSON.stringify({ day, ids: [...ids] })); } catch { /* it lasts until the dog is asked again */ }
 }
 
+const SENT_AWAY = "dogSentAway";
+/** Sent away this often in a day, it is left at home until the next. */
+const ENOUGH = 2;
+
+/** How often each was sent away on a day, on this device. @param {string} day @returns {Record<string, number>} */
+function sentAway(day) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SENT_AWAY) || "null");
+    return kept?.day === day && kept.times ? kept.times : {};
+  } catch {
+    return {};
+  }
+}
+/** The dog was sent back with it, for something else. @param {string} day  yyyy-MM-dd @param {string} id */
+export function sendAway(day, id) {
+  const times = sentAway(day);
+  times[id] = (times[id] || 0) + 1;
+  try { localStorage.setItem(SENT_AWAY, JSON.stringify({ day, times })); } catch { /* not remembered: it may be brought again */ }
+}
+/** What isn't to be fetched again today. @param {string} day @returns {Set<string>} */
+export function sentEnough(day) {
+  return new Set(Object.entries(sentAway(day)).filter(([, times]) => times >= ENOUGH).map(([id]) => id));
+}
+
 /** The longest a quick one may be booked for, in minutes, and the most its notes may say. */
 const QUICK_MINUTES = 15;
 const QUICK_NOTES = 140;

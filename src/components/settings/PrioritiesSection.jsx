@@ -201,7 +201,7 @@ export default function PrioritiesSection() {
   };
 
   return (
-    <SettingsSection label="Priorities" id="priorities" className="scroll-mt-24" footnote="Moving one changes the order tasks sort by priority.">
+    <SettingsSection label="Priorities" id="priorities" className="scroll-mt-24" footnote="Their order here is the order tasks sort in.">
       <div className="ds-list">
         {sorted.length === 0 && isSuccess && (
           <div className="px-4 py-3">

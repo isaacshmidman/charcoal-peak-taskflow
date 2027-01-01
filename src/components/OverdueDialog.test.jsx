@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import OverdueDialog from "./OverdueDialog";
@@ -32,4 +33,16 @@ it("ticks all or none, keeps the ticks between openings, and can clear the date"
 
   fireEvent.click(screen.getByRole("button", { name: "Clear date" }));
   expect(onClearDate).toHaveBeenCalledWith(["a"]);
+});
+
+it("with more than ten late, says so kindly and starts with none ticked", () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, due_date: "2026-03-01" }));
+  const onMoveToToday = vi.fn();
+  render(<OverdueDialog open onOpenChange={vi.fn()} overdueTasks={many} onMoveToToday={onMoveToToday} />);
+  expect(screen.getByTestId("overdue-count").textContent).toBe("It’s been a while. Start from here.");
+  expect(screen.getAllByRole("checkbox").every((box) => box.getAttribute("aria-checked") === "false")).toBe(true);
+  expect(screen.getByTestId("overdue-move-today")).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getAllByRole("checkbox")[2]);
+  fireEvent.click(screen.getByTestId("overdue-move-today"));
+  expect(onMoveToToday).toHaveBeenCalledWith(["t2"]);
 });

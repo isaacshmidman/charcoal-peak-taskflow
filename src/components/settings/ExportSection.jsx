@@ -1,8 +1,9 @@
 // @ts-nocheck
 /**
  * @file "Export & restore" sub-page: one button that downloads a ZIP of
- * everything the user has (see backend/export.js for the contents), and
- * below it the way back in (RestoreSection).
+ * everything the user has (see backend/export.js for the contents), when
+ * one was last made on this device, and below it the way back in
+ * (RestoreSection).
  *
  * The download is a plain link to the export URL, the same way
  * attachments download: the browser sends the session cookie, streams the
@@ -15,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileJson, FileSpreadsheet, FileText, Paperclip, ShieldCheck } from "lucide-react";
 import { apiClient, exportDownloadUrl } from "@/api/apiClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { sayDateTime } from "@/lib/clock";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import RestoreSection from "./RestoreSection";
@@ -33,16 +35,37 @@ function formatBytes(bytes) {
   return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
 }
 
+/** When an export was last started here, as an ISO time. Only this device knows. */
+export const LAST_EXPORT_KEY = "lastExport";
+
+function readLastExport() {
+  try {
+    const when = new Date(window.localStorage.getItem(LAST_EXPORT_KEY) || "");
+    return Number.isNaN(when.getTime()) ? null : when;
+  } catch {
+    return null;
+  }
+}
+
+/** "Last export from this device: Fri, Dec 18 at 2:00 PM." */
+function lastExportSays(when) {
+  if (!when) return "No export made on this device yet.";
+  const year = when.getFullYear() !== new Date().getFullYear() && { year: "numeric" };
+  const day = when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...year });
+  return `Last export on this device: ${day} at ${sayDateTime(when)}.`;
+}
+
 const CONTENTS = [
-  { icon: FileJson, name: "data.json", text: "Everything, complete: tasks and subtasks, notes, priorities, tags, Recently deleted, settings and connected calendars." },
-  { icon: FileSpreadsheet, name: "tasks.csv", text: "Your tasks, ready for Excel, Numbers or Google Sheets." },
-  { icon: FileText, name: "notes", text: "Each note as its own text file." },
-  { icon: Paperclip, name: "attachments", text: "The files on your tasks, one folder per task." },
+  { icon: FileJson, name: "data.json", text: "Everything, complete" },
+  { icon: FileSpreadsheet, name: "tasks.csv", text: "Your tasks, for a spreadsheet" },
+  { icon: FileText, name: "notes", text: "Each note as a text file" },
+  { icon: Paperclip, name: "attachments", text: "The files on your tasks" },
 ];
 
 export default function ExportSection() {
   const online = useOnlineStatus();
   const [started, setStarted] = useState(false);
+  const [last, setLast] = useState(readLastExport);
   // Attachment bytes dominate the size; the rest is a few hundred KB.
   const { data: usage } = useQuery({
     queryKey: ["storageUsage"],
@@ -66,14 +89,17 @@ export default function ExportSection() {
     a.click();
     document.body.removeChild(a);
     setStarted(true);
+    const now = new Date();
+    try { window.localStorage.setItem(LAST_EXPORT_KEY, now.toISOString()); } catch { /* said for this visit only */ }
+    setLast(now);
   };
 
   return (
     <div className="space-y-4">
-      <div>
+      <div id="set-export">
         <h2 className={settingsLabel}>Export</h2>
         <p className={cn(settingsHint, "mt-1.5")}>
-          Download a copy of everything in Zephyrly as a single .zip file. Keep it as a backup, or open it anywhere.
+          A copy of everything, as one .zip file.
         </p>
       </div>
 
@@ -95,6 +121,7 @@ export default function ExportSection() {
       </p>
 
       <div className="space-y-2">
+        <p className="text-center text-sm text-ink-700 dark:text-ink-200" data-testid="last-export">{lastExportSays(last)}</p>
         <Button
           type="button"
           onClick={download}

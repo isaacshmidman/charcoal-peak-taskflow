@@ -8,7 +8,7 @@
  * are NOT this: they sort differently shaped records, with their own date
  * rules (completion time, deletion time), so they keep their own.
  */
-import { compareDueDateTime } from "@/lib/sort-helpers";
+import { compareDueDateTime, compareTaskTime } from "@/lib/sort-helpers";
 import { compareByCalendarOrder } from "@/lib/calendar-order";
 
 /**
@@ -39,6 +39,9 @@ export function compareTasks(a, b, key, { priorityOrderMap = {}, calendarIndexBy
       return compareDueDateTime(a, b, "asc");
     case "date_desc":
       return compareDueDateTime(a, b, "desc");
+    // Things with a time first, by the time, whatever the day; then the rest.
+    case "time_asc":
+      return compareTaskTime(a.task_time, b.task_time);
     case "tag_az":
       return blanksLast(a.tags?.[0] || "", b.tags?.[0] || "");
     case "recurrence":

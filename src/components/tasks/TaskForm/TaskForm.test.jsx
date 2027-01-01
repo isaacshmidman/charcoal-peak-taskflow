@@ -173,3 +173,93 @@ describe("a finished task", () => {
     expect(part).toMatchObject({ title: "Get bags", status: "todo", parent_id: "made" });
   });
 });
+
+describe("the parts of a new task", () => {
+  const box = () => screen.getByLabelText("New subtask");
+
+  it("keeps words still in the subtask box, on Create and with the draft", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "made" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("Pack");
+    fireEvent.change(box(), { target: { value: "Find the tape" } });
+    // Closed without Create: brought back with the words still in the box.
+    press("task-form-cancel");
+    act(() => toasts.mock.calls[0][0].action.run());
+    expect(asked.mock.calls[0][0].draftKey).toBeTruthy();
+
+    fireEvent.click(screen.getByText("again"));
+    type("Pack");
+    fireEvent.change(box(), { target: { value: "Find the tape" } });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ title: "Pack" }), ["Find the tape"], null));
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("subtask_text");
+  });
+});
+
+describe("words read from a new task's title", () => {
+  it("offers every weekday, and sets the repeat when taken", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "made" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("Stand up every weekday at 9am");
+    expect(screen.getByTestId("title-offer").textContent).toBe("Every weekday at 9:00 AM");
+    press("title-offer");
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const [data] = /** @type {any} */ (onSubmit.mock.calls[0]);
+    expect(data).toMatchObject({ title: "Stand up", task_type: "recurring", recurrence: "weekdays", task_time: "9:00AM" });
+    // Never on a weekend.
+    expect([1, 2, 3, 4, 5]).toContain(new Date(`${data.due_date}T00:00:00`).getDay());
+  });
+});
+
+describe("a new task on a phone", () => {
+  const phone = () => vi.stubGlobal("matchMedia", (/** @type {string} */ query) => ({
+    matches: query.includes("max-width: 767px"), addEventListener: () => {}, removeEventListener: () => {},
+  }));
+  afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear(); });
+  const rest = () => screen.getByTestId("task-form-date-trigger").closest(".hidden");
+
+  it("keeps the rest under More, and stays open if left open", () => {
+    phone();
+    const first = render(<Page onSubmit={vi.fn()} />);
+    expect(rest()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+    expect(rest()).toBeNull();
+    first.unmount();
+    render(<Page onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Less" })).toBeTruthy();
+  });
+
+  it("opens by itself for a task that starts with something under it", () => {
+    phone();
+    render(<Page onSubmit={vi.fn()} draft={{ task_time: "9:00AM", task_end_time: "10:00AM" }} />);
+    expect(rest()).toBeNull();
+  });
+
+  it("shows an existing task whole", () => {
+    phone();
+    render(<Page task={stored} onSubmit={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /^More/ })).toBeNull();
+    expect(rest()).toBeNull();
+  });
+
+  it("closes when pulled down by its head, and the words can be brought back", () => {
+    phone();
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    render(<Page onSubmit={vi.fn()} />);
+    type("Pack");
+    const head = screen.getByTestId("form-head");
+    const pull = (/** @type {string} */ kind, /** @type {number} */ y) => {
+      const event = new Event(kind, { bubbles: true });
+      Object.assign(event, { pointerId: 1, pointerType: "touch", clientY: y, button: 0 });
+      fireEvent(head, event);
+    };
+    pull("pointerdown", 80);
+    pull("pointermove", 260);
+    pull("pointerup", 260);
+    window.innerWidth = width;
+    expect(screen.queryByTestId("task-form-dialog")).toBeNull();
+    expect(toasts.mock.calls[0][0].action.label).toBe("Bring it back");
+  });
+});

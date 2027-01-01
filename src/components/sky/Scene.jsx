@@ -4,7 +4,7 @@
  * hills, trees, the village, clouds. Every page's picture is made of these.
  *
  * They are decoration: hidden from screen readers and never in the way of
- * a click. All colours are the CSS variables useSky keeps current, so
+ * a click (but for a village whose lit houses lead somewhere). All colours are the CSS variables useSky keeps current, so
  * nothing here is drawn again as the day goes on; only the sun moves.
  */
 import { memo, useMemo } from "react";
@@ -79,12 +79,12 @@ export const rises = (on, height) => /** @type {import("react").CSSProperties} *
 /**
  * The top edge of a stretch of land in a page (`.land`): its ridge rises
  * over whatever is above it. The land needs `relative`.
- * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number, from?: number, to?: number, homeSize?: number }} props
+ * @param {{ on: Hill["on"], seed: number, height?: number, trees?: number, treeHeight?: number, className?: string, lights?: number, homes?: number, behind?: boolean, width?: number, from?: number, to?: number, homeSize?: number, houseName?: (i: number) => string, onHouse?: (i: number) => void }} props
  *   `behind`: another ridge stands in front of this one. `width`: about how
  *   wide the land is, when that is less than a page. `from`, `to`, `homeSize`: where along it
  *   its village is, and how big.
  */
-function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH, from, to, homeSize }) {
+function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, className, lights = 0, homes = 0, behind = false, width = WIDTH, from, to, homeSize, houseName, onHouse }) {
   const shape = useMemo(() => {
     const line = landLine({ on, seed, height, width });
     const long = goingOn(line, PAST);
@@ -101,7 +101,7 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
     <svg
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMax slice"
-      aria-hidden="true"
+      aria-hidden={onHouse ? undefined : true}
       className={cn("pointer-events-none absolute inset-x-0 bottom-full w-full overflow-visible", className)}
       // Treetops and roofs may rise over the strip, but nothing goes past its sides.
       style={{ height, clipPath: "inset(-60px 0 -4px 0)" }}
@@ -109,7 +109,7 @@ function RidgeDrawing({ on, seed, height = 72, trees = 0, treeHeight = 30, class
       {/* The land comes up as a page opens, from the side it is on (.hills-rise, index.css). */}
       <g className="hills-rise" style={rises(on, height)}>
         {shape.trees && <path d={shape.trees} fill={`var(--tree-${on})`} />}
-        {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} />}
+        {homes > 0 && <Village line={shape.line} homes={homes} lights={lights} on={on} from={from} to={to} size={homeSize} houseName={houseName} onHouse={onHouse} />}
         <path d={shape.rim} fill={`var(--rim-${on})`} />
         <path d={shape.body} fill={`var(--hill-${on})`} />
       </g>
@@ -139,10 +139,40 @@ function House({ x, y, size: s, lit, fill }) {
 }
 
 /**
- * The village: a window lit for each task finished.
- * @param {{ line: Array<[number, number]>, homes: number, lights: number, on?: number, fill?: string, from?: number, to?: number, size?: number }} props
+ * A lit house that leads somewhere. Houses of one name are one stop for the
+ * keyboard: the first of them.
+ * @param {{ x: number, y: number, size: number, wide: number, name: string, first: boolean, onPick: () => void, children: import("react").ReactNode }} props
  */
-export function Village({ line, homes, lights, on = 4, fill = `var(--hill-${on})`, from = 560, to = 880, size = 1.05 }) {
+function Door({ x, y, size: s, wide, name, first, onPick, children }) {
+  return (
+    <g
+      role={first ? "button" : undefined}
+      tabIndex={first ? 0 : undefined}
+      aria-label={first ? name : undefined}
+      aria-hidden={first ? undefined : true}
+      data-testid="house"
+      className="group pointer-events-auto cursor-pointer outline-none"
+      onClick={onPick}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onPick();
+      }}
+    >
+      <title>{name}</title>
+      <rect x={x - wide / 2} y={y - 26 * s} width={wide} height={32 * s} fill="transparent" />
+      {children}
+      <circle cx={x} cy={y - 5 * s} r={13 * s} fill="none" stroke="#fff" strokeWidth="1.5" className="opacity-0 group-hover:opacity-50 group-focus-visible:opacity-100" />
+    </g>
+  );
+}
+
+/**
+ * The village: a window lit for each task finished.
+ * @param {{ line: Array<[number, number]>, homes: number, lights: number, on?: number, fill?: string, from?: number, to?: number, size?: number, houseName?: (i: number) => string, onHouse?: (i: number) => void }} props
+ *   `onHouse`: the lit ones can be pressed, each said as `houseName` has it
+ */
+export function Village({ line, homes, lights, on = 4, fill = `var(--hill-${on})`, from = 560, to = 880, size = 1.05, houseName, onHouse }) {
   const places = useMemo(() => {
     const r = rng(homes * 7 + 3);
     return Array.from({ length: homes }, (_, i) => {
@@ -150,7 +180,17 @@ export function Village({ line, homes, lights, on = 4, fill = `var(--hill-${on})
       return { x, y: ridgeAt(line, x) + 3, size: size * (0.85 + r() * 0.35) };
     });
   }, [line, homes, from, to, size]);
-  return <>{places.map((home, i) => <House key={i} {...home} fill={fill} lit={i < lights} />)}</>;
+  const wide = Math.max(12, (to - from) / homes);
+  return (
+    <>
+      {places.map((home, i) => {
+        const house = <House key={i} {...home} fill={fill} lit={i < lights} />;
+        if (!onHouse || !houseName || i >= lights) return house;
+        const name = houseName(i);
+        return <Door key={i} {...home} wide={wide} name={name} first={i === 0 || houseName(i - 1) !== name} onPick={() => onHouse(i)}>{house}</Door>;
+      })}
+    </>
+  );
 }
 
 /** Stars, out only when it is dark. @param {{ className?: string }} props */

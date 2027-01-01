@@ -3,7 +3,8 @@
  * @file The ground under the hours: what a day has at no particular time.
  * It stays at the foot of the calendar while the hours scroll behind it,
  * and rises under a fuller day. A task dragged up off it into the sky gets
- * a time; one set down on it loses its time.
+ * a time; one set down on it loses its time. No trees grow on it: it stands
+ * in front of the hours, and they would grow over what is written there.
  */
 import { useMemo } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -11,7 +12,7 @@ import { useDroppable } from "@dnd-kit/core";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import { COLLAPSED_ALLDAY_VISIBLE, canCollapseAllDay } from "@/lib/allday-collapse";
-import { rng, smoothRidge, treePath } from "@/lib/sky";
+import { smoothRidge } from "@/lib/sky";
 import { cn } from "@/lib/utils";
 
 const ROW = 24;
@@ -20,8 +21,8 @@ const LEAD = 13;
 const FOOT = 8;
 /** What a day with nothing on it still has. */
 const BARE = 26;
-/** Above the highest ridge, for its trees. */
-const AIR = 20;
+/** Above the highest ridge. */
+const AIR = 8;
 
 const shownOf = (count, collapsed) => (collapsed && canCollapseAllDay(count) ? COLLAPSED_ALLDAY_VISIBLE + 1 : count);
 
@@ -73,20 +74,13 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
   const heights = days.map(({ tasks }) => (tasks.length ? LEAD + shownOf(tasks.length, collapsed) * ROW + FOOT : BARE));
   const top = Math.max(...heights) + AIR;
   const key = heights.join();
-  const { hill, rim, trees } = useMemo(() => {
+  const { hill, rim } = useMemo(() => {
     const columns = heights.length;
     // Level under each day's own tasks, sloping from one to the next.
     const points = [[0, top - heights[0]]];
     heights.forEach((high, i) => points.push([(i + 0.12) * 100, top - high], [(i + 0.88) * 100, top - high]));
     points.push([columns * 100, top - heights[columns - 1]]);
-    const r = rng(17);
-    // On the lower days, where there is sky to stand against.
-    let path = "";
-    heights.forEach((high, i) => {
-      if (heights.length > 1 && high > BARE + 30) return;
-      for (let k = 0; k < 3; k += 1) path += treePath((i + 0.18 + r() * 0.64) * 100, top - high + 3, 10 + r() * 9);
-    });
-    return { rim: smoothRidge(points, top), hill: smoothRidge(points.map(([x, y]) => [x, y + 4]), top), trees: path };
+    return { rim: smoothRidge(points, top), hill: smoothRidge(points.map(([x, y]) => [x, y + 4]), top) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, top]);
   const canCollapse = days.some(({ tasks }) => canCollapseAllDay(tasks.length));
@@ -117,7 +111,6 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
       </div>
       <div className="relative flex min-w-0 flex-1">
         <svg viewBox={`0 0 ${heights.length * 100} ${top}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full">
-          <path d={trees} fill="var(--tree-4)" />
           <path d={rim} fill="var(--rim-4)" />
           <path d={hill} fill="var(--hill-4)" />
         </svg>

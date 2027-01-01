@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { findsFor, isQuick, notToday, setNotToday } from "./fetch";
+import { findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "./fetch";
 
 const todayStart = new Date(2026, 11, 16);
 const priorities = [{ id: "high", name: "High", order: 1 }, { id: "low", name: "Low", order: 2 }];
@@ -57,5 +57,21 @@ describe("what the dog brings", () => {
     expect(why({ due_date: "2026-12-17" })).toBe("It's due tomorrow. You'd be ahead.");
     expect(why({ due_date: "2026-12-18" })).toBe("It's due Friday. You'd be ahead.");
     expect(why({ due_date: "" })).toBe("It has no date, so today is as good as any.");
+  });
+});
+
+describe("sent away", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("twice in a day stays at home until the next", () => {
+    sendAway("2026-12-16", "a");
+    expect(sentEnough("2026-12-16").has("a")).toBe(false);
+    sendAway("2026-12-16", "b");
+    sendAway("2026-12-16", "a");
+    expect([...sentEnough("2026-12-16")]).toEqual(["a"]);
+    expect(sentEnough("2026-12-17").size).toBe(0);
+    // A new day starts the count again.
+    sendAway("2026-12-17", "a");
+    expect(sentEnough("2026-12-17").size).toBe(0);
   });
 });

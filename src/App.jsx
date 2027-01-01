@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { queryClientInstance } from "@/lib/query-client";
@@ -6,7 +6,9 @@ import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { loadFromCache } from "@/lib/offlineCache";
 import { startPath } from "@/lib/navigation";
+import { launchAddress } from "@/lib/launch";
 import { movedTo } from "@/lib/world/parts";
+import { copyDetails } from "@/lib/trouble-details";
 import { lazyPage } from "@/lib/lazy-page";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -86,14 +88,18 @@ function usePagesFetchedAhead() {
 /** Pages anyone can read, signed in or not (Stripe links to them). */
 const LEGAL_PATHS = new Set(["/terms", "/privacy"]);
 
+/** "/" and "/share" (public/manifest.json): on to the start page, with what was asked for. */
 function DefaultRedirect() {
-  return <Navigate to={startPath()} replace />;
+  return <Navigate to={launchAddress(useLocation())} replace />;
 }
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, checkAppState } = useAuth();
   const location = useLocation();
   usePagesFetchedAhead();
+  // How often "Try again" has been pressed on a load that failed.
+  const tries = useRef(0);
+  const [copied, setCopied] = useState(false);
 
   const hasCachedData = Boolean(
     (loadFromCache("tasks") || []).length ||
@@ -120,7 +126,17 @@ const AuthenticatedApp = () => {
     if (authError.type === "auth_required" && !isOffline && !isAuthRoute) return null;
     if (authError.type !== "auth_required") {
       return (
-        <Trouble full title="Couldn't load Zephyrly" actions={[{ label: "Try again", onClick: () => checkAppState(), main: true }]}>
+        <Trouble
+          full
+          title="Couldn't load Zephyrly"
+          actions={[
+            { label: "Try again", onClick: () => { tries.current += 1; setCopied(false); checkAppState(); }, main: true },
+            ...(tries.current ? [{
+              label: copied ? "Copied" : "Copy the details",
+              onClick: () => copyDetails("Couldn't load Zephyrly", authError.message).then(setCopied),
+            }] : []),
+          ]}
+        >
           {authError.message || "Something went wrong while loading the app."}
         </Trouble>
       );
@@ -140,6 +156,7 @@ const AuthenticatedApp = () => {
       <Route path="/connect/:requestId" element={<Connect />} />
       <Route element={<Layout />}>
         <Route path="/" element={<DefaultRedirect />} />
+        <Route path="/share" element={<DefaultRedirect />} />
         <Route path="/Home" element={<Home />} />
         <Route path="/Active" element={<Active />} />
         <Route path="/Today" element={<Today />} />

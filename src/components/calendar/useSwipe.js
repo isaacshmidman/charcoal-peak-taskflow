@@ -24,7 +24,7 @@ export function swipeStep(dx, dy, ms) {
   return dx < 0 ? 1 : -1;
 }
 
-/** @param {(step: 1 | -1) => void} onSwipe */
+/** @param {(step: 1 | -1, distance: number) => void} onSwipe  `distance`: how far the finger went, in pixels */
 export function useSwipe(onSwipe) {
   /** @type {import("react").MutableRefObject<{ x: number, y: number, at: number } | null>} */
   const start = useRef(null);
@@ -42,7 +42,7 @@ export function useSwipe(onSwipe) {
       if (!from) return;
       const touch = e.changedTouches[0];
       const step = swipeStep(touch.clientX - from.x, touch.clientY - from.y, e.timeStamp - from.at);
-      if (step) onSwipe(step);
+      if (step) onSwipe(step, Math.abs(touch.clientX - from.x));
     },
     onTouchCancel() {
       start.current = null;

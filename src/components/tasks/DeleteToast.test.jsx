@@ -6,6 +6,7 @@ import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 
 const pass = (ms) => act(() => { vi.advanceTimersByTime(ms); });
 const show = (toast) => act(() => { showDeleteToast(toast); });
+const again = () => act(() => { emitShortcut(SHORTCUT_EVENTS.redo); });
 const z = () => act(() => { emitShortcut(SHORTCUT_EVENTS.undoDelete); });
 /** What the newest message says (the one before may still be fading). */
 const said = () => [...document.querySelectorAll('[data-testid="delete-toast"] > span')].at(-1)?.textContent;
@@ -60,11 +61,38 @@ describe("the message", () => {
     pass(60_000);
     z();
     expect(undo).toHaveBeenCalledTimes(1);
-    expect(said()).toBe("Undone: “A” deleted");
+    expect(said()).toBe("Undone");
     show({ label: "“B” deleted", onUndo: undo });
     pass(121_000);
     z();
     expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the caller's words, by button and by key", () => {
+    show({ label: "Done: “Send it”", onUndo: () => {}, undone: "“Send it” is open again" });
+    fireEvent.click(screen.getByTestId("delete-toast-undo"));
+    expect(said()).toBe("“Send it” is open again");
+    show({ label: "Done: “Call”", onUndo: () => {}, undone: "“Call” is open again" });
+    pass(60_000);
+    z();
+    expect(said()).toBe("“Call” is open again");
+  });
+
+  it("does it again on Mod+Shift+Z, and can undo that too, until something new is done", () => {
+    const undo = vi.fn();
+    const redo = vi.fn();
+    show({ label: "Moved “A” to Monday", onUndo: undo, onRedo: redo });
+    again();
+    expect(redo).not.toHaveBeenCalled();
+    z();
+    again();
+    expect(redo).toHaveBeenCalledTimes(1);
+    expect(said()).toBe("Moved “A” to Monday. Press z to undo.");
+    z();
+    expect(undo).toHaveBeenCalledTimes(2);
+    show({ label: "“B” deleted", onUndo: () => {} });
+    again();
+    expect(redo).toHaveBeenCalledTimes(1);
   });
 
   it("has one more button when asked", () => {
@@ -85,5 +113,20 @@ describe("what couldn't be saved", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Try again" }).at(-1));
     expect(one).toHaveBeenCalledTimes(1);
     expect(two).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the details once Try again has failed too", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "test", onLine: true, platform: "" });
+    pass(6 * 60_000); // long after the Try again above
+    const fail = () => reportSaveTrouble({ title: "Milk", retry: fail, error: new Error("no room") });
+    act(() => { fail(); });
+    expect(screen.queryByRole("button", { name: "Copy the details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy the details" })); });
+    expect(writeText.mock.calls[0][0]).toContain("Error: no room");
+    expect(writeText.mock.calls[0][0]).not.toContain("Milk");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

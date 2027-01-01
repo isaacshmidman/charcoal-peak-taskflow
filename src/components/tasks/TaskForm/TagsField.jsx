@@ -2,9 +2,9 @@
 /**
  * @file The Tags row: one box that holds the chosen tags and the caret.
  *
- * Type to filter the saved tags or to make a new one; Enter (or a comma)
+ * Type to filter the saved tags or to make a new one; Enter, Tab or a comma
  * adds it. Backspace in an empty box marks the last one and a second takes
- * it off. The list of suggestions starts with the tags used most; it
+ * it off. The list of suggestions starts with the tags used last; it
  * floats, so the form's scrolling body never cuts it off.
  */
 import { useRef, useState } from "react";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 /** How many suggestions show at once; the rest are found by typing. */
 const SHOWN = 8;
 
-export default function TagsField({ form, setForm, savedTags, usage = {} }) {
+/** `lastUsed`: when each tag was last on a task that changed, as ISO stamps. */
+export default function TagsField({ form, setForm, savedTags, lastUsed = {} }) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   // Escape hides the list until the next keystroke, without closing the form.
@@ -37,7 +38,7 @@ export default function TagsField({ form, setForm, savedTags, usage = {} }) {
     .filter((name) => !tags.includes(name))
     .filter((name) => !typed || name.toLowerCase().includes(typed.toLowerCase()))
     // Sorting keeps the saved order (by name) among equals.
-    .sort((a, b) => (usage[b] || 0) - (usage[a] || 0));
+    .sort((a, b) => (lastUsed[b] || "").localeCompare(lastUsed[a] || ""));
   const matches = found.slice(0, SHOWN);
   const more = found.length - matches.length;
   const isNew =
@@ -66,10 +67,12 @@ export default function TagsField({ form, setForm, savedTags, usage = {} }) {
   const onKeyDown = (e) => {
     if (e.nativeEvent?.isComposing) return;
     if (e.key !== "Backspace") setMarked(false);
-    if (e.key === "Enter" || e.key === ",") {
-      // With nothing typed and nothing arrowed to, Enter does nothing here
-      // (Mod+Enter still reaches the form).
-      if (!typed && !(open && arrowed && e.key === "Enter")) {
+    const takes = e.key === "Enter" || (e.key === "Tab" && !e.shiftKey);
+    if (takes || e.key === ",") {
+      // With nothing typed and nothing arrowed to, there is nothing to take:
+      // Tab moves on, and Enter does nothing here (Mod+Enter still reaches
+      // the form).
+      if (!typed && !(open && arrowed && takes)) {
         if (e.key === ",") e.preventDefault();
         return;
       }
@@ -135,7 +138,15 @@ export default function TagsField({ form, setForm, savedTags, usage = {} }) {
             autoComplete="off"
             autoCapitalize="none"
             enterKeyHint="done"
-            onChange={(e) => { setText(e.target.value); setDismissed(false); setActive(0); setArrowed(false); setMarked(false); }}
+            onChange={(e) => {
+              // A comma takes what is before it. Read here too, for keyboards
+              // that don't say which key was pressed, and for pasted lists.
+              const parts = e.target.value.split(",");
+              const rest = parts.pop();
+              parts.forEach(add);
+              setText(parts.length ? rest.trimStart() : rest);
+              setDismissed(false); setActive(0); setArrowed(false); setMarked(false);
+            }}
             onKeyDown={onKeyDown}
             onFocus={() => { setFocused(true); setDismissed(false); }}
             // The typed tag becomes a chip once the mouse is up: a new chip

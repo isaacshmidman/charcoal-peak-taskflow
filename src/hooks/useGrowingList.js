@@ -18,7 +18,7 @@
  * Where the browser can't watch the marker (the unit-test one), the whole
  * list is drawn.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export const LIST_STEP = 60;
 
@@ -35,7 +35,7 @@ function scrollerOf(element) {
  * @template T
  * @param {T[]} items
  * @param {number} [step]
- * @returns {{ shown: T[], more: boolean, markerRef: import("react").RefObject<any> }}
+ * @returns {{ shown: T[], more: boolean, markerRef: import("react").RefObject<any>, reach: (n: number) => void }}
  *   `shown` to draw; when `more`, put an element with `markerRef` after
  *   the last row.
  */
@@ -60,5 +60,7 @@ export function useGrowingList(items, step = LIST_STEP) {
     return () => observer.disconnect();
   }, [more, count, step]);
 
-  return { shown: more ? items.slice(0, count) : items, more, markerRef };
+  /** Draw at least the first `n`, to go to a row further down. */
+  const reach = useCallback((/** @type {number} */ n) => setCount((shown) => Math.max(shown, n)), []);
+  return { shown: more ? items.slice(0, count) : items, more, markerRef, reach };
 }

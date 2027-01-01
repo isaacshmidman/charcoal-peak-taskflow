@@ -4,6 +4,7 @@
  * down the column beside Today, or along the arc the sun takes on Home.
  * Pure sums, so they can be tested without drawing anything.
  */
+import { is24Hour, sayMinutes } from "./clock.js";
 import { DAY_MINUTES } from "./sun.js";
 
 /**
@@ -113,14 +114,13 @@ export function placeLabels(points, { width, label, lead = null, over = UNDER })
   });
 }
 
-/** "2:00": the time alone, for things already in the order of the day. @param {number} minutes */
+/** "2:00" (or "14:00"): the time alone, for things already in the order of the day. @param {number} minutes */
 export function clock(minutes) {
-  const at = ((Math.round(minutes) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-  return `${Math.floor(at / 60) % 12 || 12}:${String(at % 60).padStart(2, "0")}`;
+  return is24Hour() ? sayMinutes(minutes) : sayMinutes(minutes).replace(/ [AP]M$/, "");
 }
 
-/** "2:00 PM", where it stands on its own. @param {number} minutes */
-export const fullClock = (minutes) => `${clock(minutes)} ${(minutes % DAY_MINUTES) < 720 ? "AM" : "PM"}`;
+/** "2:00 PM" or "14:00", where it stands on its own. @param {number} minutes */
+export const fullClock = (minutes) => sayMinutes(minutes);
 
 /** What to say on opening the app. @param {number} minutes */
 export function greeting(minutes) {

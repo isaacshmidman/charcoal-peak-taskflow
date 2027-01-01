@@ -5,7 +5,7 @@
  * navigation helpers (prev / next / today), and composes:
  *   - CalendarToolbar (header + view switcher + nav arrows)
  *   - useCalendarFilters (visibility + search + sort)
- *   - useCalendarDnd (DragOverlay + drop handlers)
+ *   - useCalendarDnd (DragOverlay + drop handlers) and useEdgeTurn
  *   - The four view components (Day / Week / Month / Year)
  *   - TaskForm + RecurringDeleteDialog modals
  */
@@ -18,7 +18,7 @@ import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { useDeleteWithUndo, formatDeleteLabel } from "@/hooks/useDeleteWithUndo";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
-import { cantMoveMessage, describeMove, moveChanges, nudgePatch } from "@/lib/calendar-move";
+import { copyFields, describeMove, friendlyDate, moveChanges, nudgePatch, quoted } from "@/lib/calendar-move";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { DndContext, DragOverlay, pointerWithin } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
@@ -33,6 +33,8 @@ import { isSameYear } from "date-fns/isSameYear";
 import { isWithinInterval } from "date-fns/isWithinInterval";
 import { startOfMonth } from "date-fns/startOfMonth";
 import { startOfYear } from "date-fns/startOfYear";
+import { Plus } from "lucide-react";
+import { cn } from "@/lib/utils";
 import TaskForm from "@/components/tasks/TaskForm";
 import { formatSlotTime, timeRangeLabel } from "@/components/calendar/useEmptySlotClick";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
@@ -41,11 +43,15 @@ import WeekView from "@/components/calendar/WeekView";
 import YearView from "@/components/calendar/YearView";
 import MiniMiniTaskCard from "@/components/calendar/MiniMiniTaskCard";
 import MonthPicker from "@/components/calendar/MonthPicker";
-import { ChipActions } from "@/components/calendar/ChipActions";
+import { ChipActions, ChosenBlock } from "@/components/calendar/ChipActions";
+import { refuseMove } from "@/components/calendar/refuseMove";
+import { zoomHours } from "@/components/calendar/hours";
+import { useMedia } from "@/hooks/useMedia";
 import { useSwipe } from "@/components/calendar/useSwipe";
 import { minutesToTaskTime, nextQuarterHour } from "@/lib/sort-helpers";
 import { fromDateStr, toDateStr } from "@/lib/dates";
-import { useWeekStart } from "@/lib/device-prefs";
+import { readPref, usePref, useWeekStart } from "@/lib/device-prefs";
+import { sayMinutes } from "@/lib/clock";
 import { weekRange } from "@/lib/week";
 import { timedOnDay } from "@/lib/calendar-layout";
 import { isReadOnlyTask } from "@/lib/task-filters";
@@ -55,14 +61,18 @@ import { useTodayStart } from "@/hooks/useTodayStart";
 import { useIntegrationsConnected, useIntegrations } from "@/hooks/useIntegrations";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
-import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { SHORTCUT_EVENTS, isModalOpen, isTypingTarget } from "@/lib/shortcuts";
 import CalendarToolbar from "./CalendarToolbar.jsx";
 import { useCalendarFilters } from "./useCalendarFilters.js";
 import { useCalendarDnd } from "./useCalendarDnd.js";
+import { useEdgeTurn } from "./useEdgeTurn.js";
 import "./print.css";
 
 const VIEWS = ["day", "week", "month", "year"];
 const TIMEZONE_KEY = "calendar_timezone";
+const HIDDEN_TAGS_KEY = "calendar_hidden_tags";
+/** How many days of a week a phone held upright has room to read. */
+const PHONE_DAYS = 3;
 const GONE = "That task isn’t here any more";
 
 /** A day from the address, or null when it isn't a real one. */
@@ -79,6 +89,16 @@ function usualView() {
     return VIEWS.includes(configured) ? configured : "month";
   } catch {
     return "month";
+  }
+}
+
+/** The tags hidden from the calendar on this device. */
+function readHiddenTags() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(HIDDEN_TAGS_KEY) || "[]");
+    return new Set(Array.isArray(kept) ? kept : []);
+  } catch {
+    return new Set();
   }
 }
 
@@ -103,6 +123,8 @@ export default function Calendar() {
   const [formDefaultDueDate, setFormDefaultDueDate] = useState(null);
   const [formDefaultTimeStart, setFormDefaultTimeStart] = useState(null);
   const [formDefaultTimeEnd, setFormDefaultTimeEnd] = useState(null);
+  // The calendars an event that was drawn once is on, for its details.
+  const [editingCalendars, setEditingCalendars] = useState(null);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
 
@@ -141,6 +163,20 @@ export default function Calendar() {
   };
 
   const handleViewChange = (v) => show(v, anchorDate);
+
+  const [hiddenTags, setHiddenTags] = useState(readHiddenTags);
+  const handleHiddenTagsChange = (next) => {
+    setHiddenTags(next);
+    try {
+      localStorage.setItem(HIDDEN_TAGS_KEY, JSON.stringify([...next]));
+    } catch { /* storage refused: they stay hidden until the page closes */ }
+  };
+  // The year's peaks are made of what was finished, so there it always counts.
+  const hideDone = usePref("calendarDone") === "hidden";
+  // Hours are written by this choice (lib/clock.js); redraw when it changes.
+  usePref("clock");
+  const phoneUpright = useMedia("(max-width: 639px) and (orientation: portrait)");
+  const weekDays = phoneUpright ? PHONE_DAYS : 7;
 
   const { createTask, updateTask, deleteTask, skipRecurringTask } = useOfflineMutation();
   const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
@@ -227,7 +263,10 @@ export default function Calendar() {
   // The same tick as everywhere: it says so, and can be taken back.
   const { toggleDone: handleToggleDone } = useTaskActions();
 
-  const handleTaskClick = (task) => {
+  const handleTaskClick = (drawn) => {
+    // `also_in` is only for drawing; the form gets the task as it is kept.
+    const { also_in: calendars, ...task } = drawn;
+    setEditingCalendars(calendars || null);
     setEditingTask(task);
     setFormDefaultDueDate(null);
     setShowForm(true);
@@ -236,16 +275,51 @@ export default function Calendar() {
   // Every drag, drop and resize lands here. Only fields that actually
   // change are written, and the toast's Undo (or `z`) puts exactly those
   // back — a move is one click from reversed, like a delete.
-  const moveTask = (task, patch) => {
+  const moveTask = (task, patch, say) => {
     const { before, after } = moveChanges(task, patch);
     if (!Object.keys(after).length) return false;
     updateTask(task.id, after);
     showDeleteToast({
-      label: describeMove(task, after),
+      label: say ? say(after) : describeMove(task, after),
+      undone: `“${task.title || "Untitled"}” is back where it was`,
       onUndo: () => updateTask(task.id, before),
+      onRedo: () => updateTask(task.id, after),
     });
     return true;
   };
+
+  // Dropped with Alt held: the first stays, and a copy (with its subtasks)
+  // goes where it was let go. Undo takes the copy away again.
+  const copyTask = async (task, patch) => {
+    if (!Object.keys(moveChanges(task, patch).after).length) return;
+    const made = [await createTask(copyFields(task, patch))];
+    const parts = subtaskMap[task.id] || [];
+    for (let order = 0; order < parts.length; order++) {
+      made.push(await createTask(copyFields(parts[order], { parent_id: made[0].id, order })));
+    }
+    showDeleteToast({
+      label: `Copied ${quoted(task)} to ${friendlyDate(patch.due_date || task.due_date)}`,
+      undone: "The copy is gone",
+      onUndo: () => Promise.all([...made].reverse().map((copy) => deleteTask(copy.id))),
+    });
+  };
+
+  // A block a finger has chosen, which shows handles at its ends. Pressing
+  // anywhere else, or Escape, lets it go.
+  const [chosenBlock, setChosenBlock] = useState(null);
+  const choice = useMemo(() => ({ id: chosenBlock, choose: setChosenBlock }), [chosenBlock]);
+  useEffect(() => {
+    if (!chosenBlock) return undefined;
+    const elsewhere = (e) => {
+      if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest?.("[data-chosen-block]")) setChosenBlock(null);
+    };
+    document.addEventListener("pointerdown", elsewhere, true);
+    document.addEventListener("keydown", elsewhere);
+    return () => {
+      document.removeEventListener("pointerdown", elsewhere, true);
+      document.removeEventListener("keydown", elsewhere);
+    };
+  }, [chosenBlock]);
 
   const {
     hiddenCalendars,
@@ -254,11 +328,22 @@ export default function Calendar() {
     filteredTasks,
     scopedCount,
     scopedEvents,
-  } = useCalendarFilters({ tasks, view, anchorDate, search, sorts, priorityOrderMap, weekStartsOn });
+  } = useCalendarFilters({
+    tasks, view, anchorDate, search, sorts, priorityOrderMap, weekStartsOn,
+    hiddenTags, hideDone: hideDone && view !== "year", weekDays, mergeSame: true,
+  });
+
+  // The tags on anything, and any still hidden, so it can be brought back.
+  const tags = useMemo(() => {
+    const all = new Set(hiddenTags);
+    for (const task of tasks) if (!task.parent_id) for (const tag of task.tags || []) all.add(tag);
+    return [...all].sort((a, b) => a.localeCompare(b));
+  }, [tasks, hiddenTags]);
 
   const {
     sensors,
     activeTask,
+    copying,
     overlayWidth,
     dropPreview,
     handleDragStart,
@@ -266,7 +351,7 @@ export default function Calendar() {
     handleDragMove,
     handleDragEnd,
     handleDragCancel,
-  } = useCalendarDnd({ onMove: moveTask });
+  } = useCalendarDnd({ onMove: (task, patch, how) => (how?.copy ? copyTask(task, patch) : moveTask(task, patch)) });
 
   const timezone = useMemo(() => {
     try {
@@ -283,8 +368,15 @@ export default function Calendar() {
     } catch { /* storage refused: nothing to compare with next time */ }
   }, [timezone]);
 
-  const week = weekRange(anchorDate, weekStartsOn);
+  // A whole week, or the few days from the one looked at that a phone shows.
+  const week = weekDays < 7
+    ? { start: anchorDate, end: addDays(anchorDate, weekDays - 1) }
+    : weekRange(anchorDate, weekStartsOn);
   const step = (dir) => {
+    if (view === "week" && weekDays < 7) {
+      show(view, addDays(anchorDate, dir * weekDays));
+      return;
+    }
     const by = { day: addDays, week: addWeeks, month: addMonths, year: addYears }[view];
     show(view, by(anchorDate, dir));
   };
@@ -310,7 +402,37 @@ export default function Calendar() {
       : bodyRef.current?.querySelectorAll("[data-today-number]");
     marks?.forEach((mark) => mark.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 500 }));
   };
-  const swipe = useSwipe((dir) => { if (!activeTask) step(dir); });
+  // On a phone's week a swipe goes on by days: as many as the finger crossed.
+  const swipe = useSwipe((dir, distance) => {
+    if (activeTask) return;
+    if (view !== "week" || weekDays === 7) {
+      step(dir);
+      return;
+    }
+    const column = (bodyRef.current?.clientWidth || window.innerWidth) / weekDays;
+    show(view, addDays(anchorDate, dir * Math.min(weekDays, Math.max(1, Math.round(distance / column)))));
+  });
+  const hours = view === "day" || view === "week";
+  const edge = useEdgeTurn({
+    active: Boolean(activeTask) && hours,
+    area: () => bodyRef.current?.firstElementChild,
+    // A week turns by a week, or by a day where only a few are on show.
+    onTurn: (dir) => (view === "week" && weekDays < 7 ? show(view, addDays(anchorDate, dir)) : step(dir)),
+  });
+
+  // + and - make the hours taller or shorter.
+  useEffect(() => {
+    if (!hours) return undefined;
+    const zoom = (e) => {
+      const by = { "+": 1, "=": 1, "-": -1, _: -1 }[e.key];
+      if (!by || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (readPref("singleKeys") === "off" || isTypingTarget(e.target) || isModalOpen()) return;
+      e.preventDefault();
+      zoomHours(by);
+    };
+    window.addEventListener("keydown", zoom);
+    return () => window.removeEventListener("keydown", zoom);
+  }, [hours]);
 
   const rangeText = () => {
     if (view === "day") return format(anchorDate, isSameYear(anchorDate, todayStart) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy");
@@ -380,10 +502,16 @@ export default function Calendar() {
     moveTask(task, { task_end_time: minutesToTaskTime(endMinutes) });
   };
 
+  // The handle at the top of a chosen block: a new start, the end kept.
+  const handleResizeStart = (task, startMinutes, endMinutes) => {
+    const end = task.task_end_time ? {} : { task_end_time: minutesToTaskTime(Math.min(24 * 60 - 1, endMinutes)) };
+    moveTask(task, { task_time: minutesToTaskTime(startMinutes), ...end }, () => `${quoted(task)} now starts ${sayMinutes(startMinutes)}`);
+  };
+
   // Alt and an arrow on a chip: the same move, message and Undo as a drag.
   const nudge = (task, by) => {
     if (isReadOnlyTask(task)) {
-      showDeleteToast({ label: cantMoveMessage(task), hideUndo: true });
+      refuseMove(task);
       return;
     }
     const patch = nudgePatch(task, by);
@@ -469,6 +597,11 @@ export default function Calendar() {
         onPrev={goPrev}
         onNext={goNext}
         onToday={goToday}
+        tags={tags}
+        hiddenTags={hiddenTags}
+        onHiddenTagsChange={handleHiddenTagsChange}
+        hideDone={hideDone}
+        connect={!integrationsConnected}
       />
 
       <h2 className="hidden pb-2 text-xl font-semibold print:block">
@@ -478,7 +611,8 @@ export default function Calendar() {
       {/* View body. Dropping on an hour column sets the day and time; on an
           all-day strip, makes it all-day; on a month cell, moves the date. */}
       <ChipActions.Provider value={nudge}>
-      <div ref={bodyRef} {...swipe} className="flex flex-1 flex-col [touch-action:pan-y_pinch-zoom]">
+      <ChosenBlock.Provider value={choice}>
+      <div ref={bodyRef} {...swipe} className="relative flex flex-1 flex-col [touch-action:pan-y_pinch-zoom]">
         {view === "day" && (
           <DayView
             anchorDate={anchorDate}
@@ -490,6 +624,9 @@ export default function Calendar() {
             dropPreview={dropPreview}
             onResizeEnd={handleResizeEnd}
             onDrawAt={openNewTaskAt}
+            onResizeStart={handleResizeStart}
+            ready={tasksLoaded}
+            carrying={Boolean(activeTask)}
             free={free}
           />
         )}
@@ -505,6 +642,10 @@ export default function Calendar() {
             onDrawAt={openNewTaskAt}
             dropPreview={dropPreview}
             onResizeEnd={handleResizeEnd}
+            onResizeStart={handleResizeStart}
+            count={weekDays}
+            ready={tasksLoaded}
+            carrying={Boolean(activeTask)}
           />
         )}
         {view === "month" && (
@@ -527,7 +668,16 @@ export default function Calendar() {
             onMonthClick={(month) => show("month", month, { push: true })}
           />
         )}
+        {/* The edge a carried card is held at lights up before the page turns. */}
+        {edge !== 0 && (
+          <div
+            aria-hidden="true"
+            data-testid="calendar-edge"
+            className={cn("pointer-events-none absolute inset-y-0 z-40 w-6 bg-sun-400/40", edge < 0 ? "-left-[var(--gutter)] rounded-r-xl" : "-right-[var(--gutter)] rounded-l-xl")}
+          />
+        )}
       </div>
+      </ChosenBlock.Provider>
       </ChipActions.Provider>
 
         {/* Portalled to <body>. Rendered in place, the overlay's fixed-position
@@ -542,6 +692,11 @@ export default function Calendar() {
               className="relative ring-2 ring-ink-900 dark:ring-ink-100 bg-surface-card shadow-lg rounded-md transition-[width] duration-150 ease-out origin-center"
               style={overlayWidth ? { width: overlayWidth } : undefined}
             >
+              {copying && (
+                <span data-testid="calendar-copying" className="pointer-events-none absolute -right-2 -top-2 z-10 flex items-center gap-0.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
+                  <Plus className="h-2.5 w-2.5" aria-hidden="true" />Copy
+                </span>
+              )}
               {/* Over an hour column: the time it will land at, riding on
                   the card so it's never hidden (the grid outline shows the
                   slot and duration). */}
@@ -568,7 +723,8 @@ export default function Calendar() {
       {/* Under the calendar, out of the way: the time zone, and — until a
           calendar is connected — where to connect one. That used to sit in
           the header, where it pushed the buttons around as it came and went. */}
-      <div data-print-hide="" className="mt-auto flex justify-center pt-3 max-sm:pb-[5.25rem] sm:pb-3">
+      {/* On a phone it stands above the climber's path along the tab bar. */}
+      <div data-print-hide="" className="mt-auto flex justify-center pt-3 max-sm:pb-[7.75rem] sm:pb-3">
       <p className="max-w-full truncate rounded-full px-3 py-0.5 text-xs text-ink-700 [background:color-mix(in_srgb,var(--surface-page)_82%,transparent)] dark:text-ink-300">
         {movedTo ? <span role="status">Now in {movedTo} time. Tasks keep their hours.</span> : timezone && <>Time zone: {timezone}</>}
         {timezone && !integrationsConnected && " · "}
@@ -592,9 +748,11 @@ export default function Calendar() {
             setFormDefaultDueDate(null);
             setFormDefaultTimeStart(null);
             setFormDefaultTimeEnd(null);
+            setEditingCalendars(null);
           }
         }}
         task={editingTask}
+        calendarNames={editingCalendars}
         defaultDueDate={formDefaultDueDate}
         defaultTaskTime={formDefaultTimeStart}
         // A drawn stretch ends where it was let go, not an hour on.

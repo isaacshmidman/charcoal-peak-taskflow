@@ -22,6 +22,8 @@ import { ChevronLeft, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AnimatedSearchInput } from "@/components/ui/animated-search-input";
 import { SkyBand } from "@/components/sky/Scenery";
+import NavTip from "@/components/nav/NavTip";
+import { usePref } from "@/lib/device-prefs";
 import { cn } from "@/lib/utils";
 
 /** The look of a quiet icon button in a page header. */
@@ -75,6 +77,7 @@ export default function PageHeader({ title, sub, back, backLabel = "Back", title
  */
 export function PageSearch({ open, onOpenChange, value, onChange, label = "Search", placeholder }) {
   const isOpen = open || !!value;
+  const singleKeys = usePref("singleKeys") === "on";
   // Words from the address open it for good, so emptying them doesn't shut it.
   useEffect(() => { if (value) onOpenChange(true); }, [value, onOpenChange]);
   const close = () => { onChange(""); onOpenChange(false); };
@@ -91,19 +94,21 @@ export function PageSearch({ open, onOpenChange, value, onChange, label = "Searc
           </Button>
         )}
       </div>
-      <Button
-        type="button"
-        aria-label={isOpen ? "Close search" : label}
-        variant="ghost"
-        size="icon"
-        data-search-toggle
-        className={cn(headerIconButton, isOpen && "max-sm:hidden")}
-        // Keep the field focused while this closes it.
-        onMouseDown={(event) => { if (isOpen) event.preventDefault(); }}
-        onClick={() => { if (isOpen) close(); else onOpenChange(true); }}
-      >
-        <Search className="h-4 w-4" />
-      </Button>
+      <NavTip label={isOpen ? "Close search" : label} keys={!isOpen && singleKeys ? "/" : undefined} className={cn(isOpen && "max-sm:hidden")}>
+        <Button
+          type="button"
+          aria-label={isOpen ? "Close search" : label}
+          variant="ghost"
+          size="icon"
+          data-search-toggle
+          className={headerIconButton}
+          // Keep the field focused while this closes it.
+          onMouseDown={(event) => { if (isOpen) event.preventDefault(); }}
+          onClick={() => { if (isOpen) close(); else onOpenChange(true); }}
+        >
+          <Search className="h-4 w-4" />
+        </Button>
+      </NavTip>
     </>
   );
 }

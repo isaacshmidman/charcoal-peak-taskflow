@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Sliders, X, Plus, ChevronRight, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { headerIconButton } from "@/components/PageHeader";
+import NavTip from "@/components/nav/NavTip";
 
 /**
  * @typedef {{ value: string, label: string, scope?: string, hideOnScope?: string[], group?: string }} SortOption
@@ -12,6 +13,7 @@ import { headerIconButton } from "@/components/PageHeader";
 /** @type {SortOption[]} */
 export const SORT_OPTIONS = [
   { value: "none", label: "Nothing" },
+  { value: "time_asc", label: "Time, earliest first", scope: "today", group: "time" },
   { value: "date_asc", label: "Date, soonest first", hideOnScope: ["calendar"], group: "date" },
   { value: "date_desc", label: "Date, latest first", hideOnScope: ["calendar"], group: "date" },
   { value: "deleted_asc", label: "Deleted, oldest first", scope: "deleted", group: "deleted" },
@@ -42,11 +44,11 @@ const groupOf = (value) => SORT_OPTIONS.find((o) => o.value === value)?.group;
 const MAX_SORTS = 5;
 
 /** The first order in a word or two, for the button's own name. */
-const SORTED_BY = { date: "date", deleted: "date deleted", completion: "what's finished", all_day: "all-day", priority: "priority", tag: "tag", recurrence: "how it repeats", calendar_order: "calendar" };
+const SORTED_BY = { time: "time", date: "date", deleted: "date deleted", completion: "what's finished", all_day: "all-day", priority: "priority", tag: "tag", recurrence: "how it repeats", calendar_order: "calendar" };
 
 /** Each page's own order, as its file starts it. */
 const USUAL = {
-  today: ["priority_asc"],
+  today: ["time_asc", "priority_asc"],
   active: ["date_asc", "priority_asc"],
   groupings: ["date_asc", "priority_asc"],
   completed: ["date_desc"],
@@ -118,16 +120,13 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
         if (v) setExpandedIndex(-1);
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button aria-label={ordered}
-          variant="ghost"
-          size="icon"
-          className={headerIconButton}
-          title={ordered}
-        >
-          <Sliders className="w-4 h-4" />
-        </Button>
-      </DropdownMenuTrigger>
+      <NavTip label={ordered} end>
+        <DropdownMenuTrigger asChild>
+          <Button aria-label={ordered} variant="ghost" size="icon" className={headerIconButton}>
+            <Sliders className="w-4 h-4" />
+          </Button>
+        </DropdownMenuTrigger>
+      </NavTip>
       <DropdownMenuContent
         align="end"
         className="w-80 p-3 max-h-[calc(100vh-6rem)] overflow-y-auto"

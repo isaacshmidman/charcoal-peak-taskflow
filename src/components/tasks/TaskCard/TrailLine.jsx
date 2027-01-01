@@ -20,7 +20,8 @@ export default function TrailLine({ index }) {
   const x = 4 + HALF + swayAt(index);
   const from = (x + 4 + HALF + swayAt(index - 1)) / 2;
   const to = (x + 4 + HALF + swayAt(index + 1)) / 2;
-  const line = { fill: "none", stroke: "var(--edge-2)", strokeWidth: 3.5, vectorEffect: /** @type {"non-scaling-stroke"} */ ("non-scaling-stroke") };
+  // In the dark the rock's edge is as dark as the page, so there the path is pale.
+  const line = { fill: "none", className: "stroke-[var(--edge-2)] dark:stroke-ink-100/40", strokeWidth: 3.5, vectorEffect: /** @type {"non-scaling-stroke"} */ ("non-scaling-stroke") };
   return (
     <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-12 lg:hidden">
       <svg viewBox={`0 0 48 ${MIDDLE}`} className="absolute inset-x-0 top-0 w-12" style={{ height: MIDDLE }}>

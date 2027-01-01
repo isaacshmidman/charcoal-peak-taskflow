@@ -28,10 +28,10 @@ export default function Trouble({ title, children, actions, full = false, testid
         </svg>
         <h1 className="mt-4 text-2xl font-semibold tracking-[-0.02em] text-ink-900 dark:text-ink-100">{title}</h1>
         <p className="mt-2 text-[15px] leading-6 text-ink-600 dark:text-ink-300">{children}</p>
-        <div className="mt-5 flex justify-center gap-2">
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
           {actions.map(({ label, onClick, main }) => (
             <button
-              key={label}
+              key={main ? "main" : label}
               type="button"
               onClick={onClick}
               className={cn(button, main ? "bg-primary text-primary-foreground hover:bg-[var(--primary-hover)]" : "border-[1.5px] border-border-strong text-ink-900 hover:bg-selected dark:text-ink-100")}

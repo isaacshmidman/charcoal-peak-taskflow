@@ -1,6 +1,7 @@
 // @ts-nocheck
 /**
- * @file Settings: two quick switches, and a list of sections (SECTIONS).
+ * @file Settings: a search for any single setting (SettingsSearch), two
+ * quick switches, and a list of sections (SECTIONS).
  *
  * On a phone and a tablet the page is the list, a hill to a group;
  * choosing a section sets `activeSection` and the section takes the
@@ -13,12 +14,12 @@
  * one is a step in the history; a section reached from a link gets the list
  * put behind it first, so Back goes to the list of settings, then out.
  * Older links (#calendar-integrations, #notifications, #plus, ?plus=) still
- * open their section.
+ * open their section. `&part=<id>` lights one setting on the page.
  *
  * Recently deleted is a page of its own, all picture: its row goes there,
  * and coming back finds the list where it was left.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -46,6 +47,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -71,8 +73,11 @@ import QuickThemeToggle from "@/components/settings/QuickThemeToggle";
 import QuickNotificationsToggle from "@/components/settings/QuickNotificationsToggle";
 import InstallRow from "@/components/settings/InstallRow";
 import WhatsNewSection from "@/components/settings/WhatsNewSection";
+import SettingsSearch, { useLitSetting } from "@/components/settings/SettingsSearch";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { unsentWords } from "@/lib/forget-device";
 import { SettingsLink, SettingsSection } from "@/components/settings/parts";
-import { SETTINGS_SECTIONS, settingsPath } from "@/lib/settings-sections";
+import { SETTINGS_ITEMS, SETTINGS_SECTIONS, settingsPath } from "@/lib/settings-sections";
 
 // ── Tiny inline UI primitives used only inside this file ─────────
 
@@ -187,8 +192,10 @@ function SectionHills({ active, isPlus, onOpen }) {
 
 /** Log out is a row like the others, not a red button in the header: it is the last thing here, and it asks first. */
 function LogOutRow({ onLogOut }) {
+  // Changes not yet sent, in words: logging out would lose them.
+  const [unsent, setUnsent] = useState("");
   return (
-    <AlertDialog>
+    <AlertDialog onOpenChange={(open) => { if (open) unsentWords().then(setUnsent); }}>
       <AlertDialogTrigger asChild>
         <button
           type="button"
@@ -201,10 +208,15 @@ function LogOutRow({ onLogOut }) {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Log out of Zephyrly?</AlertDialogTitle>
+          <AlertDialogDescription className={unsent ? "text-red-700 dark:text-red-300" : undefined}>
+            {unsent
+              ? `${unsent} made here ${unsent.startsWith("1 ") ? "hasn't" : "haven't"} been sent yet. Logging out now would lose ${unsent.startsWith("1 ") ? "it" : "them"}.`
+              : "Your tasks and notes stay in your account."}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => onLogOut()}>Log out</AlertDialogAction>
+          <AlertDialogAction onClick={() => onLogOut()}>{unsent ? "Log out anyway" : "Log out"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -267,15 +279,14 @@ export default function Settings() {
 
   // A section opens at its top, or at the part asked for; the list comes back where it was left.
   const part = params.get("part");
+  useLitSetting(part, SETTINGS_ITEMS.find((item) => item.part === part)?.fallback, activeSection);
+  const [words, setWords] = usePageSearch();
   useLayoutEffect(() => {
     if (activeSection === null) {
       window.scrollTo({ top: location.state?.listAt || 0, left: 0, behavior: "auto" });
       return undefined;
     }
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    if (!part) return undefined;
-    const frame = requestAnimationFrame(() => document.getElementById(part)?.scrollIntoView({ block: "start" }));
-    return () => cancelAnimationFrame(frame);
   }, [activeSection, part]);
 
   // Where the list was, kept while a section covers it (Back returns there).
@@ -294,6 +305,20 @@ export default function Settings() {
     if (path) navigate(path);
     else navigate(settingsPath(id), { replace: true, state: location.state });
   };
+  // A setting found by the search: its page, with it lit. Back returns to what was found.
+  const openFound = ({ section, part: id }) => {
+    if (section === "recentlyDeleted") { navigate("/RecentlyDeleted"); return; }
+    if (!section) {
+      // One of the rows of this very page.
+      navigate(`/Settings?${new URLSearchParams({ part: id })}`, { replace: true, state: location.state });
+      return;
+    }
+    scrollPosRef.current = window.scrollY;
+    navigate(`/Settings${location.search}`, { replace: true, state: { listAt: scrollPosRef.current } });
+    navigate(settingsPath(section, id ? { part: id } : {}), { state: { depth: 1 } });
+  };
+  const search = <SettingsSearch words={words} onWords={setWords} onChoose={openFound} />;
+  const searching = Boolean(words.trim());
   const returnToMain = () => {
     if (depth) navigate(-depth);
     else navigate("/Settings", { replace: true, state: { listAt: scrollPosRef.current } });
@@ -415,14 +440,19 @@ export default function Settings() {
         <div>
           <PageHeader title="Settings" sub={user?.email || "..."} />
           <div className={cn(column, "space-y-8 pt-3")}>
-            {/* The two things changed most often, without opening a section. */}
-            <SettingsSection label="Theme"><ThemeCards /></SettingsSection>
-            <div className="ds-list"><QuickNotificationsToggle /></div>
-            <InstallRow className="ds-list" />
-            {server}
-            <SettingsGroup label="Account"><LogOutRow onLogOut={logout} /></SettingsGroup>
+            {search}
+            {!searching && (
+              <>
+                {/* The two things changed most often, without opening a section. */}
+                <SettingsSection label="Theme on this device"><ThemeCards /></SettingsSection>
+                <div className="ds-list"><QuickNotificationsToggle /></div>
+                <InstallRow className="ds-list" />
+                {server}
+                <SettingsGroup label="Account"><div id="set-logout"><LogOutRow onLogOut={logout} /></div></SettingsGroup>
+              </>
+            )}
           </div>
-          <LegalLinks className={cn(column, "mt-6 px-1")} />
+          {!searching && <LegalLinks className={cn(column, "mt-6 px-1")} />}
         </div>
       );
     }
@@ -433,6 +463,10 @@ export default function Settings() {
         <PageHeader title="Settings" sub={user?.email || "..."} band={null} />
         <div className="relative -mx-[var(--gutter)] -mb-28 flex min-h-[calc(100dvh-10rem)] flex-col overflow-x-clip pt-28" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 6rem, var(--sky-low) 9rem)" }}>
           <Journey size={40} unit="px" top={26} bottom={64} glow={0.6} />
+          <div className="relative z-10 mx-auto w-full max-w-xl px-[var(--gutter)] pb-8">{search}</div>
+          {/* While searching, the land is only the ground under what was found. */}
+          {searching && <Hill on={0} seed={31} last />}
+          {!searching && <>
           <Hill on={0} seed={31}>
             <div className="ds-list">
               <QuickThemeToggle />
@@ -447,13 +481,14 @@ export default function Settings() {
               ))}
               {i === SECTIONS.length - 1 && (
                 <>
-                  <LogOutRow onLogOut={logout} />
+                  <div id="set-logout"><LogOutRow onLogOut={logout} /></div>
                   {server && <div className="pt-6">{server}</div>}
                   <LegalLinks className="px-4 pt-6" />
                 </>
               )}
             </Hill>
           ))}
+          </>}
         </div>
       </div>
     );

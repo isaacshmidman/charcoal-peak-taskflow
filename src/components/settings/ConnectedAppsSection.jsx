@@ -17,6 +17,7 @@ import { Link } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
 import { settingsHint, settingsLabel, settingsTag } from "./parts";
 import { apiClient } from "@/api/apiClient";
+import { sayDateTime } from "@/lib/clock";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { signInApps, setupSnippets, siriSetup } from "@/lib/ai-setup";
 import { Button } from "@/components/ui/button";
@@ -402,10 +403,7 @@ function SignInApps({ mcpUrl }) {
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">
-        Zephyrly then asks you to approve it. Connecting the same app again later replaces its connection here rather than
-        adding a second one.
-      </p>
+      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">Zephyrly then asks you to approve it.</p>
     </Card>
   );
 }
@@ -425,7 +423,7 @@ function ActivityRow({ entry, online, onUndone }) {
       setBusy(false);
     }
   };
-  const time = new Date(entry.created_date).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const time = sayDateTime(new Date(entry.created_date));
   return (
     <li className="space-y-1 px-4 py-3" data-testid={`ai-activity-${entry.id}`}>
       <div className="flex items-start gap-3">
@@ -513,11 +511,10 @@ export default function ConnectedAppsSection() {
 
   return (
     <>
-      <div className="space-y-3">
+      <div id="set-ai" className="space-y-3">
         <h2 className={settingsLabel}>AI apps</h2>
         <p className={cn(settingsHint, "!mt-1.5")}>
-          Let Claude, ChatGPT and other AI apps read your tasks and notes, and change them only if you allow it. They can't
-          change events from your calendars or delete anything for good, and you can undo what they change.
+          Let AI apps read your tasks and notes, and change them if you say so.
         </p>
         {!online && <p className="text-xs text-ink-400 dark:text-ink-500">You're offline. Connected apps need a connection.</p>}
         {loadError && <p className="text-xs text-red-600 dark:text-red-400">{loadError}</p>}
@@ -537,15 +534,14 @@ export default function ConnectedAppsSection() {
 
       <div className="space-y-3">
         <h2 className={settingsLabel}>Connect Claude, ChatGPT or Gemini</h2>
-        <p className={cn(settingsHint, "!mt-1.5")}>These sign in with your Zephyrly account. Add Zephyrly in the app itself:</p>
+        <p className={cn(settingsHint, "!mt-1.5")}>Add Zephyrly inside the app, and sign in there.</p>
         {!isBasic && mcpUrl && <SignInApps mcpUrl={mcpUrl} />}
       </div>
 
-      <div className="space-y-3">
+      <div id="set-token" className="space-y-3">
         <h2 className={settingsLabel}>Connect an app with a token</h2>
         <p className={cn(settingsHint, "!mt-1.5")}>
-          For apps you set up yourself: Claude Code, Claude Desktop, Cursor, LM Studio, Gemini CLI, Open WebUI, scripts, and
-          Siri through Shortcuts.
+          For apps you set up yourself, and Siri through Shortcuts.
         </p>
         {isBasic ? (
           <PlusPrompt feature="Connecting AI apps" detail="Claude, ChatGPT, Gemini, local models and Siri." />
@@ -573,7 +569,7 @@ export default function ConnectedAppsSection() {
         )}
       </div>
 
-      <div className="space-y-3">
+      <div id="set-ai-changes" className="space-y-3">
         <h2 className={settingsLabel}>Recent changes by AI apps</h2>
         {activity.length === 0 ? (
           <p className={cn(settingsHint, "!mt-1.5")}>No changes yet.</p>

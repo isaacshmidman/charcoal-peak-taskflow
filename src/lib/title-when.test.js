@@ -46,3 +46,20 @@ describe("ordinary words are never offered", () => {
     expect(read(title)).toBeNull();
   });
 });
+
+describe("every weekday at the end of a title", () => {
+  it.each([
+    ["stand up every weekday", "", ""],
+    ["stand up every weekday at 9am", "", "9:00AM"],
+    ["stand up 9am every weekday", "", "9:00AM"],
+    ["stand up every week day tomorrow", "2026-12-18", ""],
+  ])("reads %s", (title, date, time) => {
+    expect(read(title)).toEqual({ title: "stand up", date, time, repeat: "weekdays" });
+  });
+
+  it("needs a name left over, and says nothing of other repeats", () => {
+    expect(read("every weekday")).toBeNull();
+    expect(read("water plants every friday")).toBeNull();
+    expect(read("call mum friday")).not.toHaveProperty("repeat");
+  });
+});

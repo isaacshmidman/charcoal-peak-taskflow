@@ -15,19 +15,29 @@
  * until the button. (One left blank is thrown away by the page.) The strip
  * says how saving stands (hooks/useNoteForm.js).
  *
+ * The editor comes with the page, not after it, so a note opens with its
+ * words already as they'll look. In the words, "/" on an empty line offers
+ * things to put there and "[[" links to another note (richtext/suggest.js).
+ *
  * The Schedule switch in the header turns the note into a schedule
  * builder (schedule/ScheduleBuilder.jsx): the day in slots, in place of
  * the text. Switching it off shows the text again, untouched, and keeps
  * the schedule for next time.
  */
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
-import { ArrowLeft, Copy, Maximize2, Minimize2, Pin, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Heading2, List, ListChecks, Maximize2, Minimize2, Minus, Pin, Quote, SquareCheck, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EditorLoadBoundary } from "@/components/tasks/TaskForm/TitleAndDescription";
 import Toolbar from "@/components/tasks/richtext/Toolbar";
+import RichDescriptionEditor from "@/components/tasks/RichDescriptionEditor";
+import SuggestMenu from "@/components/tasks/richtext/SuggestMenu";
+import { Suggest } from "@/components/tasks/richtext/suggest";
+import { noteLinkClicks } from "@/components/tasks/richtext/noteLinkClicks";
+import { useMedia } from "@/hooks/useMedia";
+import { noteHref, noteIdOf } from "@/lib/note-links";
 import { useNoteForm } from "@/hooks/useNoteForm";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { notBlank } from "@/lib/blank-notes";
@@ -55,9 +65,21 @@ import Sketch from "./journal/Sketch";
 import { useScheduleEditor } from "./schedule/useScheduleEditor";
 import { useScheduleDefaults } from "./schedule/useScheduleDefaults";
 
-const RichDescriptionEditor = lazy(() => import("@/components/tasks/RichDescriptionEditor"));
-
 const NOTE_WORD_LIMIT = 5000;
+
+/** How many notes "[[" lists at once; the rest are found by typing. */
+const LINKED_SHOWN = 8;
+
+/** What "/" offers, and the other words each is found by. */
+const BLOCKS = [
+  { id: "heading", label: "Heading", also: "title", icon: Heading2, run: (editor) => editor.chain().focus().setHeading({ level: 2 }).run() },
+  { id: "list", label: "List", also: "bullet points", icon: List, run: (editor) => editor.chain().focus().toggleBulletList().run() },
+  { id: "checklist", label: "Checklist", also: "todo to-do tick boxes", icon: ListChecks, run: (editor) => editor.chain().focus().toggleTaskList().run() },
+  { id: "quote", label: "Quote", also: "", icon: Quote, run: (editor) => editor.chain().focus().setBlockquote().run() },
+  { id: "line", label: "Line", also: "divider rule separator", icon: Minus, run: (editor) => editor.chain().focus().setHorizontalRule().run() },
+];
+
+const titleOf = (note) => note.title?.trim() || note.content_text?.trim().split("\n")[0].slice(0, 60) || "";
 
 const SAVING = { saving: "Saving…", saved: "Saved", kept: "Kept on this device", failed: "Couldn't save that change" };
 
@@ -81,6 +103,9 @@ export default function NoteCanvas({
   onCopy,
   alone,
   onAlone,
+  onFollow,
+  onInsertTask,
+  onRemoveTag,
 }) {
   // The formatting bar is this pane's, along its bottom edge — so the
   // editor hands its focus state up instead of docking a bar of its own.
@@ -91,6 +116,15 @@ export default function NoteCanvas({
   // toolbar with it. Shrink the section by the covered strip (plus a
   // little breathing room) so the bar sits just above the keys.
   const keyboardInset = useKeyboardInset();
+  const phone = useMedia("(max-width: 639px)");
+  // Only as much as the keys cover of this pane: on a phone it ends above the
+  // bottom bar, which the keyboard hides as well.
+  const sectionRef = useRef(null);
+  const [lift, setLift] = useState(0);
+  useLayoutEffect(() => {
+    const bottom = sectionRef.current?.getBoundingClientRect().bottom;
+    setLift(keyboardInset && bottom ? Math.max(0, Math.round(bottom - (window.innerHeight - keyboardInset))) + 8 : 0);
+  }, [keyboardInset]);
 
   const { form, setForm: setWords, take, state: saving } = useNoteForm({ note, onSave });
   // Anything typed or switched here and the note is no longer a blank one.
@@ -151,6 +185,45 @@ export default function NoteCanvas({
     if (off) showDeleteToast({ label: "The copy's schedule is off. Basic shows one at a time.", hideUndo: true, duration: 6000 });
   };
 
+  // The editor is made once, so what it calls is read through a ref.
+  const followRef = useRef(onFollow);
+  followRef.current = onFollow;
+  const links = useRef({
+    follow: (href) => {
+      const id = noteIdOf(href);
+      if (!id) return false;
+      followRef.current?.(id);
+      return true;
+    },
+    nameOf: (href) => {
+      const id = noteIdOf(href);
+      const found = id && (queryClient.getQueryData(["notes"]) || []).find((n) => n.id === id);
+      return found ? titleOf(found) : "";
+    },
+  }).current;
+  const [extensions] = useState(() => [Suggest, noteLinkClicks(links.follow)]);
+
+  const suggestions = (kind, query) => {
+    const q = query.trim().toLowerCase();
+    if (kind === "blocks") {
+      const task = { id: "task", label: "Task", also: "todo to-do", icon: SquareCheck, run: (ed) => onInsertTask?.(ed.state.selection.from) };
+      return [...BLOCKS, ...(onInsertTask ? [task] : [])].filter((b) => !q || `${b.label} ${b.also}`.toLowerCase().split(" ").some((word) => word.startsWith(q)));
+    }
+    // A note still waiting to be saved has no lasting address to point at.
+    return (queryClient.getQueryData(["notes"]) || [])
+      .filter((n) => n.id !== note.id && !n.id.startsWith("offline_") && titleOf(n) && titleOf(n).toLowerCase().includes(q))
+      .sort((a, b) => String(b.updated_date || "").localeCompare(String(a.updated_date || "")))
+      .slice(0, LINKED_SHOWN)
+      .map((other) => ({
+        id: other.id,
+        label: titleOf(other),
+        run: (ed) => ed.chain().focus().insertContent([
+          { type: "text", text: titleOf(other), marks: [{ type: "link", attrs: { href: noteHref(other.id) } }] },
+          { type: "text", text: " " },
+        ]).run(),
+      }));
+  };
+
   const words = editor && !editor.isDestroyed ? editor.storage.characterCount?.words?.() ?? 0 : 0;
 
   // The title wraps: it grows a line at a time instead of running off the
@@ -186,8 +259,9 @@ export default function NoteCanvas({
 
   return (
     <section
+      ref={sectionRef}
       className={cn("flex min-h-0 flex-1 flex-col", className)}
-      style={keyboardInset ? { paddingBottom: keyboardInset + 12 } : undefined}
+      style={lift ? { paddingBottom: lift } : undefined}
     >
       {/* A slim strip for what the note is and can do — when it was last
           changed, and the schedule controls — kept off the title's line so
@@ -264,7 +338,7 @@ export default function NoteCanvas({
         {scheduleOn && (
           <ScheduleSettings schedule={schedule} editor={scheduleEditor} defaults={scheduleDefaults} saveDefaults={saveScheduleDefaults} />
         )}
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 pl-1 text-xs font-medium text-ink-500 dark:text-ink-400">
+        <label data-print-hide className="flex shrink-0 cursor-pointer items-center gap-2 pl-1 text-xs font-medium text-ink-500 dark:text-ink-400">
           Schedule
           <SettingsToggle checked={scheduleOn} onChange={setScheduleOn} label="Schedule builder" />
         </label>
@@ -297,6 +371,24 @@ export default function NoteCanvas({
             className="by-hand mt-4 block w-full resize-none overflow-hidden bg-transparent pt-1 text-[1.9rem] font-bold leading-[1.2] text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-300 dark:text-ink-100 dark:placeholder:text-ink-600 sm:text-[2.2rem]"
           />
 
+          {note.tags?.length > 0 && (
+            <ul aria-label="Tags" className="mt-1.5 flex flex-wrap gap-1.5" data-testid="note-tags">
+              {note.tags.map((tag) => (
+                <li key={tag} className="inline-flex min-w-0 max-w-full items-center gap-0.5 rounded-md bg-ink-900/5 pl-2 text-xs font-medium text-ink-700 dark:bg-white/10 dark:text-ink-200">
+                  <span className="min-w-0 truncate">{tag}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove tag ${tag}`}
+                    onClick={() => onRemoveTag?.(tag)}
+                    className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-2"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           <div className="mt-2">
             {scheduleOn ? (
               <ScheduleBuilder
@@ -317,24 +409,24 @@ export default function NoteCanvas({
                   />
                 }
               >
-                <Suspense fallback={<div className="py-1 text-sm text-ink-400 dark:text-ink-500">Loading editor…</div>}>
-                  <RichDescriptionEditor
-                    // Read once, when it mounts — which is again after the
-                    // schedule is switched off, so it starts from the latest text.
-                    valueJson={form.content_json}
-                    plainFallback={form.content_text}
-                    wordLimit={NOTE_WORD_LIMIT}
-                    chromeless
-                    minHeight="30vh"
-                    placeholder="Write anything"
-                    toolbar="external"
-                    onFocusChange={setFocused}
-                    taskStatusById={taskStatusById}
-                    onOpenTask={onOpenTask}
-                    onEditorReady={(ed) => { setEditor(ed); onEditorReady?.(ed); }}
-                    onChange={({ json, text }) => setForm((f) => ({ ...f, content_json: json, content_text: text }))}
-                  />
-                </Suspense>
+                <RichDescriptionEditor
+                  // Read once, when it mounts — which is again after the
+                  // schedule is switched off, so it starts from the latest text.
+                  valueJson={form.content_json}
+                  plainFallback={form.content_text}
+                  wordLimit={NOTE_WORD_LIMIT}
+                  chromeless
+                  minHeight="30vh"
+                  placeholder="Write anything"
+                  toolbar="external"
+                  onFocusChange={setFocused}
+                  taskStatusById={taskStatusById}
+                  onOpenTask={onOpenTask}
+                  onEditorReady={(ed) => { setEditor(ed); onEditorReady?.(ed); }}
+                  onChange={({ json, text }) => setForm((f) => ({ ...f, content_json: json, content_text: text }))}
+                  extensions={extensions}
+                  links={links}
+                />
               </EditorLoadBoundary>
             )}
           </div>
@@ -360,6 +452,7 @@ export default function NoteCanvas({
             </p>
           )}
           <Toolbar
+            phone={phone}
             sayLeft
             editor={editor}
             placement="flush"
@@ -369,6 +462,7 @@ export default function NoteCanvas({
           />
         </div>
       )}
+      {editor && !editor.isDestroyed && !scheduleOn && <SuggestMenu editor={editor} items={suggestions} />}
       <AlertDialog open={!!limitNote} onOpenChange={(open) => { if (!open) setLimitNote(null); }}>
         <AlertDialogContent data-testid="schedule-limit">
           <AlertDialogHeader>

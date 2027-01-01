@@ -4,13 +4,16 @@
  * what was finished in it, a dashed one for each month ahead with something
  * planned, and the months themselves on the ground below. A month's name
  * opens that month and a day opens in the day view; on a phone, where a day
- * is too small to press, the whole month is one button.
+ * is too small to press, the whole month is one button. By keyboard each
+ * month is one stop of Tab, and the arrows move about in it.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { addDays } from "date-fns/addDays";
 import { addMonths } from "date-fns/addMonths";
 import { format } from "date-fns/format";
 import { isSameMonth } from "date-fns/isSameMonth";
+import { getDaysInMonth } from "date-fns/getDaysInMonth";
+import { isWeekend } from "date-fns/isWeekend";
 import { startOfMonth } from "date-fns/startOfMonth";
 import { startOfYear } from "date-fns/startOfYear";
 import { Hills, Peak } from "@/components/sky/Scene";
@@ -40,17 +43,21 @@ function Range({ months, ahead, now }) {
   const most = Math.max(1, ...months, ...ahead);
   // The lower ones in front, so none is lost behind its neighbour.
   const order = months.map((count, month) => ({ count, month })).sort((a, b) => b.count - a.count);
-  const width = phone ? 620 : W;
+  // On a phone, drawn in the shape of the strip it fills, so nothing is cut off.
+  const width = phone ? 760 : W;
   const step = width / 12.6;
   const heightOf = (/** @type {number} */ count) => 44 + (count / most) * 206;
   const widthOf = (/** @type {number} */ count) => step * (0.72 + (count / most) * 0.35);
+  // The first and last peaks stand whole inside the picture, however tall.
+  const margin = widthOf(most) + 2;
+  const at = (/** @type {number} */ month) => margin + (month * (width - 2 * margin)) / 11;
   return (
-    <svg viewBox={`0 0 ${width} ${H}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true" data-testid="year-range" className="absolute inset-0 h-full w-full">
+    <svg viewBox={`0 0 ${width} ${H}`} preserveAspectRatio={phone ? "xMidYMax meet" : "xMidYMax slice"} aria-hidden="true" data-testid="year-range" className="absolute inset-0 h-full w-full">
       {ahead.map((count, month) => count > 0 && (
         <path
           key={month}
           data-testid="year-ahead"
-          d={`M${(month + 0.8) * step - widthOf(count)} ${H}L${(month + 0.8) * step} ${H - heightOf(count)}L${(month + 0.8) * step + widthOf(count)} ${H}`}
+          d={`M${at(month) - widthOf(count)} ${H}L${at(month)} ${H - heightOf(count)}L${at(month) + widthOf(count)} ${H}`}
           fill="none"
           strokeWidth="1.5"
           strokeDasharray="5 6"
@@ -61,7 +68,7 @@ function Range({ months, ahead, now }) {
       {order.map(({ count, month }) => count > 0 && (
         <Peak
           key={month}
-          x={(month + 0.8) * step}
+          x={at(month)}
           base={H}
           width={widthOf(count)}
           height={heightOf(count)}
@@ -88,6 +95,25 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
   }, [month, weekStartsOn]);
   const name = format(month, "MMMM");
   const count = finished > 0 ? finished : planned > 0 ? `${planned} planned` : null;
+  // The one stop of Tab in this month: a day's number, or 0 for the name.
+  // Until the arrows have moved it, today, or the first.
+  const [moved, setMoved] = useState(/** @type {number | null} */ (null));
+  const usual = today.startsWith(format(month, "yyyy-MM")) ? Number(today.slice(8)) : 1;
+  const stop = moved ?? usual;
+  /** @param {import("react").KeyboardEvent<HTMLElement>} e @param {number} from */
+  const arrows = (e, from) => {
+    const by = /** @type {Record<string, number>} */ ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 })[e.key];
+    if (!by || e.altKey || e.metaKey || e.ctrlKey) return;
+    // Otherwise the calendar would step to another year.
+    e.preventDefault();
+    e.stopPropagation();
+    // Up from the first week is the month's name; down from it, the usual day.
+    const next = from === 0 ? (by === 7 ? usual : 0) : from + by < 1 && by === -7 ? 0 : from + by;
+    if (next === from || next < 0 || next > getDaysInMonth(month)) return;
+    setMoved(next);
+    const section = e.currentTarget.closest("section");
+    /** @type {HTMLElement | null | undefined} */ (section?.querySelector(`[data-at="${next}"]`))?.focus();
+  };
   const title = (
     <>
       {name} {count && <span className="text-[15px] font-normal tracking-normal tabular-nums text-ink-300">{count}</span>}
@@ -97,17 +123,21 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
   const grid = (
     <>
       <span className="mb-0.5 grid grid-cols-7 gap-0.5 text-center text-[11px] text-ink-300" aria-hidden="true">
-        {weekdayOrder(weekStartsOn).map((day) => <span key={day}>{WEEKDAY_LETTERS[day]}</span>)}
+        {weekdayOrder(weekStartsOn).map((day) => <span key={day} className={day === 0 || day === 6 ? "opacity-70" : undefined}>{WEEKDAY_LETTERS[day]}</span>)}
       </span>
       <span className="grid grid-cols-7 gap-0.5">
         {days.map((day) => {
           const key = toDateStr(day);
+          // On a phone the months stand closer, their rows lower than wide.
+          const shape = phone ? "h-8" : "aspect-square max-h-10";
           // Another month's days only fill the week out.
-          if (!isSameMonth(day, month)) return <span key={key} aria-hidden="true" className="aspect-square" />;
+          if (!isSameMonth(day, month)) return <span key={key} aria-hidden="true" className={shape} />;
           const done = finishedOn.has(key);
           const due = dueOn.has(key);
           const look = cn(
-            "flex aspect-square max-h-10 items-center justify-center rounded-full text-[13px] tabular-nums text-ink-200",
+            shape,
+            "flex items-center justify-center rounded-full text-[13px] tabular-nums text-ink-200",
+            isWeekend(day) && "text-ink-300",
             done && "bg-[var(--edge-5)] font-medium text-ink-50",
             due && "font-medium text-ink-50 ring-[1.5px] ring-inset ring-ink-300",
             key === today && "bg-sun-400 font-semibold text-ink-900 ring-0",
@@ -118,6 +148,10 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
             <button
               type="button"
               key={key}
+              data-at={day.getDate()}
+              tabIndex={stop === day.getDate() ? 0 : -1}
+              onFocus={() => setMoved(day.getDate())}
+              onKeyDown={(e) => arrows(e, day.getDate())}
               onClick={() => onDayClick?.(key)}
               aria-label={[format(day, "EEEE, MMMM d"), key === today && "today", done && "something finished", due && "something due"].filter(Boolean).join(", ")}
               className={cn(
@@ -151,7 +185,14 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
   return (
     <section aria-label={name}>
       <h3 className={heading}>
-        <button type="button" onClick={() => onMonthClick?.(month)} title={`Open ${name}`} className="-mx-1.5 rounded-full px-1.5 outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-sun-400">
+        <button
+          type="button"
+          data-at={0}
+          tabIndex={stop === 0 ? 0 : -1}
+          onFocus={() => setMoved(0)}
+          onKeyDown={(e) => arrows(e, 0)}
+          onClick={() => onMonthClick?.(month)}
+          title={`Open ${name}`} className="-mx-1.5 rounded-full px-1.5 outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-sun-400">
           {title}
         </button>
       </h3>
@@ -176,17 +217,18 @@ export default function YearView({ anchorDate, tasks, onDayClick, onMonthClick }
   const ahead = shape.planned.map((count, month) => (isAhead(month) ? count : 0));
   return (
     <div className="relative -mx-[var(--gutter)] flex flex-1 flex-col">
-      <p className="on-sky relative z-10 min-h-[2.6rem] max-w-xl px-[var(--gutter)] pt-2 text-[15px] text-ink-800 dark:text-ink-200 sm:text-[17px]">
-        Each peak is as tall as what you finished in it.
-        {most > 0 && ` ${format(months[highest], "MMMM")} ${highest === now ? "is" : "was"} the highest: ${most}.`}
-        {ahead.some(Boolean) && " A dashed one is what is planned."}
-      </p>
-      <div data-print-range="" className="relative -mt-3 h-[9.5rem] shrink-0 sm:h-[17rem]">
+      <div data-print-range="" className="relative h-[9.5rem] shrink-0 sm:h-[17rem]">
         <Hills hills={FAR} height={H} />
         <Range months={shape.months} ahead={ahead} now={now} />
         <Hills hills={FOOT} height={H} />
       </div>
-      <div className="land land-5 dark relative -mt-px grid flex-1 content-start gap-x-10 gap-y-8 px-[var(--gutter)] pb-28 pt-4 sm:grid-cols-2 sm:pb-12 md:grid-cols-3 xl:grid-cols-4">
+      <div className="land land-5 dark relative -mt-px grid flex-1 content-start gap-x-10 gap-y-3 px-[var(--gutter)] pb-28 pt-2 sm:grid-cols-2 sm:gap-y-8 sm:pb-12 sm:pt-4 md:grid-cols-3 xl:grid-cols-4">
+        {/* Said on the ground under the range, where the sun never is. */}
+        <p className="col-span-full max-w-xl text-[15px] text-ink-200 sm:text-[17px]">
+          Each peak is as tall as what you finished in it.
+          {most > 0 && ` ${format(months[highest], "MMMM")} ${highest === now ? "is" : "was"} the highest: ${most}.`}
+          {ahead.some(Boolean) && " A dashed one is what is planned."}
+        </p>
         {months.map((month, i) => (
           <MiniMonth
             key={format(month, "yyyy-MM")}

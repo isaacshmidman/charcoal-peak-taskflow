@@ -4,10 +4,18 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import ClimbIt from "@/components/tasks/ClimbIt";
 import Flag, { FlaggedTitle } from "@/components/tasks/Flag";
+import RowTitle from "@/components/tasks/TaskCard/RowTitle";
+import RowMenu from "@/components/tasks/TaskCard/RowMenu";
+import { useRowMenu } from "@/components/tasks/TaskCard/useRowMenu";
 import { CalendarDays, Repeat } from "lucide-react";
 import { dayLabel, dayTimeLabel, lateLabel } from "@/lib/dates";
+import { sayTime } from "@/lib/clock";
+import { flaggedPriority } from "@/lib/everyday-priority";
+import { usePassed } from "@/hooks/usePassed";
 import RowDatePopover from "@/components/tasks/RowDatePopover";
-import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
+
+/** A row stays lit while its calendar is open. */
+const lit = "[&:has([data-row-date][data-state=open])]:bg-selected";
 
 /** @typedef {import("@/types/tasks").TaskRecord} TaskRecord */
 /** @typedef {import("@/types/tasks").PriorityOption} PriorityOption */
@@ -36,7 +44,8 @@ import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
  * date would be the same on every row, so the row shows its time of day
  * instead, or just a small calendar mark when it has none. Either way it
  * is the button that moves the task to another day. `late` writes the
- * date in red, for a list of tasks whose day has passed.
+ * date in red, for a list of tasks whose day has passed. A time of today
+ * that has gone is written warm. A right-press opens the row's menu.
  */
 
 // forwardRef so <AnimatePresence mode="popLayout"> in Groupings can measure
@@ -54,14 +63,21 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
   useEffect(() => { setOptimisticDone(false); }, [task.id, task.status, task.due_date]);
 
   const isDone = task.status === "done" || optimisticDone;
-  const priority = priorities.find(p => p.id === task.priority_id);
+  const priority = flaggedPriority(priorities, task.priority_id);
+  const passed = usePassed(task.due_date, task.task_time) && !isDone;
+  const rowMenu = useRowMenu({ held: true });
   const isRecurring = task.task_type === "recurring" && task.recurrence && task.recurrence !== "none";
 
   const dateText = dayLabel(task.due_date);
-  const metaText = meta === "time" ? (task.task_time ? spacedTime(task.task_time) : "") : dateText;
+  const metaText = meta === "time" ? (task.task_time ? sayTime(task.task_time) : "") : dateText;
 
   const toggle = () => { if (task.status !== "done") setOptimisticDone((done) => !done); onToggleDone(task); };
-  const dateButton = `Change the date of ${task.title}${dateText ? ` (${dateText})` : ""}`;
+  const timeShown = meta === "time" || (task.task_time && dateText === "Today");
+  const gone = passed && timeShown;
+  const dateButton = `Change the date of ${task.title}${dateText ? ` (${dateText}${gone ? `, was ${sayTime(task.task_time)}` : ""})` : ""}`;
+  const menu = rowMenu.used && (
+    <RowMenu menu={rowMenu.menu} task={task} done={isDone} onOpen={onEdit} onToggle={toggle} onUpdate={onUpdate} />
+  );
 
   if (standing) {
     const when = late ? lateLabel(task.due_date) : meta === "time" ? metaText : dayTimeLabel(task.due_date, task.task_time);
@@ -74,31 +90,30 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
         exit={{ opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.12 }}
         data-testid={`compact-task-${task.id}`}
-        className={cn("group/row flex min-w-0 items-start gap-3 py-2", isDone && "opacity-60")}
+        onContextMenu={rowMenu.onContextMenu}
+        className={cn("group/row flex min-w-0 items-start gap-3 py-2", lit, "[&:has([data-row-date][data-state=open])]:rounded-xl", isDone && "opacity-60")}
       >
         <Checkbox
           size="task"
           className="mt-px"
+          data-row-check
           checked={isDone}
           aria-label={isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
           onClick={(e) => e.stopPropagation()}
           onCheckedChange={toggle}
         />
         <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => onEdit(task)}
-            title={task.title}
-            aria-label={task.title}
+          <RowTitle
+            title={task.title || ""}
+            verb=""
+            onOpen={() => onEdit(task)}
             className={cn(
-              "block max-w-full rounded text-left text-[17px] font-medium leading-[1.3] text-ink-900 underline-offset-4 outline-none hover:underline focus-visible:underline dark:text-ink-50 sm:text-base",
+              "line-clamp-2 text-[17px] font-medium leading-[1.3] text-ink-900 underline-offset-4 hover:underline focus-visible:underline dark:text-ink-50 sm:text-base",
               isDone && "line-through decoration-1"
             )}
-          >
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">
-              <FlaggedTitle title={task.title} priority={priority} silent />
-            </span>
-          </button>
+            after={<Flag priority={priority} className="ml-1.5" silent />}
+            plain={<FlaggedTitle title={task.title || ""} priority={priority} silent />}
+          />
           {priority?.name && <span className="sr-only">{priority.name} priority</span>}
           <div className="flex min-h-5 items-center gap-1.5 text-[13px] leading-tight">
             <RowDatePopover value={task.due_date || ""} onChange={(next) => onUpdate?.(task, { due_date: next })} align="start">
@@ -107,9 +122,11 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
                 onClick={(e) => e.stopPropagation()}
                 aria-label={dateButton}
                 title="Change the date"
+                data-row-date
                 className={cn(
                   "-mx-1 whitespace-nowrap rounded px-1 py-0.5 tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/40",
-                  late ? "font-medium text-red-600 dark:text-sun-300" : "text-ink-500 dark:text-ink-300"
+                  late ? "font-medium text-red-600 dark:text-sun-300"
+                    : gone ? "font-medium text-sun-700 dark:text-sun-300" : "text-ink-500 dark:text-ink-300"
                 )}
               >
                 {when || (task.due_date ? "Any time" : noDate)}
@@ -121,6 +138,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             <ClimbIt task={task} words className="gap-1 rounded px-1 py-0.5 text-ink-500 underline-offset-2 opacity-0 hover:underline focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-ink-300 [@media(hover:none)]:hidden" />
           </div>
         </div>
+        {menu}
       </motion.div>
     );
   }
@@ -136,8 +154,10 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.1 }}
       data-testid={`compact-task-${task.id}`}
+      onContextMenu={rowMenu.onContextMenu}
       className={cn(
         "group/row flex items-center gap-2.5 bg-surface-card px-3 py-2 transition-colors hover:bg-ink-50 dark:hover:bg-night-raised",
+        lit,
         isDone && "opacity-50"
       )}>
       {/* Checkbox — the DS ink-fill primitive at its dense-row size */}
@@ -150,17 +170,15 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
       />
 
       {/* Title — a real button, so the keyboard can open the task too. */}
-      <button
-        type="button"
-        onClick={() => onEdit(task)}
-        title={task.title}
+      <RowTitle
+        title={task.title || ""}
+        verb=""
+        onOpen={() => onEdit(task)}
         className={cn(
-          "min-w-0 truncate rounded text-left text-[13px] font-medium text-ink-900 outline-none focus-visible:underline dark:text-ink-100",
+          "min-w-0 truncate text-[13px] font-medium text-ink-900 focus-visible:underline dark:text-ink-100",
           isDone && "text-ink-400 line-through dark:text-ink-500"
         )}
-      >
-        {task.title}
-      </button>
+      />
       <Flag priority={priority} />
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -181,11 +199,12 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             onClick={(e) => e.stopPropagation()}
             aria-label={dateButton}
             title="Change the date"
+            data-row-date
             className={cn(
               "inline-flex h-6 min-w-6 items-center justify-center rounded px-1 text-[11px] tabular-nums leading-none transition-colors hover:bg-selected",
               late
                 ? "text-red-600 dark:text-red-400"
-                : "text-ink-500 hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100",
+                : gone ? "font-medium text-sun-700 dark:text-sun-300" : "text-ink-500 hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-900/20 dark:focus-visible:ring-sun-400/40"
             )}
           >
@@ -193,6 +212,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
           </button>
         </RowDatePopover>
       </div>
+      {menu}
     </motion.div>
   );
 });

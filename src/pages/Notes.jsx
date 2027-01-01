@@ -16,17 +16,24 @@
  * state is DERIVED from live task state (see richtext/taskLink.js) — the
  * note stores only a task id, so the two can never drift.
  *
+ * The list can be sorted, narrowed to pinned or scheduled notes, and notes
+ * in it chosen to tag, pin or delete together, with one Undo. The open note
+ * keeps its place in the list until it is left. A link from one note to
+ * another opens here, and Back returns.
+ *
  * Data: ["notes"] query + useOfflineEntityMutation("Note") — offline
  * cache/queue/replay ride the entity registry, no bespoke code here.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpDown, NotebookPen } from "lucide-react";
+import { ArrowUpDown, NotebookPen, Pin, PinOff, Tag, Trash2 } from "lucide-react";
 import PageHeader, { headerIconButton, PageSearch } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -42,18 +49,23 @@ import { usePageSearch } from "@/hooks/usePageSearch";
 import { useOpenNote } from "@/hooks/useOpenNote";
 import { useDiscardBlankNotes } from "@/hooks/useDiscardBlankNotes";
 import { useTaskActions } from "@/hooks/useTaskActions";
+import { useChoosing } from "@/hooks/useChoosing";
+import { useKeepTags } from "@/hooks/useKeepTags";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import ChooseTag from "@/components/tasks/ChooseTag";
 import { cn } from "@/lib/utils";
 import TwoPane from "@/components/ui/two-pane";
 import TaskForm from "@/components/tasks/TaskForm";
 import NoteSidebar from "@/components/notes/NoteSidebar";
 import NoteCanvas from "@/components/notes/NoteCanvas";
-import { NOTE_ORDERS, noteMatches, orderNotes, useNoteOrder } from "@/lib/note-list";
+import { NOTE_ORDERS, NOTE_SHOWS, noteMatches, noteShown, orderNotes, useNoteOrder } from "@/lib/note-list";
+import { relinkNote } from "@/lib/note-links";
 import { madeBlank, notBlank } from "@/lib/blank-notes";
 import { sendDrafts } from "@/lib/note-drafts";
 import { relinkTask } from "@/lib/note-task-links";
-import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
+import { awaitingFirstAnswer } from "@/lib/loading";
 import { newPage, pageOf } from "@/lib/climb/log";
 import { climbedDays } from "@/lib/climb/metres";
 import Desk, { OnTheEdge } from "@/components/notes/journal/Desk";
@@ -68,6 +80,10 @@ const NO_DETENTS = [];
 /** The left page starts at about two fifths of the book. */
 const startWidth = () => (typeof window === "undefined" ? 380 : Math.round(Math.min(window.innerWidth - 60, 1536) * (window.innerWidth < 1280 ? 0.36 : 0.34)));
 
+const counted = (n) => `${n} note${n === 1 ? "" : "s"}`;
+/** A tag in a message, in quotes, cut if it is very long. */
+const quoted = (name) => `“${name.length > 40 ? `${name.slice(0, 39)}…` : name}”`;
+
 /** The spine is where the left page ends (journal.css). */
 const moveSpine = (px) => document.documentElement.style.setProperty("--spine", `${px + 15}px`);
 
@@ -75,6 +91,8 @@ export default function Notes() {
   const [search, setSearch] = usePageSearch();
   const [showSearch, setShowSearch] = useState(() => !!search);
   const [order, setOrder] = useNoteOrder();
+  // Which notes the list shows; not kept, so a visit never starts with some missing.
+  const [show, setShow] = useState("all");
   // The list folded away, so the page has the whole book.
   const [folded, setFolded] = useState(false);
   // Below sm the two panes can't sit side by side, and stacking them
@@ -100,10 +118,16 @@ export default function Notes() {
   // Make task, and cleared when an existing task is opened. Cancelling
   // can't mark anything: marking only happens after a task is created.
   const pendingRangeRef = useRef(null);
+  // Where "/" asked for a task, whose name goes there once it exists.
+  const pendingPlaceRef = useRef(null);
+  // The editor either was taken from: if another note is open by the time
+  // the task is saved, nothing is written into it.
+  const pendingEditorRef = useRef(null);
   // Where to put the reader back afterwards: caret + scroll.
   const restoreRef = useRef(null);
 
   const queryClient = useQueryClient();
+  const keepTags = useKeepTags();
   const noteMutation = useOfflineEntityMutation("Note");
   const { throwAway, bringBack } = useThrowAwayNote();
   const { createTask, updateTask } = useOfflineMutation();
@@ -145,17 +169,25 @@ export default function Notes() {
   // The open note, as it was when it was opened: the list places it by that.
   const [held, setHeld] = useState(null);
   const sortedNotes = useMemo(
-    () => orderNotes(notes.filter((n) => noteMatches(n, search)), order, held),
-    [notes, search, order, held]
+    () => orderNotes(notes.filter((n) => noteShown(n, show) && noteMatches(n, search)), order, held),
+    [notes, show, search, order, held]
   );
+  const picked = useChoosing(sortedNotes);
 
   const ready = !isLoading && !notesQuery.isFetching;
-  const { openNote, open, close } = useOpenNote({ notes, fallback: sortedNotes[0], ready, roomy });
+  const { openNote, open, close, follow } = useOpenNote({ notes, fallback: sortedNotes[0], ready, roomy });
   const openNoteId = openNote?.id ?? null;
-  if (openNote && held?.id !== openNote.id) setHeld({ id: openNote.id, title: openNote.title, updated_date: openNote.updated_date });
+  // Left (another note, or the list), it takes its place by what it is now.
+  if (openNote ? held?.id !== openNote.id : held) {
+    // A note made offline that gets its real id is still the one being written.
+    const synced = held?.id.startsWith("offline_") && openNote?.created_date === held.created_date;
+    setHeld(!openNote ? null : synced ? { ...held, id: openNote.id } : { id: openNote.id, title: openNote.title, updated_date: openNote.updated_date, created_date: openNote.created_date });
+  }
   // What comes later (a saved copy, an Undo) must use the address as it is then.
   const openRef = useRef(open);
   openRef.current = open;
+  const openIdRef = useRef(openNoteId);
+  openIdRef.current = openNoteId;
 
   useDiscardBlankNotes(openNoteId, ready);
 
@@ -200,6 +232,8 @@ export default function Notes() {
     const created = await noteMutation.create({ title: "", content_json: "", content_text: "", ...(page?.title ? page : null), schedule_json: "" });
     lift("on");
     if (!created?.id) return;
+    // A new page has nothing to be shown by, and must not go missing.
+    setShow("all");
     if (!page?.title) madeBlank(created.id);
     openRef.current(created.id);
   };
@@ -219,9 +253,10 @@ export default function Notes() {
     const from = openNoteId;
     const copy = await noteMutation.create(data);
     if (!copy?.id) return;
+    setShow("all");
     lift("on");
     openRef.current(copy.id);
-    showDeleteToast({ label: "Copy made", onUndo: async () => { openRef.current(from); await noteMutation.remove(copy.id); } });
+    showDeleteToast({ label: "Copy made", undone: "The copy is gone", onUndo: async () => { openRef.current(from); await noteMutation.remove(copy.id); } });
   };
 
   /** Today's page: opened if it is begun, and begun if it isn't, with what has been climbed so far on it. */
@@ -233,45 +268,106 @@ export default function Notes() {
   };
 
   /**
-   * The note leaves the list at once and the rest happens behind it. If a
-   * copy can't be made for Recently deleted, the note comes back.
+   * The notes leave the list at once and the rest happens behind them. One
+   * that no copy can be made of, for Recently deleted, comes back.
    */
-  const deleteNote = async (listed) => {
-    if (goingRef.current.has(listed.id)) return;
-    goingRef.current.add(listed.id);
+  const deleteNotes = async (listed) => {
+    const leaving = listed.filter((n) => !goingRef.current.has(n.id));
+    if (!leaving.length) return;
+    leaving.forEach((n) => goingRef.current.add(n.id));
+    const ids = new Set(leaving.map((n) => n.id));
     // The open note may hold words that aren't saved yet: they go with it.
-    const note = listed.id === openNoteId ? { ...listed, ...takeDraftRef.current?.() } : listed;
-    const place = sortedNotes.findIndex((n) => n.id === listed.id);
-    const next = sortedNotes[place + 1] || sortedNotes[place - 1] || null;
-    setGoing((ids) => new Set(ids).add(listed.id));
+    const draft = ids.has(openNoteId) ? takeDraftRef.current?.() : null;
+    const doomed = leaving.map((n) => (n.id === openNoteId ? { ...n, ...draft } : n));
+    const place = sortedNotes.findIndex((n) => n.id === openNoteId);
+    const stays = (n) => !ids.has(n.id);
+    const next = sortedNotes.slice(place + 1).find(stays) || sortedNotes.slice(0, Math.max(place, 0)).reverse().find(stays) || null;
+    setGoing((was) => new Set([...was, ...ids]));
     // The note being read stays open when it is another one that goes.
-    if (listed.id === openNoteId) {
+    if (ids.has(openNoteId)) {
       lift("tear");
       if (!roomy) close();
       else if (next) open(next.id);
     }
-    notBlank(listed.id);
+    ids.forEach(notBlank);
 
-    const gone = throwAway(note);
+    const gone = doomed.map((note) => throwAway(note));
 
     showDeleteToast({
-      label: "Note deleted",
+      label: doomed.length === 1 ? "Note deleted" : `${counted(doomed.length)} deleted`,
       duration: 6000,
       onUndo: async () => {
-        const record = await gone.catch(() => null);
-        if (!record) return; // It never went: the note is already back.
-        const restored = await bringBack(note, record);
-        if (restored?.id && roomy) openRef.current(restored.id);
+        const records = await Promise.allSettled(gone);
+        for (const [i, result] of records.entries()) {
+          const note = doomed[i];
+          // One that never went is already back.
+          if (result.status !== "fulfilled" || !result.value) continue;
+          const restored = await bringBack(note, result.value);
+          if (!restored?.id) continue;
+          // It has a new id, and the links that led to it follow.
+          relinkNote({ from: note.id, to: restored.id, editor: editorRef.current, queryClient, update: noteMutation.update, openId: openIdRef.current });
+          if (roomy && note.id === openNoteId) openRef.current(restored.id);
+        }
       },
     });
 
-    try {
-      await gone;
-    } catch {
-      goingRef.current.delete(listed.id);
-      setGoing((ids) => { const left = new Set(ids); left.delete(listed.id); return left; });
-      showDeleteToast({ label: "That note couldn't be deleted. It's back in your list.", hideUndo: true, duration: 6000 });
+    const results = await Promise.allSettled(gone);
+    const failed = doomed.filter((_, i) => results[i].status === "rejected");
+    if (!failed.length) return;
+    failed.forEach((n) => goingRef.current.delete(n.id));
+    setGoing((was) => { const left = new Set(was); failed.forEach((n) => left.delete(n.id)); return left; });
+    // The words typed last stay with the note that stayed.
+    if (draft && failed.some((n) => n.id === openNoteId)) noteMutation.update(openNoteId, draft).catch(() => {});
+    showDeleteToast({
+      label: failed.length === 1 ? "That note couldn't be deleted. It's back in your list." : `${counted(failed.length)} couldn't be deleted. They're back in your list.`,
+      hideUndo: true,
+      duration: 6000,
+    });
+  };
+  const deleteNote = (note) => deleteNotes([note]);
+
+  /** Pin or tag several, saying so once, with one Undo for them all. */
+  const changeNotes = (some, change, label, alsoUndo) => {
+    const save = (id, data) => noteMutation.update(id, data).catch(() => showDeleteToast({ label: "That couldn't be saved.", hideUndo: true }));
+    const before = some.map((note) => {
+      const data = change(note);
+      return { id: note.id, data, was: Object.fromEntries(Object.keys(data).map((key) => [key, note[key] ?? (key === "tags" ? [] : false)])) };
+    });
+    before.forEach(({ id, data }) => { notBlank(id); save(id, data); });
+    showDeleteToast({
+      label,
+      onUndo: () => Promise.all([...before.map(({ id, was }) => save(id, was)), alsoUndo?.()]),
+    });
+  };
+
+  /** All pinned: unpin them. Otherwise pin the ones that aren't. */
+  const pinNotes = (some) => {
+    const pinned = !some.every((n) => n.pinned);
+    const changing = some.filter((n) => !!n.pinned !== pinned);
+    changeNotes(changing, () => ({ pinned }), `${counted(changing.length)} ${pinned ? "pinned" : "unpinned"}`);
+  };
+
+  const tagNotes = (some, name) => {
+    const changing = some.filter((n) => !(n.tags || []).includes(name));
+    if (!changing.length) {
+      showDeleteToast({ label: `Already tagged ${quoted(name)}` });
+      return;
     }
+    const forget = keepTags([name]);
+    changeNotes(changing, (n) => ({ tags: [...(n.tags || []), name] }), `Tagged ${counted(changing.length)} ${quoted(name)}`, forget);
+  };
+
+  const removeTag = (note, name) =>
+    changeNotes([note], (n) => ({ tags: (n.tags || []).filter((t) => t !== name) }), `Removed the tag ${quoted(name)}`);
+
+  /** Go where a link in the words leads. */
+  const followLink = (id) => {
+    if (!notes.some((n) => n.id === id)) {
+      showDeleteToast({ label: "That note isn't here any more. Look in Recently deleted.", hideUndo: true });
+      return;
+    }
+    if (id !== openNoteId) lift(wayTo(id));
+    follow(id);
   };
 
   // With words typed in Search everything, the note starts titled with them.
@@ -282,7 +378,9 @@ export default function Notes() {
   // Remember exactly where the writer was before the dialog takes over.
   const capturePlace = (range) => {
     pendingRangeRef.current = range || null;
+    pendingPlaceRef.current = null;
     const editor = editorRef.current;
+    pendingEditorRef.current = editor;
     restoreRef.current = {
       from: range?.from ?? editor?.state.selection.from ?? null,
       to: range?.to ?? editor?.state.selection.to ?? null,
@@ -312,6 +410,15 @@ export default function Notes() {
     setTaskFormOpen(true);
   };
 
+  /** "/" and then Task: a new task, named where the line was. */
+  const handleInsertTask = (pos) => {
+    capturePlace(null);
+    pendingPlaceRef.current = pos;
+    setEditingTask(null);
+    setTaskDraft(null);
+    setTaskFormOpen(true);
+  };
+
   const handleOpenTask = (taskId) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
@@ -326,13 +433,23 @@ export default function Notes() {
   // put back afterwards so the doc change doesn't move the caret.
   const markRange = (taskId, range) => {
     const editor = editorRef.current;
-    if (!editor || !range || editor.isDestroyed) return;
+    if (!editor || !range || editor.isDestroyed || editor !== pendingEditorRef.current) return;
     editor
       .chain()
       .setTextSelection(range)
       .setTaskLink({ taskId })
       .setTextSelection(range)
       .run();
+  };
+
+  // The new task's name, marked as its own, where "/" asked for it.
+  const writeTask = (task, title, pos) => {
+    const editor = editorRef.current;
+    if (!editor || editor.isDestroyed || editor !== pendingEditorRef.current) return;
+    editor.chain().insertContentAt(pos, [
+      { type: "text", text: title, marks: [{ type: "taskLink", attrs: { taskId: task.id } }] },
+      { type: "text", text: " " },
+    ]).run();
   };
 
   const closeTaskForm = () => {
@@ -342,7 +459,6 @@ export default function Notes() {
     restorePlace();
   };
 
-  const count = awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>;
   const tools = (
     <>
       <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} label="Search notes" />
@@ -354,13 +470,20 @@ export default function Notes() {
       {!showSearch && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" className={headerIconButton} aria-label="Order notes" title="Order notes" data-testid="note-order">
+            <Button type="button" variant="ghost" size="icon" className={cn(headerIconButton, "relative")} aria-label={show === "all" ? "Sort notes" : "Sort notes. Only some are shown"} title="Sort notes" data-testid="note-order">
               <ArrowUpDown className="h-[18px] w-[18px]" />
+              {show !== "all" && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-sun-500" />}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-[12rem]">
+            <DropdownMenuLabel>Sort by</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={order} onValueChange={setOrder}>
               {NOTE_ORDERS.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id}>{o.label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Show</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={show} onValueChange={setShow}>
+              {NOTE_SHOWS.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id}>{o.label}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -373,7 +496,7 @@ export default function Notes() {
       <Desk />
       {/* On a phone the list has the sky over it, as every page does; an
           open note has the screen to itself, with its own way back. */}
-      {!roomy && !openNote && <div className="shrink-0 px-[var(--gutter)]"><PageHeader title="Notes" sub={count}>{tools}</PageHeader></div>}
+      {!roomy && !openNote && <div className="shrink-0 px-[var(--gutter)]"><PageHeader title="Notes">{tools}</PageHeader></div>}
 
       <div ref={book} className="journal relative z-[7] mx-auto flex min-h-0 w-full max-w-[96rem] flex-1 flex-col sm:mt-[5.4rem] sm:w-[calc(100%-3.75rem)] lg:w-[calc(100%-5.5rem)] [@media(max-height:700px)]:sm:mt-[3.4rem]">
         <OnTheEdge />
@@ -403,10 +526,7 @@ export default function Notes() {
               <div aria-hidden="true" className="journal-wire shrink-0 sm:hidden" />
               {roomy && (
                 <header className="flex shrink-0 items-start justify-between gap-2 px-[var(--page-pad)] pb-3 pt-4">
-                  <div className="min-w-0 pl-2">
-                    <h1 className="by-hand truncate text-[2.1rem] font-bold leading-[1.15]">Notes</h1>
-                    <p className="text-[13px] text-ink-500 dark:text-ink-400">{count}</p>
-                  </div>
+                  <h1 className="by-hand min-w-0 truncate pl-2 text-[2.1rem] font-bold leading-[1.15]">Notes</h1>
                   <div className="flex shrink-0 items-center gap-0.5">{tools}</div>
                 </header>
               )}
@@ -416,6 +536,12 @@ export default function Notes() {
                 shown={roomy ? !alone : !openNote}
                 onSelect={selectNote}
                 onDelete={deleteNote}
+                onDeleteChosen={() => { deleteNotes(picked.chosen); picked.clear(); }}
+                onPin={pinNote}
+                picked={picked}
+                onWrite={() => newNote()}
+                show={show}
+                onShowAll={() => setShow("all")}
                 search={search}
                 isLoading={awaitingFirstAnswer(notesQuery)}
                 metresOn={metresOn}
@@ -441,6 +567,9 @@ export default function Notes() {
                 taskStatusById={taskStatusById}
                 onMakeTask={handleMakeTask}
                 onOpenTask={handleOpenTask}
+                onInsertTask={handleInsertTask}
+                onFollow={followLink}
+                onRemoveTag={(tag) => removeTag(openNote, tag)}
                 onEditorReady={(editor) => { editorRef.current = editor; }}
                 scrollRef={scrollRef}
                 takeDraftRef={takeDraftRef}
@@ -490,6 +619,11 @@ export default function Notes() {
             markRange(created.id, pendingRangeRef.current);
             pendingRangeRef.current = null;
           }
+          const place = pendingPlaceRef.current;
+          if (created?.id && place != null) {
+            writeTask(created, data.title, place);
+            pendingPlaceRef.current = null;
+          }
           return created;
         }}
         onDelete={(task) => {
@@ -498,6 +632,22 @@ export default function Notes() {
           actions.remove(task);
           closeTaskForm();
         }}
+      />
+
+      <ChooseBar
+        picked={picked}
+        label="Chosen notes"
+        buttons={[
+          {
+            label: "Tag",
+            icon: Tag,
+            ask: (act, button) => <ChooseTag onPick={(tag) => act((some) => tagNotes(some, tag))}>{button}</ChooseTag>,
+          },
+          picked.chosen.length && picked.chosen.every((n) => n.pinned)
+            ? { label: "Unpin", icon: PinOff, run: pinNotes }
+            : { label: "Pin", icon: Pin, run: pinNotes },
+          { label: "Delete", icon: Trash2, run: deleteNotes, danger: true },
+        ]}
       />
 
       {actions.dialogs}

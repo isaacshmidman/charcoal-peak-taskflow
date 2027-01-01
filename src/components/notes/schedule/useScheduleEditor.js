@@ -10,6 +10,7 @@
  */
 import { useCallback, useRef, useEffect } from "react";
 import { describeChange, setSlotText } from "@/lib/schedule";
+import { sayTimes } from "@/lib/schedule-words";
 import { forgetUndos } from "@/lib/undo-history";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 
@@ -55,11 +56,12 @@ export function useScheduleEditor(schedule, onChange) {
     (change, { editedId, done, quiet = false, alsoUndo } = {}) => {
       const before = scheduleRef.current;
       const result = change(before);
-      if (result.error) return result.error;
+      if (result.error) return sayTimes(result.error);
       if (JSON.stringify(result.schedule) === JSON.stringify(before)) return null;
       historyRef.current = [...historyRef.current.slice(1 - HISTORY), { schedule: before, alsoUndo }];
       put(result.schedule);
-      const effect = quiet ? null : describeChange(before, result.schedule, editedId);
+      const moved = quiet ? null : describeChange(before, result.schedule, editedId);
+      const effect = moved && sayTimes(moved);
       const label = [done, effect].filter(Boolean).join(" ");
       if (label) showDeleteToast({ label, onUndo: undo, duration: 5000 });
       return null;

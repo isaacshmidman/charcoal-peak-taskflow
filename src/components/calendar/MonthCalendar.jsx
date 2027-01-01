@@ -6,6 +6,7 @@ import { endOfMonth } from "date-fns/endOfMonth";
 import { format } from "date-fns/format";
 import { isSameDay } from "date-fns/isSameDay";
 import { isSameMonth } from "date-fns/isSameMonth";
+import { isWeekend } from "date-fns/isWeekend";
 import { startOfDay } from "date-fns/startOfDay";
 import { startOfMonth } from "date-fns/startOfMonth";
 import { Plus } from "lucide-react";
@@ -15,8 +16,8 @@ import { Ridge } from "@/components/sky/Scene";
 import { cn } from "@/lib/utils";
 import { toDateStr } from "@/lib/dates";
 import { colorDot } from "@/lib/colors";
-import { useWeekStart } from "@/lib/device-prefs";
-import { weekColumn, weekdayOrder, weekRange } from "@/lib/week";
+import { usePref, useWeekStart } from "@/lib/device-prefs";
+import { weekColumn, weekNumber, weekdayOrder, weekRange } from "@/lib/week";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 
 /**
@@ -70,12 +71,14 @@ function DayCell({
     onDayEmptyClick?.(dateStr);
   };
 
+  // Saturday and Sunday are a shade quieter than the other days.
+  const weekend = isWeekend(date);
   const numberClass = cn(
     "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none outline-none transition-colors sm:text-[17px]",
     isToday
       ? "bg-sun-400 text-ink-900 shadow-[0_0_0_5px_rgb(255_200_74/0.28)]"
       : inMonth
-      ? "text-ink-900 dark:text-ink-50"
+      ? weekend ? "font-medium text-ink-700 dark:text-ink-300" : "text-ink-900 dark:text-ink-50"
       : "font-medium text-ink-800 dark:text-ink-200"
   );
 
@@ -90,7 +93,8 @@ function DayCell({
         data-testid={`month-day-${dateStr}`}
         data-print-cell=""
         aria-label={[`Open ${format(date, "EEEE, MMMM d")}`, isToday && "today", tasks.length > 0 && `${tasks.length} on it`].filter(Boolean).join(", ")}
-        className={cn("flex min-h-[4.75rem] min-w-0 flex-col items-center gap-1 px-1 pb-3 pt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40", !inMonth && "opacity-55")}
+        // Above the next week's ridge and trees, so nothing is drawn over it.
+        className={cn("relative z-[1] flex min-h-[4.75rem] min-w-0 flex-col items-center gap-1 px-1 pb-3 pt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40", !inMonth && "opacity-55")}
       >
         <span className={numberClass} data-today-number={isToday ? "" : undefined}>{format(date, "d")}</span>
         {bars.map((task) => {
@@ -106,7 +110,7 @@ function DayCell({
             />
           );
         })}
-        {tasks.length > MOST_BARS && <span aria-hidden="true" className="text-[10px] font-semibold leading-none">+{tasks.length - MOST_BARS}</span>}
+        {tasks.length > MOST_BARS && <span aria-hidden="true" className="rounded-full bg-surface-card px-1.5 py-0.5 text-[10px] font-semibold leading-none">+{tasks.length - MOST_BARS}</span>}
       </button>
     );
   }
@@ -118,7 +122,8 @@ function DayCell({
       onClick={handleEmptyClick}
       className={cn(
         // No lines between days: a week is one hill, and the days stand on it.
-        "group/day relative flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
+        // Above the next week's ridge and trees, so nothing is drawn over it.
+        "group/day relative z-[1] flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
         !inMonth && "opacity-55",
         isOver && "rounded-lg bg-sun-300/30 dark:bg-sun-400/25"
       )}
@@ -173,7 +178,7 @@ function DayCell({
             onClick={(e) => { e.stopPropagation(); onOpenDay?.(dateStr); }}
             data-testid={`month-more-${dateStr}`}
             title={`Open this day to see ${hiddenCount} more`}
-            className="block h-5 w-full truncate rounded px-1.5 text-left text-[10px] font-semibold leading-5 text-ink-600 outline-none transition-colors hover:bg-selected hover:text-ink-900 focus-visible:bg-selected dark:text-ink-300 dark:hover:text-ink-100"
+            className="block h-5 w-fit max-w-full truncate rounded-full bg-surface-card px-1.5 text-left text-[10px] font-semibold leading-5 text-ink-600 outline-none transition-colors hover:bg-selected hover:text-ink-900 focus-visible:bg-selected dark:text-ink-300 dark:hover:text-ink-100"
           >
             {hiddenCount} more
           </button>
@@ -209,6 +214,7 @@ export default function MonthCalendar({
   onNewOn,
 }) {
   const weekStartsOn = useWeekStart();
+  const weekNumbers = usePref("weekNumbers") === "on";
   const currentMonth = useMemo(() => startOfMonth(anchorDate), [anchorDate]);
   const today = useMemo(() => startOfDay(new Date()), []);
 
@@ -265,7 +271,7 @@ export default function MonthCalendar({
     <div className="on-sky -mx-[var(--gutter)] flex flex-1 flex-col">
       <div className="relative z-10 grid grid-cols-7 px-[calc(var(--gutter)-0.375rem)] text-[13px] font-medium text-ink-700 dark:text-ink-200">
         {weekdayOrder(weekStartsOn).map((day) => (
-          <div key={day} className="px-2 py-1 max-md:px-0 max-md:text-center">
+          <div key={day} className={cn("px-2 py-1 max-md:px-0 max-md:text-center", (day === 0 || day === 6) && "opacity-70")}>
             {WEEKDAYS[day]}
           </div>
         ))}
@@ -282,6 +288,11 @@ export default function MonthCalendar({
               index === weeks.length - 1 && "flex-1 content-start pb-6 max-sm:pb-24",
             )}
           >
+            {weekNumbers && (
+              <span data-testid="calendar-week-number" className="absolute left-0 top-1.5 z-[1] flex h-7 w-[calc(var(--gutter)-0.375rem)] items-center justify-center text-[10px] font-medium tabular-nums text-ink-700 dark:text-ink-300">
+                <span className="sr-only">Week </span>{weekNumber(week.days[0], weekStartsOn)}
+              </span>
+            )}
             <Ridge on={week.land} seed={5 + index * 7} height={30} trees={week.land === 4 ? 30 : week.land === 3 ? 14 : 0} treeHeight={20} />
             {week.land === 4 && standing != null && <Company doing="lookout" on={4} seed={5 + index * 7} height={30} spot={0.03 + ((standing + (phone ? 0.45 : 0.62)) / 7) * 0.94} size={phone ? 0.5 : 0.62} pressable={false} />}
             {week.days.map((d) => {

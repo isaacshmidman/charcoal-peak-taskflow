@@ -26,8 +26,9 @@ import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { useThrowAwayNote } from "@/hooks/useThrowAwayNote";
 import { cardFor, isOnCard, newCard, slotFor, writeOnCard } from "@/lib/climb/route-card";
 import * as sound from "@/lib/climb/sound";
+import { sayMinutes } from "@/lib/clock";
 import { toDateStr } from "@/lib/dates";
-import { activeSchedule, formatClock, isFilled, parseSchedule } from "@/lib/schedule";
+import { activeSchedule, isFilled, parseSchedule } from "@/lib/schedule";
 import { sunTimes } from "@/lib/sun";
 import "@/components/notes/journal/journal.css";
 
@@ -117,7 +118,7 @@ function Card({ note, day, bag, open, onFold, onBurn }) {
         <div className="min-w-0 flex-1">
           <h3 className="by-hand text-[22px] leading-tight text-ink-50">Tomorrow&apos;s hours</h3>
           <p className="text-sm text-ink-300">
-            {sun.always ? said : `Sun up at ${formatClock(sun.sunrise)}, down at ${formatClock(sun.sunset)}`}
+            {sun.always ? said : `Sun up at ${sayMinutes(sun.sunrise)}, down at ${sayMinutes(sun.sunset)}`}
           </p>
         </div>
         <AddToCalendar schedule={schedule} />

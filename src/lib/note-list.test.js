@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { foundAround, isBlankNote, noteMatches, orderNotes, previewOf } from "@/lib/note-list";
+import { foundAround, isBlankNote, noteMatches, noteShown, orderNotes, previewOf } from "@/lib/note-list";
+import { newSchedule } from "@/lib/schedule";
 
 const note = (id, over = {}) => ({ id, title: id, content_text: "", content_json: "", schedule_json: "", updated_date: "2026-12-01T00:00:00Z", created_date: "2026-12-01T00:00:00Z", ...over });
 const ids = (notes) => notes.map((n) => n.id);
@@ -27,6 +28,14 @@ describe("the list of notes", () => {
     expect(noteMatches(long, "Zebra")).toBe(true);
     expect(foundAround(long, "zebra")).toMatch(/^…before .*the zebra crossing .*…$/);
     expect(foundAround(note("zebra"), "zebra")).toBe("");
+  });
+
+  it("can show only the pinned, or only those with a schedule, and finds a note by its tag", () => {
+    const plan = note("s", { schedule_json: JSON.stringify(newSchedule()) });
+    expect([a, c, plan].filter((n) => noteShown(n, "pinned"))).toEqual([c]);
+    expect([a, c, plan].filter((n) => noteShown(n, "scheduled"))).toEqual([plan]);
+    expect([a, c, plan].filter((n) => noteShown(n, "all"))).toHaveLength(3);
+    expect(noteMatches(note("t", { tags: ["Trip"] }), "trip")).toBe(true);
   });
 
   it("says nothing under a title on its own, and knows a blank note", () => {

@@ -24,6 +24,7 @@ export const SHORTCUT_EVENTS = {
   review: "shortcut:review",
   search: "shortcut:search",
   undoDelete: "shortcut:undo-delete",
+  redo: "shortcut:redo",
   calendarView: "shortcut:calendar-view",   // detail: "day"|"week"|"month"|"year"
   calendarToday: "shortcut:calendar-today",
   calendarStep: "shortcut:calendar-step",   // detail: -1 | 1

@@ -12,6 +12,7 @@
  * Words being typed in, links and pictures keep the browser's own menu.
  */
 import React, { useCallback, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 /** @typedef {{ x: number, y: number }} Point */
@@ -40,9 +41,13 @@ export default function PointMenu({ menu, label, children }) {
   if (!menu.at) return null;
   return (
     <DropdownMenu open onOpenChange={(open) => { if (!open) menu.close(); }} modal={false}>
-      <DropdownMenuTrigger asChild>
-        <span aria-hidden="true" className="pointer-events-none fixed h-0 w-0" style={{ left: menu.at.x, top: menu.at.y }} />
-      </DropdownMenuTrigger>
+      {/* Out on the body: inside a row that is moved by a transform, "fixed" would count from the row. */}
+      {createPortal(
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden="true" className="pointer-events-none fixed h-0 w-0" style={{ left: menu.at.x, top: menu.at.y }} />
+        </DropdownMenuTrigger>,
+        document.body,
+      )}
       <DropdownMenuContent
         align="start"
         sideOffset={4}

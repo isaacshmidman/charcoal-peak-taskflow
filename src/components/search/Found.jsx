@@ -16,6 +16,9 @@ export function SearchWords({ words, children }) {
   return <Words.Provider value={words.trim()}>{children}</Words.Provider>;
 }
 
+/** The words being searched for around here, or "". */
+export const useSearchedWords = () => useContext(Words);
+
 /**
  * A title, or the stretch of it from `from` to `to`, with the first place
  * the searched words appear underlined.

@@ -1,6 +1,8 @@
 // @ts-nocheck
 /**
- * @file Every tag, A to Z, with how many tasks wear it. A tag can be added,
+ * @file Every tag, A to Z, with how many tasks wear it. A "New tag" line at
+ * the top adds them one after another. With three or more that nothing
+ * wears, one button removes those, with Undo. A tag can be
  * renamed (on every task and note that wears it; a name already taken
  * merges the two, after asking) and deleted, each rename and delete with
  * Undo. `?tag=work` in the address opens that one ready to rename.
@@ -104,6 +106,7 @@ export default function TagsSection() {
   const [merge, setMerge] = useState(null);
   const [said, setSaid] = useState("");
   const [busy, setBusy] = useState(false);
+  const newRef = useRef(null);
   const changes = useLabelChanges();
   const saved = useOfflineEntityMutation("SavedTag");
 
@@ -111,8 +114,8 @@ export default function TagsSection() {
     queryKey: ["savedTags"],
     queryFn: () => apiClient.entities.SavedTag.list("name", 100),
   });
-  const { data: tasks = [] } = useQuery(WEARERS.tasks);
-  const { data: notes = [] } = useQuery(WEARERS.notes);
+  const { data: tasks = [], isSuccess: tasksKnown } = useQuery(WEARERS.tasks);
+  const { data: notes = [], isSuccess: notesKnown } = useQuery(WEARERS.notes);
 
   const counts = useMemo(() => {
     const byName = new Map();
@@ -125,6 +128,14 @@ export default function TagsSection() {
   const names = useMemo(() => [...counts.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })), [counts]);
   const narrow = names.length > FILTER_OVER ? words.trim().toLowerCase() : "";
   const shown = narrow ? names.filter((name) => name.toLowerCase().includes(narrow)) : names;
+  // Saved, and on no task and no note. Not until both lists are in, or every
+  // tag would look unused; and an expedition waiting for its steps isn't.
+  const unused = useMemo(() => {
+    if (!tasksKnown || !notesKnown) return [];
+    const worn = new Set([...tasks, ...notes].flatMap((item) => item.tags || []));
+    const planned = new Set(savedTags.filter((tag) => tag.expedition_json).map((tag) => tag.name));
+    return names.filter((name) => !worn.has(name) && !planned.has(name));
+  }, [names, savedTags, tasks, notes, tasksKnown, notesKnown]);
   const existing = (name, but) => names.find((other) => other !== but && other.toLowerCase() === name.toLowerCase());
 
   useEffect(() => {
@@ -134,6 +145,8 @@ export default function TagsSection() {
   }, [marked]);
 
   const add = () => {
+    // Ready for the next one, whether it was pressed or typed.
+    newRef.current?.focus();
     const name = newName.trim();
     if (!name) return;
     const there = existing(name);
@@ -144,7 +157,7 @@ export default function TagsSection() {
       setMarked(there);
       return;
     }
-    setSaid("");
+    setSaid(`“${name}” added.`);
     saved.create({ name }).catch(() => setSaid(`“${name}” couldn't be saved. Try again.`));
   };
 
@@ -189,8 +202,47 @@ export default function TagsSection() {
     );
   };
 
+  const removeUnused = async () => {
+    if (busy) return;
+    const going = unused;
+    const undos = [];
+    const undoAll = async () => {
+      for (const undo of [...undos].reverse()) await undo();
+    };
+    setBusy(true);
+    setSaid("");
+    try {
+      for (const name of going) undos.push((await changes.deleteTag(name)).undo);
+    } catch {
+      setSaid("Not all of them could be removed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+    if (!undos.length) return;
+    showDeleteToast({
+      label: `${undos.length} unused tag${undos.length === 1 ? "" : "s"} removed`,
+      onUndo: () => undoAll().catch(() => setSaid("That couldn't be undone. Check the tags and try again.")),
+    });
+  };
+
   return (
     <SettingsSection label="Tags" id="tags" className="scroll-mt-24">
+      <div id="set-new-tag" className="flex gap-2">
+        <Input
+          ref={newRef}
+          placeholder="New tag"
+          value={newName}
+          maxLength={100}
+          enterKeyHint="done"
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }}
+          aria-label="New tag"
+        />
+        <Button aria-label="Add tag" onClick={add} onMouseDown={(e) => e.preventDefault()} variant="outline" className="h-9 w-9 shrink-0 px-0">
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+      <p role="status" className={cn(settingsHint, said ? "my-2" : "mb-3")}>{said}</p>
       {names.length > FILTER_OVER && (
         <Input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find a tag" aria-label="Find a tag" className="mb-2" />
       )}
@@ -215,21 +267,11 @@ export default function TagsSection() {
         )}
       </div>
 
-      <p role="status" className={cn(settingsHint, said && "mt-2")}>{said}</p>
-
-      <div className="mt-3 flex gap-2">
-        <Input
-          placeholder="New tag"
-          value={newName}
-          maxLength={100}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") add(); }}
-          aria-label="New tag"
-        />
-        <Button aria-label="Add tag" onClick={add} variant="outline" className="h-9 w-9 shrink-0 px-0">
-          <Plus className="h-4 w-4" />
+      {unused.length >= 3 && (
+        <Button type="button" variant="outline" size="sm" className="mt-3 w-full" disabled={busy} onClick={removeUnused}>
+          Remove {unused.length} unused tags
         </Button>
-      </div>
+      )}
 
       <AlertDialog open={!!merge} onOpenChange={(open) => { if (!open) setMerge(null); }}>
         <AlertDialogContent>

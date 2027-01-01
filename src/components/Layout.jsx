@@ -17,6 +17,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { openDay } from "@/hooks/useSky";
 import { useOfflineData } from "@/hooks/useOfflineData";
+import { useCampSeen } from "@/hooks/useCampSeen";
 import { useAttachmentQueue } from "@/hooks/useAttachmentQueue";
 import { useIgnoreStrayDrops } from "@/hooks/useIgnoreStrayDrops";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -40,9 +41,13 @@ import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { lazyPage } from "@/lib/lazy-page";
 import { searchEverything } from "@/lib/search-everything";
 import { newLabel, newNote, newTask } from "@/lib/new-thing";
+import { useLaunchRequest } from "@/lib/launch";
 import { pageName } from "@/lib/page-name";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { useScrollMemory } from "@/hooks/useScrollMemory";
+import { useTagFilter } from "@/hooks/useTagFilter";
+import { noteTagOpened } from "@/lib/tag-order";
+import { TASK_VIEWS } from "@/lib/navigation";
 import GoStrip from "@/components/nav/GoStrip";
 import { travel, wayFrom } from "@/lib/travel";
 
@@ -75,6 +80,7 @@ export default function Layout() {
   const navigate = useNavigate();
   // A place opens at its top; going back comes to where it was left.
   useScrollMemory();
+  useCampSeen(pathname, search);
   // And the land slides past on the way there (lib/travel.js).
   const cameFrom = useRef(null);
   useLayoutEffect(() => {
@@ -88,6 +94,7 @@ export default function Layout() {
   useOfflineData();
   useAttachmentQueue();
   useIgnoreStrayDrops();
+  useLaunchRequest();
   // The first page of the day opens on the sunrise.
   useLayoutEffect(openDay, []);
   // How many times the dog has been sent for something to do; 0 when it is at home.
@@ -130,6 +137,9 @@ export default function Layout() {
     setArrived(name);
   }, [name]);
   const main = useRef(null);
+  // The tags opened most come first in the menus.
+  const tag = useTagFilter();
+  useEffect(() => { if (tag && TASK_VIEWS.some((view) => view.path === pathname)) noteTagOpened(tag); }, [tag, pathname]);
 
   const whole = WHOLE.has(pathname);
   // The mountain is a world of its own: the page draws the whole window.
@@ -173,7 +183,7 @@ export default function Layout() {
       {!online && (
         <OfflineStatus
           side="top"
-          className="fixed bottom-[85px] left-3 z-40 h-10 w-10 justify-center rounded-full border border-border-hairline bg-surface-card shadow-pop sm:hidden"
+          className="fixed bottom-[85px] left-3 z-40 h-10 w-10 justify-center rounded-full border border-border-hairline bg-surface-card shadow-pop [.toast-up_&]:bottom-[9.75rem] sm:hidden"
         />
       )}
 
@@ -184,7 +194,7 @@ export default function Layout() {
         className={cn(
           "relative min-w-0 pt-[var(--header-height)] outline-none",
           frame === "land" && "sky lg:ml-[var(--picture)]",
-          frame !== "paper" ? "flex min-h-screen flex-col" : "min-h-screen bg-surface-page pb-32 sm:pb-12 lg:ml-[var(--picture)]",
+          frame !== "paper" ? "flex min-h-screen flex-col" : "min-h-screen bg-surface-page pb-36 sm:pb-12 lg:ml-[var(--picture)]",
         )}
       >
         <div className={cn("mx-auto w-full px-[var(--gutter)]", frame !== "paper" && "flex flex-1 flex-col", PAGE_WIDTH[pathname] || "max-w-4xl lg:mx-0 lg:max-w-[64rem]")}>

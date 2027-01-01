@@ -78,14 +78,23 @@ describe("useCalendarDnd drops", () => {
     expect(result.current.dropPreview).toEqual({ dateStr: "2026-09-24", start: 14 * 60, end: 15 * 60 + 30 });
 
     act(() => result.current.handleDragEnd(event));
-    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { due_date: "2026-09-24", task_time: "2:00PM", task_end_time: "3:30PM" });
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { due_date: "2026-09-24", task_time: "2:00PM", task_end_time: "3:30PM" }, { copy: false });
     expect(result.current.dropPreview).toBeNull();
+  });
+
+  it("asks for a copy when Alt is held", () => {
+    const { result, onMove } = setup();
+    const event = dropEvent(task(), { data: { current: { kind: "day", dateStr: "2026-09-26" } } }, 0);
+    act(() => result.current.handleDragStart({ ...event, activatorEvent: { altKey: true } }));
+    expect(result.current.copying).toBe(true);
+    act(() => result.current.handleDragEnd(event));
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { due_date: "2026-09-26" }, { copy: true });
   });
 
   it("makes a task all-day when dropped on an all-day strip", () => {
     const { result, onMove } = setup();
     act(() => result.current.handleDragEnd(dropEvent(task(), { data: { current: { kind: "allday", dateStr: "2026-09-25" } } }, 0)));
-    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { task_time: "", task_end_time: "", due_date: "2026-09-25" });
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { task_time: "", task_end_time: "", due_date: "2026-09-25" }, { copy: false });
   });
 
   it("never moves a read-only calendar item, in any view", () => {

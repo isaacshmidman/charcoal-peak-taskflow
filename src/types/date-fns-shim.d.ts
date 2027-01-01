@@ -17,6 +17,12 @@ export function endOfYear<DateType extends Date>(date: DateLike<DateType>): Date
 export function format(date: DateInput, formatStr: string, options?: Record<string, unknown>): string;
 export function formatDistanceToNow(date: DateInput, options?: Record<string, unknown>): string;
 export function getDay(date: DateInput): number;
+export function getDaysInMonth(date: DateInput): number;
+export function isWeekend(date: DateInput): boolean;
+export function getWeek(
+  date: DateInput,
+  options?: { weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6; firstWeekContainsDate?: 1 | 4 },
+): number;
 export function isBefore(date: DateInput, dateToCompare: DateInput): boolean;
 export function isSameDay(dateLeft: DateInput, dateRight: DateInput): boolean;
 export function isSameMonth(dateLeft: DateInput, dateRight: DateInput): boolean;

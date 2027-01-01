@@ -23,7 +23,7 @@ vi.mock("@/api/apiClient", () => ({
 
 import { apiClient } from "@/api/apiClient";
 import * as attachmentQueue from "@/lib/attachmentQueue";
-import AttachmentsField, { attachToNewTask, sortPickedFiles } from "./AttachmentsField";
+import AttachmentsField, { attachToNewTask, namePasted, sortPickedFiles } from "./AttachmentsField";
 
 const MB = 1_000_000;
 /** A File of a stated size, without allocating it. */
@@ -71,6 +71,16 @@ beforeEach(() => {
 afterEach(async () => {
   await attachmentQueue._clearAll();
   vi.restoreAllMocks();
+});
+
+describe("namePasted", () => {
+  const now = new Date(2026, 11, 15, 10, 20);
+
+  it("names a nameless picture for when it arrived, and never twice the same", () => {
+    const named = namePasted([file("image.png", 10, "image/png"), file("image.png"), file("plan.pdf")], [], now);
+    expect(named.map((f) => f.name)).toEqual(["Screenshot, Dec 15, 10.20 AM.png", "Screenshot, Dec 15, 10.20 AM (2).png", "plan.pdf"]);
+    expect(named[0].type).toBe("image/png");
+  });
 });
 
 describe("sortPickedFiles", () => {
@@ -160,6 +170,12 @@ describe("AttachmentsField", () => {
       clipboardData: carrying([file("cells.png", 5000, "image/png")], "A1\tB1"),
     });
     expect(names()).toEqual(["Screenshot.png"]);
+  });
+
+  it("a pasted picture with no name of its own is named for when it arrived", () => {
+    renderField();
+    fireEvent.paste(screen.getByTestId("elsewhere"), { clipboardData: carrying([file("image.png", 5000, "image/png")]) });
+    expect(names()[0]).toMatch(/^Screenshot, \w{3} \d+, \d+\.\d\d( [AP]M)?\.png$/);
   });
 
   it("offline, a task that isn't saved yet says so instead of dropping the files later", () => {

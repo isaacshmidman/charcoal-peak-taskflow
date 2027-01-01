@@ -27,7 +27,7 @@ function says(route) {
 /** In the navigation along the top. */
 export function NavClimb() {
   const { route, ready, shown } = useClimb();
-  const { pitch, seconds, left, over, resting } = usePitchClock();
+  const { pitch, seconds, left, over, resting, since } = usePitchClock();
   const here = useLocation().pathname === MOUNTAIN_PATH;
   const singleKeys = usePref("singleKeys") === "on";
   if (!shown && !pitch) return null;
@@ -35,14 +35,14 @@ export function NavClimb() {
     return (
       <Link
         to={climbPath(pitch.taskId)}
-        aria-label={over ? `Time's up: ${pitch.title}` : `Climbing: ${pitch.title}`}
-        title={pitch.title}
+        aria-label={over ? `Time's up: ${pitch.title}` : since ? `${since}: ${pitch.title}` : `Climbing: ${pitch.title}`}
+        title={since ? `${since}: ${pitch.title}` : pitch.title}
         data-testid="nav-climb"
         className={cn("mr-1 flex h-10 shrink-0 items-center gap-1 rounded-full bg-sun-400 px-1.5 text-[15px] font-semibold tabular-nums text-ink-950 outline-none min-[1400px]:pl-2 min-[1400px]:pr-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", over && "motion-safe:animate-pulse")}
       >
         <HikerMark stepping={!resting && !over} className="h-7 w-7" />
         {/* Up to a small laptop the navigation has room for the climber alone. */}
-        <span className="max-[1399px]:sr-only">{over ? "Time" : clockOf(pitch.minutes ? left : seconds)}</span>
+        <span className="max-[1399px]:sr-only">{over ? "Time" : since ? since.replace("Paused since", "Since") : clockOf(pitch.minutes ? left : seconds)}</span>
       </Link>
     );
   }
@@ -70,11 +70,10 @@ export function ClimbDoor({ className, small = false }) {
   if (!shown || !ready || !route.stops.length) return null;
   const done = route.at === route.stops.length;
   const words = done ? "See the view" : route.at ? "Keep climbing" : "Start climbing";
-  return (
+  const door = (
     <Link
       to={TODAY_PATH}
       aria-label={small ? words : undefined}
-      title={small ? `${words}: ${route.name}` : undefined}
       data-testid="climb-door"
       className={cn(
         "group inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hill-5)] text-[15px] font-semibold text-white outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transform-none",
@@ -86,12 +85,14 @@ export function ClimbDoor({ className, small = false }) {
       {!small && words}
     </Link>
   );
+  // Alone, it is a picture: it gets the same quick label as the buttons beside it.
+  return small ? <NavTip label={`${words}: ${route.name}`}>{door}</NavTip> : door;
 }
 
 /** On a phone: along the top edge of the tab bar, which becomes the mountain. */
 export function TabRidge() {
   const { route, shown } = useClimb();
-  const { pitch, seconds, left, over, resting } = usePitchClock();
+  const { pitch, seconds, left, over, resting, since } = usePitchClock();
   const here = useLocation().pathname === MOUNTAIN_PATH;
   if (here || (!shown && !pitch)) return null;
   const total = route.stops.length;
@@ -107,7 +108,7 @@ export function TabRidge() {
       {/* Only the climber can be pressed: the rest of the slope lies over the page. */}
       <Link
         to={pitch ? climbPath(pitch.taskId) : TODAY_PATH}
-        aria-label={pitch ? (over ? `Time's up: ${pitch.title}` : `Climbing: ${pitch.title}`) : says(route)}
+        aria-label={pitch ? (over ? `Time's up: ${pitch.title}` : since ? `${since}: ${pitch.title}` : `Climbing: ${pitch.title}`) : says(route)}
         data-testid="tab-climb"
         className="pointer-events-auto absolute flex items-center gap-0.5 rounded-full px-2 pb-2 pt-1.5 outline-none transition-[left,top] duration-1000 touch-manipulation focus-visible:ring-2 focus-visible:ring-sun-400"
         style={{ left: `clamp(0px, calc(${x}% - 19px), calc(100% - 92px))`, top: `${24 - x * 0.15 - 31}px` }}
@@ -115,7 +116,7 @@ export function TabRidge() {
         <HikerMark className="h-6 w-6 text-white" stepping={Boolean(pitch) && !resting && !over} cheer={total > 0 && route.at === total} />
         {(pitch || total > 0) && (
           <span className={cn("rounded-full px-1.5 py-[3px] text-[11px] font-semibold tabular-nums leading-none", pitch ? "bg-sun-400 text-ink-950" : "bg-[var(--hill-5)] text-white")}>
-            {pitch ? (over ? "Time" : clockOf(pitch.minutes ? left : seconds)) : inMetres(route.climbed)}
+            {pitch ? (over ? "Time" : since ? since.replace("Paused since", "Since") : clockOf(pitch.minutes ? left : seconds)) : inMetres(route.climbed)}
           </span>
         )}
       </Link>

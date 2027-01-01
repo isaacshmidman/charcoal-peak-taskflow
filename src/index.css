@@ -678,3 +678,132 @@ html[data-text-size="large"] {
 html[data-text-size="larger"] {
   font-size-adjust: 0.6;
 }
+
+/* Buttons and fields have a font of the browser's own that says "don't
+   adjust": without this, menus and the calendar's chips stay small. */
+html[data-text-size] :where(button, input, select, textarea, optgroup) {
+  font-size-adjust: inherit;
+}
+
+/* A browser too old for font-size-adjust gets the same typeface drawn
+   larger under a second name (src/styles/zephyrly.css draws it at 108%). */
+@supports not (font-size-adjust: 0.5) {
+  @font-face {
+    font-family: "Jost large";
+    font-weight: 100 900;
+    font-display: swap;
+    size-adjust: 118.8%;
+    src: url("/fonts/jost-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Jost larger";
+    font-weight: 100 900;
+    font-display: swap;
+    size-adjust: 129.6%;
+    src: url("/fonts/jost-latin.woff2") format("woff2");
+  }
+  html[data-text-size="large"] :is(body, .font-sans) {
+    font-family: "Jost large", var(--font-sans);
+  }
+  html[data-text-size="larger"] :is(body, .font-sans) {
+    font-family: "Jost larger", var(--font-sans);
+  }
+}
+
+/* ── Move less (Settings → Appearance) ───────────────────────────
+   What the system's "reduce motion" does (lib/move-less.js answers the
+   code; this is the stylesheet's half). Things are simply where they end
+   up. A spinner still turns: it says something is happening. */
+html[data-motion="less"] *,
+html[data-motion="less"] *::before,
+html[data-motion="less"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion="less"] .animate-spin {
+  animation-duration: 1s !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* ── A setting found by the search in Settings ─────────────────── */
+[data-lit] {
+  background-color: rgb(var(--sun-400-c) / 0.2) !important;
+  box-shadow: inset 0 0 0 2px rgb(var(--sun-500-c));
+  scroll-margin-block: 7rem;
+}
+
+/* ── On paper ─────────────────────────────────────────────────────
+   Printing a list or a note gives plain ink on white: no bar, hills,
+   pictures or buttons. The calendar has its own (pages/calendar/print.css). */
+@media print {
+  body:not(:has([data-calendar-page])),
+  html body:not(:has([data-calendar-page])) [data-frame],
+  body:not(:has([data-calendar-page])) [data-frame] main {
+    background: #fff !important;
+    margin: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    min-height: 0 !important;
+  }
+
+  /* What floats, the navigation, the picture, and every control that only does something. */
+  body:not(:has([data-calendar-page])) > :not(#root),
+  body:not(:has([data-calendar-page])) [data-frame] > :not(main),
+  body:not(:has([data-calendar-page])) main :is(
+    .sky-band, .ds-seg, .richtext-toolbar-row, [role="toolbar"], [role="switch"], [role="separator"],
+    .journal-cover, .journal-ribbon, .journal-wire,
+    .ds-page-head :is(button, input, a:not([href="/Completed"])), .ds-page-head div:has(> [data-search-toggle]),
+    button:not([role="checkbox"]):has(> svg:only-child), a:has(> svg:only-child),
+    svg[preserveAspectRatio], canvas, input[type="search"],
+    [data-testid="company"], [data-testid="stamp"], [data-testid="trail"],
+    [data-testid="day-strip"], [data-testid="day-arc"], [data-print-hide],
+    span[aria-hidden="true"]:has(> svg):not([role="checkbox"] *), .journal-page-end svg
+  ) {
+    display: none !important;
+  }
+
+  body:not(:has([data-calendar-page])) main * {
+    color: #111 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  body:not(:has([data-calendar-page])) main *::before,
+  body:not(:has([data-calendar-page])) main *::after {
+    background: none !important;
+    box-shadow: none !important;
+  }
+  body:not(:has([data-calendar-page])) main .tiptap-prose p.is-editor-empty::before {
+    content: none;
+  }
+  body:not(:has([data-calendar-page])) main [role="checkbox"] {
+    border-color: #555 !important;
+  }
+
+  body:not(:has([data-calendar-page])) main .ds-page-head {
+    position: static !important;
+  }
+
+  /* A note is its open page, all of it; the list of notes stays behind. */
+  .journal:has(.tiptap-prose) .journal-page-start {
+    display: none !important;
+  }
+  .journal,
+  .journal .ds-panes,
+  .journal .journal-page,
+  .journal .journal-page div {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  .journal .journal-page {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+}

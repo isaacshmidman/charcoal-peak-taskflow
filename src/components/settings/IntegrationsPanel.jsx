@@ -213,7 +213,7 @@ export default function IntegrationsPanel() {
     <SettingsSection
       id="calendar-integrations"
       label="Connected calendars"
-      hint="Tasks with a date show up in your calendar, and your calendar's events show up here."
+      hint="Dated tasks go to your calendar, and its events show here."
     >
       <div className="space-y-2.5">
       {offline && (

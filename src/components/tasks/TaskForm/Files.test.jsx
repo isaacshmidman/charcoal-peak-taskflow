@@ -33,11 +33,27 @@ describe("a task's files", () => {
     const shownPicture = () => screen.getByRole("dialog", { name: /png$/ }).querySelector("img")?.getAttribute("alt");
     fireEvent.keyDown(screen.getByRole("button", { name: "Close preview" }), { key: "ArrowRight" });
     expect(shownPicture()).toBe("b.png");
-    fireEvent.click(screen.getByRole("button", { name: "Next picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next file" }));
     expect(shownPicture()).toBe("a.png");
     fireEvent.keyDown(screen.getByRole("button", { name: "Close preview" }), { key: "Escape" });
     expect(screen.queryByRole("button", { name: "Close preview" })).toBeNull();
     expect(closed).not.toHaveBeenCalled();
+  });
+
+  it("goes on by a swipe, and a swipe doesn't close it", async () => {
+    form();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Preview a.png" }))[0]);
+    const viewer = screen.getByRole("dialog", { name: /png$/ });
+    const pointer = (/** @type {string} */ kind, /** @type {number} */ x) => {
+      const event = new Event(kind, { bubbles: true });
+      Object.assign(event, { clientX: x, clientY: 0, isPrimary: true });
+      fireEvent(viewer, event);
+    };
+    pointer("pointerdown", 300);
+    pointer("pointerup", 100);
+    fireEvent.click(viewer);
+    expect(viewer.querySelector("img")?.getAttribute("alt")).toBe("b.png");
+    expect(screen.getByText("2 of 2")).toBeTruthy();
   });
 
   it("a removed file can be brought back, and is only deleted when the message goes", async () => {

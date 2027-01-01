@@ -49,12 +49,39 @@ export function timesUntilEnd(task) {
   return times;
 }
 
-/** The line under Repeat: the rule, the next date, and how many times. @param {Series} task */
+/**
+ * The days a series falls on after the task's own, one step at a time as
+ * ticking would take them.
+ * @param {Series} task
+ * @returns {Date[]}
+ */
+export function nextDays(task, count = 3) {
+  /** @type {Date[]} */
+  const days = [];
+  let due = task.due_date;
+  while (days.length < count) {
+    const next = task.recurrence_end_date
+      ? getNextRecurringDueDate({ ...task, due_date: due })
+      : getNextRecurrenceDate({ ...task, due_date: due });
+    if (!next) break;
+    days.push(next);
+    due = toDateStr(next);
+  }
+  return days;
+}
+
+/** The line under Repeat: the rule, and how many times. @param {Series} task */
 export function repeatLine(task) {
   const rule = task.task_type === "recurring" ? ruleWords(task) : "";
   if (!rule) return "";
-  const next = task.recurrence_end_date ? getNextRecurringDueDate(task) : getNextRecurrenceDate(task);
-  const then = next ? ` Next: ${format(next, "EEE, MMM d")}.` : "";
   const times = timesUntilEnd(task);
-  return `${rule}.${then}${times ? ` ${times} ${times === 1 ? "time" : "times"} in all.` : ""}`;
+  return `${rule}.${times ? ` ${times} ${times === 1 ? "time" : "times"} in all.` : ""}`;
+}
+
+/** The line under that: "Next: Fri, Jan 8 · Fri, Jan 15 · Fri, Jan 22", or "". @param {Series} task */
+export function nextLine(task) {
+  if (task.task_type !== "recurring" || !ruleWords(task)) return "";
+  const now = new Date().getFullYear();
+  const days = nextDays(task).map((day) => format(day, day.getFullYear() > now + 1 || task.recurrence === "yearly" ? "MMM d, yyyy" : "EEE, MMM d"));
+  return days.length ? `Next: ${days.join(" · ")}` : "";
 }

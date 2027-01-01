@@ -23,6 +23,7 @@ const WEEKDAY = `${DAYS.join("|")}|${Object.keys(SHORT_DAYS).join("|")}`;
 const atEnd = (body, lead) => new RegExp(`(?:^|\\s)(?:(${lead})\\s+)?(?:${body})$`, "i");
 
 const TIME = atEnd("(?<h12>1[0-2]|0?[1-9])(?::(?<m12>[0-5]\\d))?\\s?(?<half>am|pm)|(?<h24>[01]\\d|2[0-3]):(?<m24>[0-5]\\d)|(?<word>noon|midnight)", "at");
+const EVERY_WEEKDAY = atEnd("every\\s+week\\s?day", "and");
 const DATE = atEnd(
   [
     "(?<near>today|tomorrow)",
@@ -90,8 +91,9 @@ function takeEnd(text, pattern) {
 /**
  * @param {string} title
  * @param {Date} today
- * @returns {{ title: string, date: string, time: string } | null}  `title` without
- *   the words; `date` "yyyy-MM-dd" or "" (a time alone); `time` "5:00PM" or "".
+ * @returns {{ title: string, date: string, time: string, repeat?: "weekdays" } | null}  `title`
+ *   without the words; `date` "yyyy-MM-dd" or "" (a time alone); `time` "5:00PM" or "".
+ *   `repeat` is there for "every weekday", the one repeat read from words.
  */
 export function parseWhen(title, today) {
   let rest = String(title || "").trimEnd();
@@ -116,10 +118,20 @@ export function parseWhen(title, today) {
     if (date) rest = found.rest;
   };
 
+  let repeats = false;
+  const takeRepeat = () => {
+    const found = takeEnd(rest, EVERY_WEEKDAY);
+    if (!found) return;
+    repeats = true;
+    rest = found.rest;
+  };
+
   takeTime();
+  takeRepeat();
   takeDate();
+  if (!repeats) takeRepeat();
   if (!time) takeTime();
   // Something has to be left to be the task's name.
-  if (!rest || (!date && !time)) return null;
-  return { title: rest, date: date ? format(date, "yyyy-MM-dd") : "", time };
+  if (!rest || (!date && !time && !repeats)) return null;
+  return { title: rest, date: date ? format(date, "yyyy-MM-dd") : "", time, ...(repeats ? { repeat: /** @type {const} */ ("weekdays") } : {}) };
 }

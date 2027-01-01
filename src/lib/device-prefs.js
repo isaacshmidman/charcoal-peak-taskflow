@@ -4,6 +4,7 @@
  * a fixed set of values, and anything else stored reads as the usual one.
  */
 import { useSyncExternalStore } from "react";
+import { heedMoveLess } from "@/lib/move-less";
 
 /** The choices and what each may be; the first is the usual one. */
 const CHOICES = {
@@ -61,7 +62,7 @@ export function writePref(name, value) {
 }
 
 /** The choices the stylesheet reads, as attributes on <html> (index.html sets them before first paint). */
-const ON_THE_PAGE = /** @type {const} */ ([["textSize", "data-text-size"], ["rows", "data-rows"]]);
+const ON_THE_PAGE = /** @type {const} */ ([["textSize", "data-text-size"], ["rows", "data-rows"], ["motion", "data-motion"]]);
 
 function applyPrefs() {
   for (const [name, attribute] of ON_THE_PAGE) {
@@ -73,6 +74,7 @@ function applyPrefs() {
 
 if (typeof window !== "undefined") {
   applyPrefs();
+  heedMoveLess(() => readPref("motion") === "less", CHANGED);
   window.addEventListener(CHANGED, applyPrefs);
   window.addEventListener("storage", applyPrefs);
 }

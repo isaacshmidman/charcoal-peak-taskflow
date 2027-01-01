@@ -17,12 +17,18 @@ import { setGloom } from "@/hooks/useSky";
 import { climbShown, subscribeToClimbShown } from "@/lib/climb/shown";
 import * as sound from "@/lib/climb/sound";
 import { usePitchNotice } from "@/lib/climb/pitch-notice";
+import { useStayAwake } from "@/lib/climb/wake";
 import { partOf } from "@/lib/world/parts";
 import { tellCompany } from "@/components/company/company-news";
 import ExpeditionNews from "./expedition/ExpeditionNews";
+import CampHours from "./CampHours";
 import FinishBurst from "./FinishBurst";
+import OnTheClock from "./OnTheClock";
 
 const Climb = createContext(null);
+const TICK = "[role=checkbox], input[type=checkbox]";
+/** The tick box that was pressed, where it is now (it may be gone a moment later). */
+const tickBox = (from) => from?.closest?.(TICK)?.getBoundingClientRect() || null;
 const NONE = [];
 
 /** @returns {{ route: import("@/lib/climb/metres").Route, ready: boolean, shown: boolean, tasks: any[], priorities: any[], hidden: Set<string>, todayStart: Date }} */
@@ -55,17 +61,20 @@ export function ClimbProvider({ children }) {
 
   // Here, so the end of the clock is told on whatever page you are on.
   usePitchNotice();
+  useStayAwake();
 
   // What is late is the weather, on the mountain and over every page.
   useEffect(() => { if (ready) setGloom(route.late / 7); }, [ready, route.late]);
 
-  // Where the last press was, so the metres can rise from it.
-  const press = useRef({ x: 0, y: 0, at: 0 });
+  // Where the last press was, so the metres can come up beside it.
+  const press = useRef({ box: null, at: 0 });
   useEffect(() => {
-    const onPointer = (e) => { press.current = { x: e.clientX, y: e.clientY, at: Date.now() }; };
+    const onPointer = (e) => { press.current = { box: tickBox(e.target) || { left: e.clientX, right: e.clientX, top: e.clientY, height: 0 }, at: Date.now() }; };
     const onKey = () => {
-      const box = document.activeElement?.getBoundingClientRect?.();
-      press.current = { x: box ? box.left + Math.min(40, box.width / 2) : window.innerWidth / 2, y: box ? box.top : window.innerHeight / 2, at: Date.now() };
+      // A key ticks the row the keyboard is on, so its box is where to look.
+      const on = document.activeElement;
+      const box = tickBox(on) || tickBox(on?.querySelector?.(TICK)) || (on !== document.body && on?.getBoundingClientRect?.());
+      press.current = { box: box || press.current.box, at: Date.now() };
     };
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey, true);
@@ -90,7 +99,7 @@ export function ClimbProvider({ children }) {
     if (metres <= 0) return;
     tellCompany("hooray");
     if (!["climb", "way"].includes(partOf(new URLSearchParams(window.location.search)).part)) sound.ledge();
-    setBurst({ key: Date.now(), x: press.current.x, y: press.current.y, metres, top: route.at === route.stops.length, name: route.name, climbed: route.climbed });
+    setBurst({ key: Date.now(), box: press.current.box, metres, top: route.at === route.stops.length, name: route.name, climbed: route.climbed });
   }, [route, ready, justPressed]);
 
   const value = useMemo(
@@ -100,6 +109,8 @@ export function ClimbProvider({ children }) {
   return (
     <Climb.Provider value={value}>
       {children}
+      <OnTheClock />
+      <CampHours />
       {shown && <ExpeditionNews justPressed={justPressed} />}
       {shown && <FinishBurst burst={burst} onGone={() => setBurst(null)} />}
     </Climb.Provider>

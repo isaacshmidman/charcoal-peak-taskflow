@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zephyrly-v35';
+const CACHE_NAME = 'zephyrly-v36';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -139,12 +139,12 @@ test("ask the dog: it brings what matters most, with why, and it can be done, se
   await expect(page.getByTestId("fetch-why")).toHaveText("It's for today, and it's marked High.");
   await expect(dog).toBeFocused();
 
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Water the plants");
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Finish the slides");
   await expect(page.getByTestId("fetch-why")).toHaveText("It isn't until 2:00 PM, but it could be done early.");
-  await dog.getByRole("button", { name: "Something else" }).click();
+  await dog.getByRole("button", { name: "Another" }).click();
   await expect(dog).toContainText("That's everything there is.");
   await dog.getByRole("button", { name: "Start again" }).click();
   await expect(page.getByTestId("fetch-title")).toHaveText("Call the bank");

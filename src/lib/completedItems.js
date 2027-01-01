@@ -126,7 +126,8 @@ export function sortCompletedItems(items, sorts, priorityOrderMap, calendarIndex
  *   priorityOrderMap?: Record<string, number>,
  *   hiddenCalendars?: Set<string>,
  *   calendarIndexByKey?: Map<string, number>,
- * }} options
+ *   keep?: (task: TaskRecord) => boolean,
+ * }} options  `keep` narrows to what the page shows (one tag's tasks).
  * @returns {CompletedItem[]}
  */
 export function buildCompletedItems({
@@ -136,13 +137,16 @@ export function buildCompletedItems({
   priorityOrderMap = {},
   hiddenCalendars,
   calendarIndexByKey,
+  keep,
 } = {}) {
-  /** @type {CompletedTaskItem[]} */
   // Searched with the parts still in the list, so a task is found by them too.
-  const completedTasks = searchTasks(tasks, search)
-    .filter((task) => task.status === "done" && !task.parent_id && task.id)
+  const listed = (/** @type {TaskRecord} */ task) => task.status === "done" && !task.parent_id && !!task.id
     // Drop tasks belonging to user-hidden calendars (Settings → Calendar order).
-    .filter((task) => !hiddenCalendars || !hiddenCalendars.has(calendarKeyForTask(task)))
+    && (!hiddenCalendars || !hiddenCalendars.has(calendarKeyForTask(task)))
+    && (!keep || keep(task));
+  /** @type {CompletedTaskItem[]} */
+  const completedTasks = searchTasks(tasks, search, search.trim() ? tasks.filter(listed) : undefined)
+    .filter(listed)
     .map((task) => buildCompletedTaskItem(/** @type {TaskRecord & { id: string }} */ (task)));
 
   return sortCompletedItems(completedTasks, sorts, priorityOrderMap, calendarIndexByKey);

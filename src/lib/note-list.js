@@ -1,17 +1,26 @@
 // @ts-check
 /**
- * @file The journal's list: what order it is in (kept on this device), what
- * a row says about a note, what a search found in it, and whether there is
- * anything in it at all.
+ * @file The journal's list: what order it is in (kept on this device), which
+ * notes it shows, what a row says about one, what a search found in it, and
+ * whether there is anything in it at all.
  */
 import { useState } from "react";
-import { activeSchedule, schedulePreview, scheduleSearchText } from "@/lib/schedule";
+import { activeSchedule, scheduleSearchText } from "@/lib/schedule";
+import { sayPreview } from "@/lib/schedule-words";
 
 export const NOTE_ORDERS = [
   { id: "changed", label: "Last changed" },
-  { id: "begun", label: "Date begun" },
-  { id: "title", label: "Title" },
+  { id: "begun", label: "Newest" },
+  { id: "title", label: "Name" },
 ];
+export const NOTE_SHOWS = [
+  { id: "all", label: "All notes", banner: "", empty: "" },
+  { id: "scheduled", label: "With a schedule", banner: "Only with a schedule", empty: "No notes have a schedule." },
+  { id: "pinned", label: "Pinned", banner: "Only pinned", empty: "Nothing is pinned." },
+];
+
+/** @param {any} note @param {string} show  one of NOTE_SHOWS */
+export const noteShown = (note, show) => (show === "scheduled" ? Boolean(activeSchedule(note)) : show === "pinned" ? Boolean(note.pinned) : true);
 const ORDER_KEY = "notesOrder";
 
 /** @returns {[string, (order: string) => void]} */
@@ -64,7 +73,7 @@ const wordsOf = (/** @type {any} */ note) => scheduleSearchText(activeSchedule(n
 /** @param {any} note @param {string} search */
 export function noteMatches(note, search) {
   const q = search.trim().toLowerCase();
-  return !q || [note.title, note.content_text, wordsOf(note)].some((text) => (text || "").toLowerCase().includes(q));
+  return !q || [note.title, note.content_text, wordsOf(note), (note.tags || []).join(" ")].some((text) => (text || "").toLowerCase().includes(q));
 }
 
 /**
@@ -89,7 +98,7 @@ export function foundAround(note, search) {
 /** How a note begins, for its row; "" when there is only a title. @param {any} note */
 export function previewOf(note) {
   const schedule = activeSchedule(note);
-  if (schedule) return schedulePreview(schedule);
+  if (schedule) return sayPreview(schedule);
   const line = (note.content_text || "").split("\n").find((/** @type {string} */ l) => l.trim());
   return (line || "").trim().slice(0, 120);
 }

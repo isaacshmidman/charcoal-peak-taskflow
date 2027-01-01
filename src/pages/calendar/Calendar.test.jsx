@@ -125,7 +125,11 @@ describe("on the calendar", () => {
     const chip = await screen.findByTitle("Christmas");
     fireEvent.pointerDown(chip, { clientX: 0, clientY: 0 });
     fireEvent(chip, new MouseEvent("pointermove", { bubbles: true, clientX: 30, clientY: 0 }));
-    expect(showDeleteToast).toHaveBeenCalledWith({ label: "Holidays can’t be changed from here", hideUndo: true });
+    expect(showDeleteToast).toHaveBeenCalledWith(expect.objectContaining({
+      label: "Move it in Google Calendar (Holidays)",
+      hideUndo: true,
+      action: expect.objectContaining({ label: "Open it there" }),
+    }));
     fireEvent.click(chip);
     expect(screen.queryByTestId("form")).toBeNull();
   });
@@ -134,12 +138,56 @@ describe("on the calendar", () => {
     mocks.tasks = [task(), task({ id: "w", title: "Review", source_calendar_id: "w", source_provider: "google", source_calendar_name: "Work" })];
     visit("/Calendar?view=month");
     await screen.findByTitle("Review");
-    fireEvent.keyDown(screen.getByRole("button", { name: "Show / hide calendars" }), { key: "Enter" });
+    press("Shown on the calendar");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Only my tasks" }));
     expect(screen.queryByTitle("Review")).toBeNull();
     expect(screen.getByText("1 task, 1 calendar hidden")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Only my tasks" }));
     expect(screen.getByTitle("Review")).toBeTruthy();
+  });
+
+  it("hides a tag's days and finished things, and keeps them hidden", async () => {
+    mocks.tasks = [task({ tags: ["work"] }), task({ id: "h", title: "Paint", tags: ["work", "home"] }), task({ id: "d", title: "Filed", status: "done" })];
+    visit("/Calendar?view=month");
+    await screen.findByTitle("Standup");
+    press("Shown on the calendar");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Show tag work" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Finished tasks" }));
+    // One with another tag still shown stays.
+    expect(screen.queryByTitle("Standup")).toBeNull();
+    expect(screen.queryByTitle("Filed")).toBeNull();
+    expect(screen.getByTitle("Paint")).toBeTruthy();
+    cleanup();
+    visit("/Calendar?view=month");
+    await screen.findByTitle("Paint");
+    expect(screen.queryByTitle("Standup")).toBeNull();
+    expect(screen.getByText("1 task, 1 tag hidden, finished hidden")).toBeTruthy();
+  });
+
+  it("leads to connecting a calendar from what is shown", async () => {
+    visit("/Calendar?view=month");
+    press("Shown on the calendar");
+    expect((await screen.findByRole("link", { name: "Connect a calendar" })).getAttribute("href")).toContain("calendars");
+  });
+
+  it("puts a week number at each week once asked to", async () => {
+    visit("/Calendar?view=month");
+    expect(screen.queryByTestId("calendar-week-number")).toBeNull();
+    press("Shown on the calendar");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Week numbers" }));
+    expect(screen.getAllByTestId("calendar-week-number")[0].textContent).toBe("Week 49");
+  });
+
+  it("is one stop of Tab to a month in the year, moved through with the arrows", () => {
+    visit("/Calendar?view=year");
+    const first = screen.getByRole("button", { name: /^Thursday, January 1($|,)/ });
+    expect(first.tabIndex).toBe(0);
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement.getAttribute("aria-label")).toMatch(/^Thursday, January 8/);
+    fireEvent.keyDown(document.activeElement, { key: "ArrowLeft" });
+    expect(document.activeElement.getAttribute("aria-label")).toMatch(/^Wednesday, January 7/);
+    expect(where.search).toBe("?view=year");
   });
 
   it("calls a day free only when the answer is in and nothing is on it", async () => {

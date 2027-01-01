@@ -80,3 +80,18 @@ describe("ReminderField", () => {
     expect(onTurnOn).toHaveBeenCalled();
   });
 });
+
+describe("the reminder used last", () => {
+  it("is offered first, and remembered when chosen", async () => {
+    window.localStorage.setItem("lastReminder", JSON.stringify({ timed: "before:10" }));
+    const seen = vi.fn();
+    render(<Harness initial={{ task_time: "9:00AM", reminder: "" }} onForm={seen} />);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Reminder" }), { key: "ArrowDown" });
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toBe("10 minutes before, as last time");
+    expect(options.filter((o) => o.textContent.startsWith("10 minutes"))).toHaveLength(1);
+    fireEvent.keyDown(options[0], { key: "Enter" });
+    await waitFor(() => expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ reminder: "before:10" })));
+    window.localStorage.clear();
+  });
+});

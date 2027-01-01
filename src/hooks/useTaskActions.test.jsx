@@ -18,7 +18,10 @@ vi.mock("@/api/apiClient", () => ({
   },
 }));
 vi.mock("@/lib/offlineCache", () => ({ isOnline: () => true }));
-vi.mock("@/lib/offlineEntityRegistry", () => ({ TaskOffline: { queueMutation: vi.fn(), dequeueCreate: vi.fn(), updateQueuedCreate: vi.fn() } }));
+vi.mock("@/lib/offlineEntityRegistry", () => ({ TaskOffline: { queueMutation: vi.fn(), dequeueCreate: vi.fn(), updateQueuedCreate: vi.fn() },
+  // Saved tags, for many.tag (hooks/useKeepTags.js).
+  getOfflineEntityHandle: () => ({ def: { cacheKey: "savedTags" } }),
+}));
 vi.mock("@/hooks/useDeletedTasks", () => ({ useDeletedTasks: () => ({ recordDeletion: vi.fn(async () => "rec"), permanentlyDelete: vi.fn() }) }));
 
 import { useTaskActions } from "./useTaskActions";
@@ -51,7 +54,7 @@ describe("useTaskActions", () => {
     await act(() => actions().toggleDone(series));
     const copy = all().find((t) => t.task_type === "one_time" && !t.parent_id);
     expect(copy).toMatchObject({ status: "done", task_end_time: "10:00AM", reminder: "none", description_json: "{}" });
-    expect(last().label).toBe("Done: “Water plants”. Next one is Tue, Mar 2. 1 part still open");
+    expect(last().label).toBe("Done. Next on Tue, Mar 2. 1 part still open");
 
     await act(() => last().onUndo());
     expect(all().map(strip)).toEqual(before);
@@ -110,5 +113,45 @@ describe("useTaskActions", () => {
     await act(async () => actions().toggleDone(plain));
     expect(task("p1")).toMatchObject({ status: "todo", completed_at: "" });
     expect(last().label).toBe("Open again: “Pack the kitchen”");
+  });
+
+  it("moves the dated open parts as far as their task, with one Undo for all", async () => {
+    const parts = [
+      { ...part("open", "todo", "p1"), due_date: "2027-02-27" },
+      part("undated", "todo", "p1"),
+      { ...part("done", "done", "p1"), due_date: "2027-02-27" },
+    ];
+    const { actions, task, all } = setup([plain, ...parts]);
+    await act(async () => actions().moveDate(plain, "2027-03-04"));
+    expect([task("open").due_date, task("done").due_date, task("undated").due_date]).toEqual(["2027-03-02", "2027-02-27", undefined]);
+    expect(last().label).toBe("Moved “Pack the kitchen” to Thu, Mar 4, and 1 part with it");
+    await act(() => last().onUndo());
+    expect(all().map(strip)).toEqual([plain, ...parts]);
+  });
+
+  it("adds a pasted list of parts in order, and one Undo takes them all", async () => {
+    const { actions, all } = setup([plain]);
+    await act(() => actions().addPart(plain, ["Boxes", "Tape", "Pens"]));
+    expect(all().filter((t) => t.parent_id === "p1").map((t) => [t.title, t.order]).sort((a, b) => a[1] - b[1]))
+      .toEqual([["Boxes", 0], ["Tape", 1], ["Pens", 2]]);
+    expect(last().label).toBe("Added 3 subtasks");
+    await act(() => last().onUndo());
+    expect(all().map((t) => t.id)).toEqual(["p1"]);
+  });
+
+  it("makes a part its own task and takes that back, and copies a task with its parts", async () => {
+    const child = { ...part("child", "done", "p1"), due_date: "2027-03-02" };
+    const { actions, task, all } = setup([plain, child]);
+    await act(async () => actions().makeOwn(child));
+    expect(task("child").parent_id).toBe("");
+    await act(() => last().onUndo());
+    expect(task("child").parent_id).toBe("p1");
+
+    await act(() => actions().copy(plain));
+    const twin = all().find((t) => t.title === plain.title && t.id !== "p1");
+    expect(twin).toMatchObject({ status: "todo", due_date: "2027-03-01" });
+    expect(all().filter((t) => t.parent_id === twin.id)).toMatchObject([{ title: "child", status: "todo" }]);
+    await act(() => last().onUndo());
+    expect(all().map((t) => t.id).sort()).toEqual(["child", "p1"]);
   });
 });

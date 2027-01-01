@@ -4,7 +4,8 @@
  * reload, a bookmark or a link opens the same one. Beside the list (a wide
  * screen) some note is always open and choosing another replaces the entry.
  * On a phone the list and a note are two places: opening one is a step, and
- * Back returns to the list.
+ * Back returns to the list. Following a link from one note to another is a
+ * step everywhere, so Back returns to the note that led there.
  */
 import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -52,6 +53,10 @@ export function useOpenNote({ notes, fallback, ready, roomy }) {
     const step = !roomy && !wanted;
     write(id, { replace: !step, state: step ? { noteStep: true } : state });
   };
+  /** Go where a link in the open note leads. */
+  const follow = (/** @type {string} */ id) => {
+    if (id !== wanted) write(id, { replace: false, state: { ...state, noteStep: false } });
+  };
   /** Back to the list, on a phone. */
   const close = () => {
     last.current = null;
@@ -59,5 +64,5 @@ export function useOpenNote({ notes, fallback, ready, roomy }) {
     else write(null, { replace: true, state });
   };
 
-  return { openNote, open, close };
+  return { openNote, open, close, follow };
 }

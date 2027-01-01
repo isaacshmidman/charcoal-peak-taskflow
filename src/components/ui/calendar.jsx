@@ -12,12 +12,10 @@ import { useWeekStart } from "@/lib/device-prefs"
  * The pop-up month for picking a date.
  *
  * Two marks, and they never compete:
- *   - the day you PICKED is the only filled one (ink in the light, sun in
- *     the dark), and it keeps that fill on hover and focus;
- *   - TODAY is a small sun dot under its number. Not a fill — a filled
- *     today next to a filled pick is two highlights in two colours, and
- *     on the day that is both, the two styles used to fight over the
- *     background and the text colour.
+ *   - the day you PICKED is the only filled one (ink, as one picked out of a
+ *     few is everywhere), and it keeps that fill on hover and focus;
+ *   - TODAY is a small sun dot under its number. Not a fill: two filled
+ *     days in two colours read as two selections.
  *
  * @param {CalendarProps} props
  */
@@ -61,9 +59,9 @@ function Calendar({
         day: "relative inline-flex h-9 w-9 items-center justify-center rounded-lg p-0 text-sm tabular-nums transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40",
         day_range_start: "day-range-start",
         day_range_end: "day-range-end",
-        day_selected: "!bg-primary !text-primary-foreground font-semibold",
+        day_selected: "!bg-chosen !text-chosen-foreground font-semibold",
         day_today:
-          "font-semibold after:absolute after:bottom-[5px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-sun-500 aria-selected:after:bg-sun-400 dark:after:bg-sun-400 dark:aria-selected:after:bg-ink-900",
+          "font-semibold after:absolute after:bottom-[5px] after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-sun-500 aria-selected:after:bg-sun-400 dark:after:bg-sun-400",
         day_outside: "day-outside text-ink-400 dark:text-ink-500",
         day_disabled: "text-ink-400 dark:text-ink-500 opacity-50",
         day_range_middle: "!bg-transparent !text-ink-900 dark:!text-ink-100 !font-normal",

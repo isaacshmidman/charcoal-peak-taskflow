@@ -3,8 +3,9 @@
  * @file "What next?", answered by the dog. Asked (a press on the dog on
  * any page, `f`, or from search), it runs in along a hill that comes up at
  * the foot of the window with one task in its mouth, and says why that one
- * (lib/climb/fetch.js). Do it, open it, take it to the wall, or send the
- * dog for something else, something quick, or say "Not today".
+ * (lib/climb/fetch.js). Do it, open it, take it to the wall, send the dog
+ * for another or for something small, or say "Not today". One sent away
+ * twice in a day stays at home until tomorrow.
  *
  * It lies over the page without closing it off: nothing behind it stops
  * working, and Escape puts it away.
@@ -26,7 +27,7 @@ import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { skyNow } from "@/hooks/useSky";
-import { findsFor, isQuick, notToday, setNotToday } from "@/lib/climb/fetch";
+import { findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "@/lib/climb/fetch";
 import { toDateStr } from "@/lib/dates";
 import { dogName, useLook } from "@/lib/climb/look";
 import * as sound from "@/lib/climb/sound";
@@ -53,8 +54,8 @@ export default function Fetch({ asked, onDone }) {
   const [here, setHere] = useState(false);
 
   const today = toDateStr(todayStart);
-  // Asked for something short, and there was nothing of the kind.
-  const [noQuick, setNoQuick] = useState(false);
+  // Asked for something small, and there was nothing of the kind.
+  const [noSmall, setNoSmall] = useState(false);
 
   const finds = useMemo(
     () => findsFor({ tasks, priorities, hiddenCalendars: hidden, todayStart, minutes: skyNow().real, skip: notToday(today) }),
@@ -63,14 +64,20 @@ export default function Fetch({ asked, onDone }) {
     [tasks, priorities, hidden, todayStart, asked],
   );
 
-  const fetch = useCallback((without, fits = () => true) => {
-    const find = finds.find(({ task }) => !without.has(task.id) && fits(task)) || null;
-    setNoQuick(false);
+  /** The best one still to be had, that fits. */
+  const next = useCallback((without, fits = () => true) => {
+    const enough = sentEnough(today);
+    return finds.find(({ task }) => !enough.has(task.id) && !without.has(task.id) && fits(task)) || null;
+  }, [finds, today]);
+
+  const fetch = useCallback((without, fits) => {
+    const find = next(without, fits);
+    setNoSmall(false);
     setPassed(without);
     setHere(false);
     scene.run(Boolean(find), () => { setBrought(find); setHere(true); sound.yip(); });
     redraw.current();
-  }, [finds, scene, redraw]);
+  }, [next, scene, redraw]);
 
   useEffect(() => {
     tellCompany("out");
@@ -96,18 +103,23 @@ export default function Fetch({ asked, onDone }) {
   // Finished somewhere else in the meantime.
   const gone = here && task && !finds.some((find) => find.task.id === task.id);
   const past = () => new Set([...passed, ...(task ? [task.id] : [])]);
-  const again = () => fetch(past());
-  const quickly = () => {
+  const again = () => {
+    sendAway(today, task.id);
+    fetch(past());
+  };
+  const small = () => {
     const fits = (other) => isQuick(other, tasks);
     const without = past();
-    if (finds.some((find) => !without.has(find.task.id) && fits(find.task))) fetch(without, fits);
-    else setNoQuick(true);
+    // With nothing of the kind, this one stays, and isn't counted as sent away.
+    if (!next(without, fits)) { setNoSmall(true); return; }
+    sendAway(today, task.id);
+    fetch(without, fits);
   };
   /** Dated tomorrow, and off the dog's list until then, so it doesn't come straight back. */
   const putOff = () => {
     setNotToday(today, task.id);
     actions.moveDate(task, toDateStr(addDays(todayStart, 1)));
-    again();
+    fetch(past());
   };
 
   return (
@@ -134,9 +146,9 @@ export default function Fetch({ asked, onDone }) {
             <>
               <p className="min-w-0 flex-1 pt-1">
                 <span className="block text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50">{gone ? "Good. That one's done." : passed.size ? "That's everything there is." : "Nothing left to fetch."}</span>
-                <span className="block text-[15px] text-ink-200">{gone ? `${name} would go again.` : passed.size ? "It could start again from the first." : "Clear skies. Go and throw a stick."}</span>
+                <span className="block text-[15px] text-ink-200">{gone ? `${name} would go again.` : next(new Set()) ? (passed.size ? "It could start again from the first." : "Clear skies. Go and throw a stick.") : finds.length ? "What you've sent back twice can be fetched again tomorrow." : "Clear skies. Go and throw a stick."}</span>
               </p>
-              {(gone || passed.size > 0) && <Button type="button" className="h-10 px-5" onClick={() => fetch(new Set())}>{gone ? "What's next?" : "Start again"}</Button>}
+              {next(new Set()) && (gone || passed.size > 0) && <Button type="button" className="h-10 px-5" onClick={() => fetch(new Set())}>{gone ? "What's next?" : "Start again"}</Button>}
             </>
           ) : (
             <>
@@ -148,13 +160,13 @@ export default function Fetch({ asked, onDone }) {
                     <Flag priority={priorities.find((p) => p.id === task.priority_id)} />
                   </p>
                   <p className="text-[15px] text-ink-200" data-testid="fetch-why">{brought.why}</p>
-                  {noQuick && <p className="text-[15px] text-ink-300">Nothing quick to fetch just now.</p>}
+                  {noSmall && <p className="text-[15px] text-ink-300">Nothing small to fetch just now.</p>}
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2 sm:max-w-[22rem] sm:justify-end lg:max-w-none">
                 <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(climbPath(task.id)); }}>Do it now</Button>
-                <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Something else</Button>
-                <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={quickly}>Something quick</Button>
+                <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Another</Button>
+                <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={small}>Something small</Button>
                 {/* One dated further off is left where it is. */}
                 {(!task.due_date || task.due_date <= today) && <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={putOff}>Not today</Button>}
               </div>

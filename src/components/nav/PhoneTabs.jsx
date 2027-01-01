@@ -4,7 +4,8 @@
  * every icon. The first three places in the person's order get a tab,
  * adding sits in the middle under the thumb, and More holds the rest:
  * search, the other places, tags, Recently deleted and Settings, as a
- * small landscape standing on the bar.
+ * small landscape standing on the bar. The place you're already on goes to
+ * the top of its page; pressed again there, it opens that page's search.
  *
  * The bar is 73px tall (8 + 44 + 20 + the hairline). Pages that fill the
  * screen exactly (the board, Notes, the calendar) subtract that number,
@@ -25,6 +26,9 @@ import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { TabRidge } from "@/components/climb/MiniClimb";
 import { cn } from "@/lib/utils";
+import { orderTags } from "@/lib/tag-order";
+import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { useWordsUnder } from "@/components/nav/useWordsUnder";
 
 /** How many places get a tab of their own. */
 const TABS = 3;
@@ -97,12 +101,17 @@ function AddButton({ onAdd, addLabel, onAddNote }) {
   );
 }
 
-/** The climber on the bar, faded while the page scrolls so the words under him can be read. */
+/**
+ * The climber on the bar. He fades while the page scrolls, and at rest he
+ * steps out of sight wherever he would stand on words.
+ */
 function Climber() {
   const { pathname, search } = useLocation();
   // An open note has its writing tools where he would stand.
   const covering = pathname === "/Notes" && new URLSearchParams(search).has("note");
   const [scrolling, setScrolling] = useState(false);
+  const stand = useRef(null);
+  const onWords = useWordsUnder(stand, '[data-testid="tab-climb"]', `${pathname}${search}`);
   useEffect(() => {
     let timer = 0;
     const moved = () => {
@@ -118,7 +127,14 @@ function Climber() {
   }, []);
   if (covering) return null;
   return (
-    <div className={cn("transition-opacity duration-200", scrolling && "opacity-20")}>
+    <div
+      ref={stand}
+      className={cn(
+        "transition-opacity duration-200 [&_a]:transition-opacity",
+        scrolling && "opacity-20",
+        onWords && "[&_a:not(:focus-visible)]:!pointer-events-none [&_a:not(:focus-visible)]:opacity-0",
+      )}
+    >
       <TabRidge />
     </div>
   );
@@ -166,10 +182,17 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
   // Going anywhere closes More, and so does Back.
   useEffect(() => { setMoreOpen(false); }, [pathname, search]);
   useBackCloses(moreOpen, () => setMoreOpen(false));
-  // Pressing the place you're already in goes to the top of its page.
-  const pressPlace = (item, on) => (e) => {
+  // Pressing the place you're already in goes to the top of its page, and
+  // at the top already, to its search. `wait` lets a sheet over it close.
+  const pressPlace = (item, on, wait = 0) => (e) => {
     // From an open note, Notes is the way back to the list.
-    if (on && !(item.path === "/Notes" && new URLSearchParams(search).has("note"))) toTop(e);
+    if (!on || (item.path === "/Notes" && new URLSearchParams(search).has("note"))) return;
+    const atTop = window.scrollY < 4;
+    toTop(e);
+    if (!atTop) return;
+    const find = () => emitShortcut(SHORTCUT_EVENTS.search);
+    if (wait) setTimeout(find, wait);
+    else find();
   };
 
   const current = navRouteFor(pathname);
@@ -250,7 +273,7 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
                       key={item.path}
                       to={item.to}
                       // As with a tab: the place you're already in goes to its top.
-                      onClick={(e) => { if (on) setMoreOpen(false); pressPlace(item, on)(e); }}
+                      onClick={(e) => { if (on) setMoreOpen(false); pressPlace(item, on, 50)(e); }}
                       aria-label={item.label}
                       className={cn(moreRow, on && moreOn)}
                     >
@@ -262,11 +285,12 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
                 })}
               </MoreHill>
             )}
-            {showTags && counts.tags.length > 0 && (
+            {showTags && (
               <MoreHill on={3} seed={22} trees={7}>
                 <p className="px-3 pb-0.5 text-[15px] font-medium text-ink-200">Tags</p>
+                {counts.tags.length === 0 && <p className="px-3 py-1 text-[15px] leading-5 text-ink-200">Type # in a task's title to make your first tag</p>}
                 <div className="grid grid-cols-2 gap-x-2">
-                  {counts.tags.slice(0, TAGS_SHOWN).map(({ tag: name, count }) => (
+                  {orderTags(counts.tags).slice(0, TAGS_SHOWN).map(({ tag: name, count }) => (
                     <Link
                       key={name}
                       to={taskPagePath(tagsTo, name)}

@@ -155,6 +155,7 @@ export function useDeleteWithUndo(deleteTask, createTask) {
 
     showDeleteToast({
       label,
+      undone: `“${truncateToastTitle(task.title || "Untitled task")}” is back`,
       onUndo: () => restoreDeletionSnapshots([deletion], { createTask, permanentlyDelete }),
     });
 
@@ -176,6 +177,7 @@ export function useDeleteWithUndo(deleteTask, createTask) {
     const defaultLabel = formatDeleteLabel({ scenario: "task_bulk", count: tasks.length });
     showDeleteToast({
       label: label || defaultLabel,
+      undone: tasks.length === 1 ? `“${truncateToastTitle(tasks[0].title || "Untitled task")}” is back` : `${tasks.length} tasks are back`,
       onUndo: () => restoreDeletionSnapshots(deletions, { createTask, permanentlyDelete }),
     });
 

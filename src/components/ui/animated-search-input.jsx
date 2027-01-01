@@ -44,7 +44,10 @@ export function AnimatedSearchInput({ open, value, onChange, onClose, placeholde
   useEffect(() => {
     if (open && !inputRef.current?.value) inputRef.current?.focus();
   }, [open]);
-  useShortcutEvent(SHORTCUT_EVENTS.search, () => { if (open) inputRef.current?.focus(); });
+  // "/" takes the caret at once, while the key is still being handled, open
+  // or not: waiting for the box to open would lose the letters typed fast
+  // after it (and hand them to the other shortcuts).
+  useShortcutEvent(SHORTCUT_EVENTS.search, () => inputRef.current?.focus({ preventScroll: true }));
 
   useEffect(() => {
     if (!open || value) return undefined;

@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * @file Settings → Signed-in devices: every place this account is signed
- * in, newest first, with this one marked. Sign one out, or everywhere
+ * in, this one first and marked, then newest first. Sign one out, or everywhere
  * else — what to do after losing a phone or signing in on a shared
  * computer. AI apps have their own list (Connected apps).
  */
@@ -10,7 +10,7 @@ import { Laptop, Smartphone } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { settingsHint, settingsTag } from "./parts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,17 +23,25 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-/** "Active now", "Active 5 minutes ago", "Active on 28 Sep" */
+/** "Active now", "Active 5 minutes ago", "Active 3 days ago" */
 export function activeLabel(iso, now = Date.now()) {
   const minutes = Math.round((now - Date.parse(iso)) / 60_000);
   if (minutes < 15) return "Active now";
-  if (minutes < 60) return `Active ${minutes} minutes ago`;
+  const ago = (n, word) => `Active ${n} ${word}${n === 1 ? "" : "s"} ago`;
+  if (minutes < 60) return ago(minutes, "minute");
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `Active ${hours} hour${hours === 1 ? "" : "s"} ago`;
-  return `Active on ${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  if (hours < 24) return ago(hours, "hour");
+  const days = Math.round(hours / 24);
+  if (days < 14) return ago(days, "day");
+  if (days < 60) return ago(Math.round(days / 7), "week");
+  return ago(Math.round(days / 30), "month");
 }
 
-const signedInOn = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** "Fri, Dec 18", with the year when it isn't this one. */
+const signedInOn = (iso) => {
+  const when = new Date(iso);
+  return when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(when.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+};
 
 export default function SessionsSection() {
   const online = useOnlineStatus();
@@ -79,42 +87,40 @@ export default function SessionsSection() {
   };
 
   if (!online) {
-    return <p className="text-xs text-ink-500 dark:text-ink-400">Signed-in devices need a connection.</p>;
+    return <p className="text-sm text-ink-500 dark:text-ink-400">Signed-in devices need a connection.</p>;
   }
 
   const others = (sessions || []).filter((s) => !s.current);
+  // This one first; the rest as the server sends them, newest first.
+  const listed = [...(sessions || []).filter((s) => s.current), ...others];
 
   return (
-    <div className="space-y-4" data-testid="sessions-section">
-      <p className="text-xs leading-5 text-ink-500 dark:text-ink-400">
-        Everywhere your account is signed in. If you don’t recognise one, sign it out: it has to sign in with Google again to
-        get back in.
-      </p>
+    <div id="set-devices" className="space-y-4" data-testid="sessions-section">
+      <p className={settingsHint}>Don’t recognise one? Sign it out.</p>
       {error && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
       {sessions === null && !error ? (
-        <p className="text-xs text-ink-400 dark:text-ink-500">Loading…</p>
+        <p className="text-sm text-ink-500 dark:text-ink-400">Loading…</p>
       ) : (
-        <Card className="divide-y divide-ink-100 dark:divide-night-line">
-          {(sessions || []).map((session) => {
+        <ul className="ds-list">
+          {listed.map((session) => {
             const Icon = /iPhone|Android|iPad/.test(session.device) ? Smartphone : Laptop;
             return (
-              <div key={session.id} className="flex items-center gap-3 px-4 py-3" data-testid="session-row">
-                <Icon className="h-4 w-4 shrink-0 text-ink-400 dark:text-ink-500" />
+              <li key={session.id} className="flex items-center gap-3 px-4 py-3" data-testid="session-row">
+                <Icon className="h-5 w-5 shrink-0 text-ink-500 dark:text-ink-400" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
+                  <p className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-ink-900 dark:text-ink-100">
                     {session.device}
-                    {session.current && (
-                      <span className="ml-2 rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-600 dark:bg-night-raised dark:text-ink-300">
-                        This device
-                      </span>
-                    )}
+                    {session.current && <span className={settingsTag}>This device</span>}
                   </p>
-                  <p className="truncate text-xs text-ink-400 dark:text-ink-500">
-                    {session.current ? "Active now" : activeLabel(session.last_active_at)} · Signed in {signedInOn(session.signed_in_at)}
+                  <p className="text-sm text-ink-600 dark:text-ink-300">
+                    {session.current ? "Active now" : activeLabel(session.last_active_at)}
+                  </p>
+                  <p className="text-sm text-ink-500 dark:text-ink-400">
+                    Signed in {signedInOn(session.signed_in_at)}
                     {session.ip_address ? ` · ${session.ip_address}` : ""}
                   </p>
                 </div>
@@ -123,15 +129,15 @@ export default function SessionsSection() {
                     Sign out
                   </Button>
                 )}
-              </div>
+              </li>
             );
           })}
-        </Card>
+        </ul>
       )}
       {others.length > 0 && (
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button type="button" variant="outline" disabled={busy} className="w-full" data-testid="sign-out-others">
+            <Button type="button" variant="outline" disabled={busy} className="w-full" id="set-sign-out-others" data-testid="sign-out-others">
               Sign out everywhere else
             </Button>
           </AlertDialogTrigger>

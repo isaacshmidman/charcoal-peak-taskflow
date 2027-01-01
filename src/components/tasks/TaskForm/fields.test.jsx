@@ -63,14 +63,30 @@ describe("TagsField", () => {
   });
 
   it("Enter picks from the list only after typing or an arrow key", () => {
-    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved, usage: { work: 3 } }} />);
+    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved, lastUsed: { work: "2026-12-15T10:00:00Z", errands: "2026-12-01T10:00:00Z" } }} />);
     fireEvent.focus(box());
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(latest.tags).toEqual([]);
-    // The list starts with the tag used most.
+    // The list starts with the tag used last.
     fireEvent.keyDown(box(), { key: "ArrowDown" });
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(latest.tags).toEqual(["work"]);
+  });
+
+  it("Tab takes the tag being typed and stays; with nothing typed it moves on", () => {
+    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved }} />);
+    fireEvent.focus(box());
+    expect(fireEvent.keyDown(box(), { key: "Tab" })).toBe(true);
+    type("wor");
+    expect(fireEvent.keyDown(box(), { key: "Tab" })).toBe(false);
+    expect(latest.tags).toEqual(["work"]);
+  });
+
+  it("a comma takes what is before it, however it arrives", () => {
+    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved }} />);
+    type("post, bank,");
+    expect(latest.tags).toEqual(["post", "bank"]);
+    expect(box()).toHaveProperty("value", "");
   });
 
   it("shows a few of many tags and says how many more", () => {
@@ -139,18 +155,15 @@ describe("friendlyDate", () => {
 });
 
 describe("the date picker", () => {
-  // The bug this guards: today and the picked day were both FILLED, in two
-  // colours, and on the day that was both the two styles fought over the
-  // background and the text colour.
-  it("fills only the picked day; today is a dot, not a fill", () => {
+  // The bug this guards: on the day that was both picked and today, the two
+  // styles fought over the background and the text colour.
+  it("fills the picked day with ink, and on today keeps it, with a sun dot", () => {
     const today = new Date();
     const { container } = render(<Calendar mode="single" selected={today} />);
     const picked = /** @type {HTMLElement} */ (container.querySelector('[aria-selected="true"]'));
-    expect(picked.className).toContain("!bg-primary");
-    // Every class that sets a background on that button belongs to "picked"
-    // (the hover tint aside) — nothing from "today" paints the button itself.
+    expect(picked.className).toContain("!bg-chosen");
     const fills = picked.className.split(/\s+/).filter((c) => /(^|:)!?bg-/.test(c) && !c.includes("after:"));
-    expect(fills.sort()).toEqual(["!bg-primary", "hover:bg-selected"]);
-    expect(picked.className).toContain("after:bg-sun-500");
+    expect(fills.sort()).toEqual(["!bg-chosen", "hover:bg-selected"]);
+    expect(picked.className).toContain("after:bg-sun-400");
   });
 });

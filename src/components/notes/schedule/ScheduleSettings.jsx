@@ -39,8 +39,6 @@ import {
   DAY,
   MAX_DAYS,
   daysOf,
-  formatClock,
-  formatEnd,
   partsToMinutes,
   setDayBounds,
   setDays,
@@ -48,6 +46,8 @@ import {
   setSlotLength,
   settingsOf,
 } from "@/lib/schedule";
+import { sayMinutes } from "@/lib/clock";
+import { sayEnd } from "@/lib/schedule-words";
 import { cn } from "@/lib/utils";
 import TimeField from "./TimeField";
 
@@ -55,8 +55,8 @@ const minutesLabel = (n) => (n === 0 ? "None" : n < 60 || n % 30 !== 0 ? `${n} m
 
 /** A pinned value, as the pin's note says it. */
 const PINNED_LABEL = {
-  dayStart: (v) => formatClock(v),
-  dayEnd: (v) => formatEnd(v),
+  dayStart: (v) => sayMinutes(v),
+  dayEnd: (v) => sayEnd(v),
   gap: (v) => (v === 0 ? "no gap" : `${v} min`),
   slot: (v) => minutesLabel(v),
   cascade: (v) => (v === "shift" ? "move the slots after it" : "only the next slot"),
@@ -203,8 +203,9 @@ export default function ScheduleSettings({ schedule, editor, defaults = {}, save
                 label="Day starts"
                 testId="day-start"
                 className="rounded-md border border-border-hairline px-1.5 py-0.5"
-                validate={(m) => (m >= dayEnd ? `The day has to start before it ends (${formatClock(dayEnd)}).` : null)}
-                onCommit={(m) => run(["dayStart"], (s) => setDayBounds(s, m, s.slots[s.slots.length - 1].end), `The day starts at ${formatClock(m)}.`)}
+                before={dayEnd}
+                validate={(m) => (m >= dayEnd ? `The day has to start before it ends (${sayMinutes(dayEnd)}).` : null)}
+                onCommit={(m) => run(["dayStart"], (s) => setDayBounds(s, m, s.slots[s.slots.length - 1].end), `The day starts at ${sayMinutes(m)}.`)}
                 onProblem={(text) => setError({ at: "dayStart", text })}
               />
               <span className="ml-auto">{pin("dayStart")}</span>
@@ -217,10 +218,12 @@ export default function ScheduleSettings({ schedule, editor, defaults = {}, save
                 label="Day ends"
                 testId="day-end"
                 className="rounded-md border border-border-hairline px-1.5 py-0.5"
+                after={lastStart}
                 resolve={endFor}
+                // For the earlier design's field (src/earlier), which chooses AM or PM by nearness.
                 near={(parts) => partsToMinutes(parts, { end: true }) + lastMidnight}
-                validate={(m) => (m <= dayStart ? `The day has to end after it starts (${formatClock(dayStart)}).` : null)}
-                onCommit={(m) => run(["dayEnd"], (s) => setDayBounds(s, s.slots[0].start, m), `The day ends at ${formatEnd(m)}.`)}
+                validate={(m) => (m <= dayStart ? `The day has to end after it starts (${sayMinutes(dayStart)}).` : null)}
+                onCommit={(m) => run(["dayEnd"], (s) => setDayBounds(s, s.slots[0].start, m), `The day ends at ${sayEnd(m)}.`)}
                 onProblem={(text) => setError({ at: "dayEnd", text })}
               />
               {days > 1 && (

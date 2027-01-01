@@ -3,9 +3,11 @@
  * @file Expandable subtask checklist within a TaskCard. Owns the
  * chevron toggle, the auto-expand-on-add behavior, the animated
  * open/close, per-subtask row (checkbox + title + due date + reorder +
- * delete), and "Add subtask" (a one-line box in place when the page can
- * add from here, `onAddPart`; otherwise the subtask form). A task with no
- * parts has nothing here at all.
+ * delete, and a right-press menu), and "Add subtask" (a one-line box in place
+ * when the page can add from here, `onAddPart`, where a pasted list makes a
+ * part a line; otherwise the subtask form). Folded, the line says which part
+ * is next. Finished parts sit under the open ones once the ticking has
+ * stopped. A task with no parts has nothing here at all.
  *
  * State that moved here from TaskCard.jsx:
  *   - `subtasksExpanded` (was line 51 of original)
@@ -32,6 +34,30 @@ import {
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import RowMenu from "./RowMenu.jsx";
+import { useRowMenu } from "./useRowMenu";
+import { pastedLines } from "./pasteLines";
+import { readableTitle } from "./titleLinks";
+
+/** How long a ticked or unticked part holds its place. */
+const SETTLE_MS = 1000;
+
+/**
+ * The parts as listed: open ones first, each group in its own order. A part
+ * just ticked stays where it is until the ticking has stopped, so the next
+ * press lands on what was under the pointer.
+ */
+function useSettled(subtasks) {
+  const doneIds = subtasks.filter((s) => s.status === "done").map((s) => s.id);
+  const [below, setBelow] = useState(() => new Set(doneIds));
+  const key = doneIds.join();
+  useEffect(() => {
+    const timer = setTimeout(() => setBelow(new Set(key ? key.split(",") : [])), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  const isBelow = (part) => below.has(String(part.id));
+  return { ordered: [...subtasks.filter((s) => !isBelow(s)), ...subtasks.filter(isBelow)], isBelow };
+}
 
 /** The tasks whose parts were left open, on this device. */
 const OPEN_KEY = "parts_open";
@@ -69,6 +95,10 @@ export default function SubtaskList({
   const [adding, setAdding] = useState(false);
   const [newPart, setNewPart] = useState("");
   const prevSubtaskCount = useRef(subtasks.length);
+  const { ordered, isBelow } = useSettled(subtasks);
+  const rowMenu = useRowMenu();
+  const [menuFor, setMenuFor] = useState(null);
+  const menuPart = subtasks.find((s) => s.id === menuFor);
 
   useEffect(() => {
     if (subtasks.length > prevSubtaskCount.current) {
@@ -99,6 +129,7 @@ export default function SubtaskList({
   const showRows = subtasksExpanded;
   const doneSubtasks = subtasks.filter((s) => s.status === "done").length;
   const wasSwipe = () => !!didSwipeRef?.current;
+  const nextPart = ordered.find((s) => s.status !== "done");
 
   if (!rowsPresent) return null;
 
@@ -126,10 +157,14 @@ export default function SubtaskList({
             type="button"
             aria-expanded={subtasksExpanded}
             onClick={(e) => { e.stopPropagation(); setSubtasksExpanded(!subtasksExpanded); }}
-            className="flex min-h-8 items-center gap-1 rounded text-sm text-ink-500 dark:text-ink-400 sm:text-xs"
+            className="flex min-h-8 max-w-full items-center gap-1 rounded text-sm text-ink-500 dark:text-ink-400 sm:text-xs"
           >
-            {subtasksExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            {doneSubtasks}/{subtasks.length} subtasks
+            {subtasksExpanded ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
+            <span className="sr-only">Subtasks: </span>
+            <span className="truncate">
+              {doneSubtasks} of {subtasks.length}
+              {!subtasksExpanded && nextPart ? `, next: ${readableTitle(nextPart.title || "")}` : " done"}
+            </span>
           </button>
         </div>
 
@@ -171,13 +206,14 @@ export default function SubtaskList({
               initial={false}
               onExitComplete={() => { if (subtasks.length === 0) setRowsMounted(false); }}
             >
-              {subtasks.map((sub, subIdx) => {
+              {ordered.map((sub, subIdx) => {
                 const subOverdue = sub.due_date && new Date(sub.due_date + "T00:00:00") < new Date(new Date().setHours(0,0,0,0)) && sub.status !== "done";
+                // A part moves among its own kind: open, or finished.
+                const canMove = (dir) => !!ordered[subIdx + dir] && isBelow(ordered[subIdx + dir]) === isBelow(sub);
                 const moveSubtask = (dir) => {
-                  if (!onReorderSubtasks) return;
-                  const reordered = [...subtasks];
+                  if (!onReorderSubtasks || !canMove(dir)) return;
+                  const reordered = [...ordered];
                   const newIdx = subIdx + dir;
-                  if (newIdx < 0 || newIdx >= reordered.length) return;
                   [reordered[subIdx], reordered[newIdx]] = [reordered[newIdx], reordered[subIdx]];
                   onReorderSubtasks(reordered);
                 };
@@ -201,15 +237,18 @@ export default function SubtaskList({
                     className="group/sub cursor-pointer overflow-hidden"
                     // Its own press: the task's row behind must not open too.
                     onClick={(e) => { e.stopPropagation(); edit(sub); }}
+                    onContextMenu={(e) => { setMenuFor(sub.id); rowMenu.onContextMenu(e); }}
+                    // A finger held on a part is not held on the task.
+                    onTouchStart={(e) => e.stopPropagation()}
                   >
                     {/* Inside, so the row can still close to nothing on its way out. */}
                     <div className="flex min-h-8 items-center gap-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:gap-3">
                     {onReorderSubtasks && (
                       <div className="flex">
-                        <button aria-label={`Move ${sub.title} up`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(-1); }} disabled={subIdx === 0} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
+                        <button aria-label={`Move ${sub.title} up`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(-1); }} disabled={!canMove(-1)} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
-                        <button aria-label={`Move ${sub.title} down`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(1); }} disabled={subIdx === subtasks.length - 1} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
+                        <button aria-label={`Move ${sub.title} down`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(1); }} disabled={!canMove(1)} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -247,6 +286,17 @@ export default function SubtaskList({
                   onChange={(e) => setNewPart(e.target.value)}
                   onClick={(e) => e.stopPropagation()}
                   onBlur={() => { if (!newPart.trim()) setAdding(false); }}
+                  onPaste={(e) => {
+                    const lines = pastedLines(e.clipboardData.getData("text/plain"));
+                    if (lines.length < 2) return;
+                    e.preventDefault();
+                    // What was typed around the caret joins the first and last lines.
+                    const { selectionStart: from, selectionEnd: to } = e.currentTarget;
+                    lines[0] = `${newPart.slice(0, from ?? newPart.length)}${lines[0]}`.trim();
+                    lines[lines.length - 1] = `${lines[lines.length - 1]}${newPart.slice(to ?? newPart.length)}`.trim();
+                    onAddPart(task, lines);
+                    setNewPart("");
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setNewPart(""); setAdding(false); }
                     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -272,6 +322,16 @@ export default function SubtaskList({
           </div>
         </div>
       </div>
+      {menuPart && rowMenu.used && (
+        <RowMenu
+          menu={rowMenu.menu}
+          task={menuPart}
+          done={menuPart.status === "done"}
+          onOpen={edit}
+          onToggle={() => onToggleDone(menuPart)}
+          onDelete={onDelete}
+        />
+      )}
     </div>
   );
 }

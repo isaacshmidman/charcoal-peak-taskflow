@@ -35,8 +35,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns/format";
 import { Paperclip, Upload } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
+import { sayDateTime } from "@/lib/clock";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import * as attachmentQueue from "@/lib/attachmentQueue";
 import { removeFileLater, useHiddenFiles } from "@/lib/attachment-removal";
@@ -102,6 +104,32 @@ export function sortPickedFiles(files, existingCount) {
     );
   }
   return { accepted, problems };
+}
+
+/** What a browser calls a picture that came off the clipboard with no name of its own. */
+const NAMELESS = /^image\.(png|jpe?g|gif|webp)$/i;
+
+/**
+ * Pasted pictures are all "image.png". Each is named for when it arrived,
+ * "Screenshot, Dec 15, 10.20 AM.png" (a dot, as a file name can't hold a
+ * colon), with a number after it if that name is taken.
+ *
+ * @param {File[]} files
+ * @param {string[]} taken  names already on the task
+ * @param {Date} [now]
+ * @returns {File[]}
+ */
+export function namePasted(files, taken, now = new Date()) {
+  const used = new Set(taken);
+  return files.map((file) => {
+    const ext = NAMELESS.exec(file.name)?.[1];
+    if (!ext) return file;
+    const stem = `Screenshot, ${format(now, "MMM d")}, ${sayDateTime(now).replace(":", ".")}`;
+    let name = `${stem}.${ext}`;
+    for (let n = 2; used.has(name); n += 1) name = `${stem} (${n}).${ext}`;
+    used.add(name);
+    return new File([file], name, { type: file.type, lastModified: file.lastModified });
+  });
 }
 
 /** True when a drag or a paste is carrying files (not text, not a link). */
@@ -172,7 +200,12 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
 
   const serverAttachments = stored.filter((a) => !hidden.has(a.id));
   const offlineQueued = queued.filter((item) => !hidden.has(item.id));
-  const images = serverAttachments.filter((a) => a.is_image);
+  const namesRef = useRef(/** @type {string[]} */ ([]));
+  namesRef.current = [
+    ...serverAttachments.map((a) => a.filename),
+    ...(pendingFiles || []).map((p) => p.file.name),
+    ...offlineQueued.map((item) => item.filename),
+  ];
 
   const totalCount =
     (serverAttachments?.length || 0) +
@@ -311,7 +344,7 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
       const text = data.getData("text/plain").trim();
       if (text && !Array.from(data.files).some((file) => text.endsWith(file.name))) return;
       event.preventDefault();
-      handleFilesRef.current(data.files);
+      handleFilesRef.current(namePasted(Array.from(data.files), namesRef.current));
     };
 
     window.addEventListener("dragover", onDragOver);
@@ -473,7 +506,7 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
 
       <AttachmentLightbox
         attachment={previewing}
-        all={images}
+        all={serverAttachments}
         onShow={setPreviewing}
         onClose={() => setPreviewing(null)}
       />

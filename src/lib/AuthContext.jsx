@@ -4,6 +4,7 @@ import { appConfig, getStoredAccessToken, getStoredLocalSession, removeAccessTok
 import { queryClientInstance, syncOfflineQueryCache } from "@/lib/query-client";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { logger } from "@/lib/logger";
+import { forgetThisDevice, stopReminders } from "@/lib/forget-device";
 // Both must be listening from the first moment: this device's choices go on
 // the page, and the browser offers installing only once.
 import "@/lib/device-prefs";
@@ -70,6 +71,30 @@ function noteSignedOut(ended) {
   } catch { /* the page just greets them as usual */ }
 }
 
+/** Set when the person logged out themselves, for the sign-in page. For this tab only. */
+const LOGGED_OUT_KEY = "loggedOut";
+/** Logged out with no connection: the server's session is still to be ended. */
+const LOGOUT_PENDING_KEY = "logoutPending";
+
+export function wasLoggedOut() {
+  try { return window.sessionStorage.getItem(LOGGED_OUT_KEY) === "1"; } catch { return false; }
+}
+
+function forgetLoggingOut() {
+  try {
+    window.sessionStorage.removeItem(LOGGED_OUT_KEY);
+    window.localStorage.removeItem(LOGOUT_PENDING_KEY);
+  } catch { /* nothing was kept */ }
+}
+
+async function finishLoggingOut() {
+  try {
+    if (!navigator.onLine || !window.localStorage.getItem(LOGOUT_PENDING_KEY)) return;
+    window.localStorage.removeItem(LOGOUT_PENDING_KEY);
+  } catch { return; }
+  await apiClient.auth.logout(false);
+}
+
 const AuthContext = createContext(/** @type {AuthContextValue | undefined} */ (undefined));
 
 /** @param {{ children: import("react").ReactNode }} props */
@@ -98,6 +123,7 @@ export const AuthProvider = ({ children }) => {
       setIsAuthenticated(true);
       setAuthError(null);
       noteSignedOut(false);
+      forgetLoggingOut();
       saveLocalSession(currentUser);
       syncOfflineQueryCache();
       return { currentUser, errorType: null };
@@ -139,6 +165,8 @@ export const AuthProvider = ({ children }) => {
     setAuthError(null);
 
     try {
+      // Before anyone asks who we are, or the old session would answer.
+      await finishLoggingOut();
       syncStoredToken();
       // Both are asked at once, but the sign-in check is always heard out
       // before the settings are. With no connection both fail, and each
@@ -210,6 +238,7 @@ export const AuthProvider = ({ children }) => {
     setAuthError(null);
     setIsLoadingAuth(true);
     const normalizedEmail = email.trim().toLowerCase();
+    forgetLoggingOut();
 
     try {
       const response = await apiClient.auth.loginWithEmailPassword(normalizedEmail, password);
@@ -278,20 +307,28 @@ export const AuthProvider = ({ children }) => {
 
   /** @param {boolean} [shouldRedirect] */
   const logout = async (shouldRedirect = true) => {
-    setUser(null);
-    setIsAuthenticated(false);
-    setAuthError(null);
+    const email = user?.email;
+    const online = navigator.onLine;
+    await stopReminders();
+    await apiClient.auth.logout(false);
     noteSignedOut(false);
     removeLocalSession();
-    syncOfflineQueryCache();
-
-    const loginUrl = new URL("/login", window.location.origin).toString();
-    if (shouldRedirect) {
-      await apiClient.auth.logout(loginUrl);
-      window.location.href = loginUrl;
-    } else {
-      await apiClient.auth.logout(false);
+    // Leaving for the sign-in page anyway: drawing the app once more, signed
+    // out, would only have it fetch and keep things again.
+    if (!shouldRedirect) {
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(null);
     }
+    // The lists in memory first, then everything kept.
+    queryClientInstance.clear();
+    await forgetThisDevice(email);
+    try {
+      window.sessionStorage.setItem(LOGGED_OUT_KEY, "1");
+      if (!online) window.localStorage.setItem(LOGOUT_PENDING_KEY, "1");
+    } catch { /* the sign-in page just greets them as usual */ }
+
+    if (shouldRedirect) window.location.href = new URL("/login", window.location.origin).toString();
   };
 
   const navigateToLogin = useCallback(/** @param {string} [nextUrl] */ (nextUrl = window.location.href) => {

@@ -43,8 +43,6 @@ import {
   dayOf,
   dayOfEnd,
   daysOf,
-  formatClock,
-  formatRange,
   momentIn,
   nearestTime,
   removeSlot,
@@ -54,6 +52,8 @@ import {
   splitSlot,
 } from "@/lib/schedule";
 import { dayGradient, sunTimes } from "@/lib/sun";
+import { sayMinutes } from "@/lib/clock";
+import { sayRange } from "@/lib/schedule-words";
 import { useTheme } from "@/lib/ThemeProvider";
 import { cn } from "@/lib/utils";
 import TimeField from "./TimeField";
@@ -226,7 +226,7 @@ function DayHeading({ day, days, schedule, editor, onRemove }) {
 
 function Slot({ slot, now, sunUp, sky, first, last, until, editor, textRef, onNext }) {
   const isNow = now != null;
-  const range = formatRange(slot);
+  const range = sayRange(slot);
   const later = dayOfEnd(slot.end) - dayOf(slot.start);
   // The hours this row stands for, up to the next one's start, so the sky
   // runs down the page without a break.
@@ -264,19 +264,21 @@ function Slot({ slot, now, sunUp, sky, first, last, until, editor, textRef, onNe
           value={slot.start}
           label={`Start of ${range}`}
           testId="slot-start"
+          before={slot.end}
           resolve={(parts) => nearestTime(parts, slot.start, { before: slot.end })}
-          validate={(m) => (m >= slot.end ? `The start has to be before the end (${formatClock(slot.end)}).` : null)}
+          validate={(m) => (m >= slot.end ? `The start has to be before the end (${sayMinutes(slot.end)}).` : null)}
           onCommit={commitStart}
           onProblem={editor.problem}
         />
         <span aria-hidden="true" className="px-0.5 text-ink-300 dark:text-ink-600">–</span>
         <TimeField
           end
+          after={slot.start}
           value={slot.end}
           label={`End of ${range}`}
           testId="slot-end"
           resolve={(parts) => nearestTime(parts, slot.end)}
-          validate={(m) => (m <= slot.start ? `The end has to be after the start (${formatClock(slot.start)}).` : null)}
+          validate={(m) => (m <= slot.start ? `The end has to be after the start (${sayMinutes(slot.start)}).` : null)}
           onCommit={commitEnd}
           onProblem={editor.problem}
         />

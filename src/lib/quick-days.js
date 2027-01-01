@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * @file The quick day choices wherever a date is picked: Today, Tomorrow and
- * Next week, which is the coming Monday. Also how a day is said in a message.
- * Pure, so every date pop-up can share it.
+ * @file The quick day choices wherever a date is picked: Today, Tomorrow,
+ * Saturday (Monday to Thursday, when it is still a way off) and Next week,
+ * which is the coming Monday. Also how a day is said in a message. Pure, so
+ * every date pop-up can share it.
  */
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
@@ -13,14 +14,19 @@ export const nextMonday = (now = new Date()) => addDays(now, (8 - now.getDay()) 
 
 /**
  * @param {Date} [now]
- * @returns {{ id: "today" | "tomorrow" | "next-week", label: string, date: string }[]}
+ * @returns {{ id: "today" | "tomorrow" | "saturday" | "next-week", label: string, date: string }[]}
  */
 export function quickDays(now = new Date()) {
-  return [
+  const weekday = now.getDay();
+  /** @type {ReturnType<typeof quickDays>} */
+  const days = [
     { id: "today", label: "Today", date: toDateStr(now) },
     { id: "tomorrow", label: "Tomorrow", date: toDateStr(addDays(now, 1)) },
-    { id: "next-week", label: "Next week", date: toDateStr(nextMonday(now)) },
   ];
+  // On a Friday it is "Tomorrow", and over the weekend it has come.
+  if (weekday >= 1 && weekday <= 4) days.push({ id: "saturday", label: "Saturday", date: toDateStr(addDays(now, 6 - weekday)) });
+  days.push({ id: "next-week", label: "Next week", date: toDateStr(nextMonday(now)) });
+  return days;
 }
 
 /**

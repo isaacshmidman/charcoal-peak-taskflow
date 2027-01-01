@@ -2,11 +2,17 @@
 /**
  * @file Saying that something couldn't be saved: the message names it and
  * offers "Try again". Failures that arrive while it is up are added to it,
- * so the second never hides the first, and Try again retries them all.
+ * so the second never hides the first, and Try again retries them all. If
+ * that fails too, "Copy the details" appears, for whoever helps.
  */
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { copyDetails } from "@/lib/trouble-details";
 
-/** @typedef {{ title?: string, retry?: () => any }} Trouble */
+/** @typedef {{ title?: string, retry?: () => any, error?: unknown }} Trouble */
+
+/** A failure this soon after Try again is the same trouble again. */
+const SAME_TROUBLE_MS = 5 * 60 * 1000;
+let triedAt = 0;
 
 /** @type {Trouble[]} */
 let troubles = [];
@@ -24,8 +30,8 @@ export function troubleLabel(list) {
 }
 
 /** @param {Trouble} trouble */
-export function reportSaveTrouble({ title = "", retry }) {
-  troubles = [...troubles, { title, retry }];
+export function reportSaveTrouble({ title = "", retry, error }) {
+  troubles = [...troubles, { title, retry, error }];
   const showing = troubles;
   showDeleteToast({
     label: troubleLabel(showing),
@@ -37,10 +43,14 @@ export function reportSaveTrouble({ title = "", retry }) {
           run: () => {
             const again = troubles;
             troubles = [];
+            triedAt = Date.now();
             again.forEach((each) => each.retry?.());
           },
         }
       : undefined,
+    also: Date.now() - triedAt < SAME_TROUBLE_MS
+      ? { label: "Copy the details", done: "Copied", run: () => copyDetails("A change couldn't be saved", showing.at(-1)?.error) }
+      : null,
     // Read and let go: the next failure starts a new list.
     onGone: () => { troubles = []; },
   });

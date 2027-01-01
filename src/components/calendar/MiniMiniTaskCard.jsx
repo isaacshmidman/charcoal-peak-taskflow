@@ -4,8 +4,7 @@ import { Check, CalendarDays, Repeat } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { colorBg, colorEdge, isDarkColor } from "@/lib/colors";
 import { isReadOnlyTask } from "@/lib/task-filters";
-import { cantMoveMessage } from "@/lib/calendar-move";
-import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { refuseMove } from "./refuseMove";
 import { ChipActions } from "./ChipActions";
 
 /** @typedef {import("@/types/tasks").TaskRecord & { source_kind?: string | null, source_color_hex?: string | null }} TaskRecord */
@@ -75,7 +74,7 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
       press.current = null;
       if (from.touch && e.timeStamp - from.at < 150) return;
       refused.current = true;
-      showDeleteToast({ label: cantMoveMessage(task), hideUndo: true });
+      refuseMove(task);
     },
     onPointerUp: () => { press.current = null; },
   } : null;
@@ -137,7 +136,7 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
         !sourceHex && (colorEdge[colorKey] || colorEdge.slate),
         // Room for the tick box wherever it is always shown, so the title
         // ends before it instead of running underneath.
-        showCheckbox && (isDone ? "pr-5" : "[@media(hover:none)]:pr-5"),
+        showCheckbox && (isDone ? "pr-5" : "[@media(hover:none)]:pr-5 group-hover/narrow:pr-5 group-focus-within/narrow:pr-5"),
         isDragging && "opacity-40",
         isDone && "opacity-60"
       )}
@@ -157,6 +156,8 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
       <span
         className={cn(
           "truncate flex-1",
+          // In a squeezed block that has opened up, the whole name.
+          "group-hover/narrow:whitespace-normal group-hover/narrow:break-words group-focus-within/narrow:whitespace-normal group-focus-within/narrow:break-words",
           dark ? "text-white dark:text-ink-100" : "text-ink-900 dark:text-ink-100",
           isDone && "line-through"
         )}

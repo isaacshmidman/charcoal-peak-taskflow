@@ -7,7 +7,8 @@
  *
  * The layout comes from ./parts.jsx: a big title, the description, then
  * one row per property in the order people fill them in — when, how
- * often, remind me, how important, then the extras.
+ * often, remind me, how important, then the extras. A new task on a phone
+ * starts short: title, days, tags and priority, with the rest under "More".
  *
  * Nothing typed is lost by a wrong press. A new task closed before it was
  * saved can be brought back; an existing one saves as it is edited, and
@@ -26,8 +27,11 @@ import { isOnline } from "@/lib/offlineCache";
 import { SavedTagOffline } from "@/lib/offlineEntityRegistry";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { Button } from "@/components/ui/button";
-import { Check, Copy, Lock, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, Lock, Trash2 } from "lucide-react";
 import { format } from "date-fns/format";
+import { addDays } from "date-fns/addDays";
+import { fromDateStr, toDateStr } from "@/lib/dates";
+import { sayTime } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 import { endFor } from "@/lib/task-length";
 import { parseWhen } from "@/lib/title-when";
@@ -37,10 +41,10 @@ import { openNewTask, openTask } from "@/lib/task-window";
 import { settingsPath } from "@/lib/settings-sections";
 import { holdTab } from "@/lib/upload-guard";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { spacedTime } from "./TimeInput.jsx";
+import FinishedOn from "./FinishedOn.jsx";
 import TitleNotes from "./TitleNotes.jsx";
 
-import TitleAndDescription from "./TitleAndDescription.jsx";
+import TitleAndDescription, { Description } from "./TitleAndDescription.jsx";
 import PriorityField from "./PriorityField.jsx";
 import RepeatFields from "./RepeatFields.jsx";
 import { Field, FormDialog } from "./parts.jsx";
@@ -94,6 +98,22 @@ const formFrom = (task) => ({
 const changedFrom = (before, next) =>
   Object.fromEntries(Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])));
 
+/** Whether a new task's "More" was left open on this device. */
+const MORE_KEY = "taskFormMore";
+const leftOpen = () => {
+  try { return window.localStorage.getItem(MORE_KEY) === "1"; } catch { return false; }
+};
+
+/** Something already filled in that "More" would put out of sight. */
+const holdsMore = (form, files) =>
+  !!(form.description?.trim() || form.task_time || form.task_type === "recurring" || form.reminder
+    || form.subtask_titles?.length || form.subtask_text || files.length);
+
+/** What decides when a task comes round. */
+const ruleOf = (task) => JSON.stringify(task.task_type === "recurring"
+  ? [task.recurrence, task.recurrence === "custom_days" ? task.recurrence_days || [] : [], task.recurrence_end_date || ""]
+  : []);
+
 /** The middle priority by order, which a new task starts with. */
 const usualPriority = (priorities) => (priorities[Math.floor(priorities.length / 2)] || priorities[0])?.id || "";
 
@@ -101,7 +121,7 @@ const usualPriority = (priorities) => (priorities[Math.floor(priorities.length /
 const NOT_COPIED = ["id", "created_date", "updated_date", "created_by", "created_by_id", "attachment_count", "order", "is_sample",
   "source_provider", "source_kind", "source_calendar_id", "source_calendar_name", "source_color_hex", "source_writable", "source_recurrence_rule"];
 
-export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete, parentId, existingSubtasks = [], onToggleSubtask, onDeleteSubtask, onEditSubtask, defaultDueDate, defaultTaskTime, initialDraft }) {
+export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete, parentId, existingSubtasks = [], onToggleSubtask, onDeleteSubtask, onEditSubtask, defaultDueDate, defaultTaskTime, initialDraft, calendarNames }) {
   const [form, setForm] = useState(defaultTask);
   const wide = useWide();
   const navigate = useNavigate();
@@ -122,6 +142,10 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   const [pasted, setPasted] = useState(/** @type {null | { lines: string[], title: string }} */ (null));
   const [round, setRound] = useState(0);                // fresh forms from "Add another"
   const [lastAdded, setLastAdded] = useState("");
+  // A new task on a phone, decided as it opens: turning the phone mid-way
+  // mustn't rearrange what is being filled in.
+  const [compact, setCompact] = useState(false);
+  const [more, setMore] = useState(false);
   const endTouchedRef = useRef(false);
   const fieldsRef = useRef(null);
   // Tracks the persisted task id so autosave creates once, then updates.
@@ -188,8 +212,10 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     if (parentId && !existing) data.parent_id = parentId;
     if (data.task_type !== "recurring") { data.recurrence = "none"; data.recurrence_days = []; data.recurrence_end_date = ""; }
     if (data.recurrence !== "custom_days") data.recurrence_days = [];
-    const subtaskTitles = (data.subtask_titles || []).filter((t) => t.trim());
+    // Words still in the subtask box are a subtask too.
+    const subtaskTitles = [...(data.subtask_titles || []), (data.subtask_text || "").trim()].filter((t) => t.trim());
     delete data.subtask_titles;
+    delete data.subtask_text;
     return { data, subtaskTitles };
   };
 
@@ -244,7 +270,11 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       setForm(first);
       setOpened(task || null);
       setShowEndDate(!!first.recurrence_end_date);
-      setPendingFiles(task ? [] : draft?.files || []);
+      const files = task ? [] : draft?.files || [];
+      setPendingFiles(files);
+      const short = !task && !!window.matchMedia?.("(max-width: 767px)").matches;
+      setCompact(short);
+      setMore(short && (leftOpen() || holdsMore(first, files)));
       setAskedEarly(false);
       setCancelled(false);
       setPasted(null);
@@ -363,6 +393,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     if (data.tags?.length) persistNewTags(data.tags);
     showDeleteToast({
       label: `Added ${lines.length} tasks`,
+      undone: `${lines.length} tasks taken away again`,
       onUndo: () => Promise.all(made.map((id) => deleteTask(id, { skipDeletedRecord: true }))),
     });
   };
@@ -370,7 +401,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // ── Closing ───────────────────────────────────────────────────────
   /** Close a new task without saving it; its words can be brought back. */
   const discard = (duration) => {
-    const hasWords = !!(form.title.trim() || form.description?.trim() || form.subtask_titles?.length || pendingFiles.length);
+    const hasWords = !!(form.title.trim() || form.description?.trim() || form.subtask_titles?.length || form.subtask_text?.trim() || pendingFiles.length);
     onOpenChange(false);
     if (!hasWords) return;
     const draftKey = keepDraft({ form, files: pendingFiles });
@@ -400,7 +431,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     onOpenChange(false);
     revert();
     if (canSubmit && Object.keys(edited).length) {
-      showDeleteToast({ label: "Changes put back", onUndo: () => updateTask(id, edited) });
+      showDeleteToast({ label: "Changes put back", undone: "Your changes are back", onUndo: () => updateTask(id, edited) });
     }
   };
 
@@ -416,6 +447,12 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // ── What only an existing task has ────────────────────────────────
   const done = form.status === "done";
 
+  /** Subtasks typed into an existing task and not saved yet. */
+  const addParts = async () => {
+    const { subtaskTitles } = buildData(form, opened);
+    if (subtaskTitles.length) await onSubmit({}, subtaskTitles, savedIdRef.current);
+  };
+
   const tick = async () => {
     // Unticking is one more edit: kept like the others, and Cancel takes it back.
     if (done) {
@@ -426,14 +463,17 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     const { data } = buildData(form, opened);
     const before = { status: opened.status === "done" ? "todo" : opened.status, completed_at: "" };
     onOpenChange(false);
-    if (canSubmit) await flush();
+    if (canSubmit) {
+      await flush();
+      await addParts();
+    }
     const label = `Finished “${data.title.trim()}”`;
     if (data.task_type === "recurring") {
       await completeRecurringTask({ ...opened, ...data, id });
       showDeleteToast({ label, hideUndo: true });
     } else {
       await updateTask(id, { status: "done", completed_at: new Date().toISOString() });
-      showDeleteToast({ label, onUndo: () => updateTask(id, before) });
+      showDeleteToast({ label, undone: "It's open again", onUndo: () => updateTask(id, before) });
     }
   };
 
@@ -444,7 +484,10 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     if (done) twin.due_date = format(new Date(), "yyyy-MM-dd");
     const parts = existingSubtasks;
     onOpenChange(false);
-    if (canSubmit) await flush();
+    if (canSubmit) {
+      await flush();
+      await addParts();
+    }
     const made = await createTask({ ...twin, status: "todo", completed_at: "" });
     await Promise.all(parts.map((sub, order) => createTask({
       title: sub.title, description: sub.description || "", status: "todo", task_type: "one_time",
@@ -457,26 +500,39 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // ── What the form can say about the other tasks ───────────────────
   const allTasks = (open && queryClient.getQueryData(["tasks"])) || [];
   const counts = {};
-  const tagUse = {};
+  const tagLast = {};
   for (const t of allTasks) {
-    for (const tag of t.tags || []) tagUse[tag] = (tagUse[tag] || 0) + 1;
+    const stamp = t.updated_date || t.created_date || "";
+    for (const tag of t.tags || []) if (!(tagLast[tag] >= stamp)) tagLast[tag] = stamp;
     if (t.parent_id || t.status === "done" || t.source_kind === "event" || !t.due_date || t.id === opened?.id) continue;
     counts[t.due_date] = (counts[t.due_date] || 0) + 1;
   }
   const when = !isEditMode ? parseWhen(form.title, new Date()) : null;
   const twin = !isEditMode ? openTaskNamed(form.title, allTasks) : null;
-  const offer = when
-    ? `${shortDay(when.date || form.due_date || format(new Date(), "yyyy-MM-dd"))}${when.time ? ` at ${spacedTime(when.time)}` : ""}`
-    : "";
+  const offer = !when ? "" : [
+    when.repeat ? "Every weekday" : "",
+    !when.repeat || when.date ? `${when.repeat ? "from " : ""}${shortDay(when.date || form.due_date || format(new Date(), "yyyy-MM-dd"))}` : "",
+  ].filter(Boolean).join(", ") + (when.time ? ` at ${sayTime(when.time)}` : "");
   const takeOffer = () => {
     if (!when) return false;
     endTouchedRef.current = false;
-    setForm((f) => ({
-      ...f,
-      title: when.title,
-      due_date: when.date || f.due_date || format(new Date(), "yyyy-MM-dd"),
-      ...(when.time ? { task_time: when.time, task_end_time: endFor(when.time) } : {}),
-    }));
+    // What it sets is shown, not left behind "More".
+    if (when.time || when.repeat) setMore(true);
+    setForm((f) => {
+      let due_date = when.date || f.due_date || format(new Date(), "yyyy-MM-dd");
+      // Every weekday doesn't start on a weekend.
+      if (when.repeat) {
+        const day = fromDateStr(due_date);
+        if (day.getDay() === 0 || day.getDay() === 6) due_date = toDateStr(addDays(day, day.getDay() === 6 ? 2 : 1));
+      }
+      return {
+        ...f,
+        title: when.title,
+        due_date,
+        ...(when.time ? { task_time: when.time, task_end_time: endFor(when.time) } : {}),
+        ...(when.repeat ? { task_type: "recurring", recurrence: when.repeat } : {}),
+      };
+    });
     return true;
   };
 
@@ -495,6 +551,96 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           : "New task";
   const added = opened?.created_date ? new Date(opened.created_date) : null;
   const mayAct = isEditMode && !isReadOnly;
+  // Each finished round of a series was left behind as a task of its own.
+  const keepsPast = opened?.task_type === "recurring" && ruleOf(form) !== ruleOf(opened)
+    && allTasks.some((t) => t.status === "done" && t.task_type !== "recurring" && t.title === opened.title);
+
+  const notes = {
+    missing: askedEarly ? missing : "",
+    offer,
+    onTake: takeOffer,
+    lines: pasted && pasted.title === form.title.trim() ? pasted.lines.length : 0,
+    onMakeLines: makeLines,
+    twin: twin ? dueWords(twin.due_date) : "",
+    // Closed first, so the words typed here can still be brought back.
+    onOpenTwin: () => { discard(); setTimeout(() => openTask(twin.id)); },
+    hint: !isEditMode && titleFocused && !form.title,
+    said: form.title ? "" : lastAdded,
+  };
+
+  const toggleMore = () => {
+    setMore(!more);
+    try { window.localStorage.setItem(MORE_KEY, more ? "0" : "1"); } catch { /* it opens short next time */ }
+  };
+  /** Files picked, dropped or pasted are shown, not left behind "More". */
+  const pickFiles = (next) => {
+    setPendingFiles(next);
+    if (compact) setMore(true);
+  };
+
+  // The property rows, by name, so a phone can put them in its own order.
+  const rows = {
+    date: <TimeFields key={`time-${round}`} form={form} setForm={setForm} endTouchedRef={endTouchedRef} />,
+    repeat: (
+      <RepeatFields
+        key="repeat"
+        form={form}
+        setForm={setForm}
+        showEndDate={showEndDate}
+        setShowEndDate={setShowEndDate}
+        disabled={isExternalEvent}
+        seriesNote={opened?.task_type === "recurring"}
+        keepsPast={keepsPast}
+      />
+    ),
+    // Subtasks never notify, so they don't get a reminder.
+    reminder: !parentId && form.due_date && <ReminderField key="reminder" form={form} setForm={setForm} onTurnOn={() => goToSettings("notifications")} />,
+    priority: (
+      <PriorityField
+        key="priority"
+        form={form}
+        setForm={setForm}
+        priorities={priorities}
+        isExternal={isExternal}
+        sourceCalendarName={sourceCalendarName}
+        sourceColorHex={sourceColorHex}
+        sourceProvider={sourceProvider}
+        onEdit={() => goToSettings("tasks")}
+      />
+    ),
+    tags: (
+      <Field key="tags" label="Tags">
+        <TagsField key={round} form={form} setForm={setForm} savedTags={savedTags} lastUsed={tagLast} />
+      </Field>
+    ),
+    subtasks: !parentId && (
+      <Field key="subtasks" label="Subtasks">
+        <SubtasksField
+          key={round}
+          inForm
+          form={form}
+          setForm={setForm}
+          task={opened}
+          existingSubtasks={existingSubtasks}
+          onToggleSubtask={onToggleSubtask}
+          onDeleteSubtask={onDeleteSubtask}
+          onEditSubtask={onEditSubtask}
+        />
+      </Field>
+    ),
+    // For new tasks files queue locally and upload after the task is
+    // created; for edits they upload immediately to the live task id.
+    files: !parentId && (
+      <Field key="files" label="Files">
+        <AttachmentsField
+          taskId={opened?.id || null}
+          pendingFiles={pendingFiles}
+          setPendingFiles={pickFiles}
+          readOnly={isReadOnly}
+        />
+      </Field>
+    ),
+  };
 
   return (
     <FormDialog
@@ -578,6 +724,12 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           </p>
         </div>
       )}
+      {/* One meeting on two calendars is drawn once on the calendar page. */}
+      {calendarNames?.length > 1 && (
+        <p className="mb-2 text-xs text-ink-600 dark:text-ink-300" data-testid="task-form-calendars">
+          On these calendars: {calendarNames.join(", ")}
+        </p>
+      )}
       {/* `display: contents` hides the fieldset's own box, so the
           children space themselves: the title and description sit close,
           then the property rows follow at an even step. */}
@@ -615,84 +767,47 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           under={isReadOnly ? null : (
             <>
               {done && form.completed_at && (
-                <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Finished {shortStamp(new Date(form.completed_at))}</p>
+                <FinishedOn value={form.completed_at} onChange={(completed_at) => setForm((f) => ({ ...f, completed_at }))} />
               )}
-              <TitleNotes
-                reserve={!isEditMode}
-                missing={askedEarly ? missing : ""}
-                offer={offer}
-                onTake={takeOffer}
-                lines={pasted && pasted.title === form.title.trim() ? pasted.lines.length : 0}
-                onMakeLines={makeLines}
-                twin={twin ? dueWords(twin.due_date) : ""}
-                // Closed first, so the words typed here can still be brought back.
-                onOpenTwin={() => { discard(); setTimeout(() => openTask(twin.id)); }}
-                hint={!isEditMode && titleFocused && !form.title}
-              />
-              {lastAdded && !form.title && <p role="status" className="text-xs text-ink-500 dark:text-ink-400">{lastAdded}</p>}
-              {/* On a phone and a tablet the days come right under the title. */}
-              {!wide && <div className="-mx-5 mt-2"><WhenBand {...hills} /></div>}
+              {wide ? (
+                <TitleNotes reserve={!isEditMode} {...notes} />
+              ) : (
+                // On a phone and a tablet the days come right under the title.
+                <div className="relative -mx-5 mt-2">
+                  <WhenBand {...hills} />
+                  <TitleNotes floating {...notes} />
+                </div>
+              )}
             </>
           )}
+          details={!compact}
         />
 
-        <div className="mt-5 space-y-2.5">
-          <TimeFields key={round} form={form} setForm={setForm} endTouchedRef={endTouchedRef} />
-
-          <RepeatFields
-            form={form}
-            setForm={setForm}
-            showEndDate={showEndDate}
-            setShowEndDate={setShowEndDate}
-            disabled={isExternalEvent}
-            seriesNote={opened?.task_type === "recurring"}
-          />
-
-          {/* Subtasks never notify, so they don't get a reminder. */}
-          {!parentId && form.due_date && <ReminderField form={form} setForm={setForm} onTurnOn={() => goToSettings("notifications")} />}
-
-          <PriorityField
-            form={form}
-            setForm={setForm}
-            priorities={priorities}
-            isExternal={isExternal}
-            sourceCalendarName={sourceCalendarName}
-            sourceColorHex={sourceColorHex}
-            sourceProvider={sourceProvider}
-            onEdit={() => goToSettings("tasks")}
-          />
-
-          <Field label="Tags">
-            <TagsField key={round} form={form} setForm={setForm} savedTags={savedTags} usage={tagUse} />
-          </Field>
-
-          {!parentId && (
-            <Field label="Subtasks">
-              <SubtasksField
-                key={round}
-                form={form}
-                setForm={setForm}
-                task={opened}
-                existingSubtasks={existingSubtasks}
-                onToggleSubtask={onToggleSubtask}
-                onDeleteSubtask={onDeleteSubtask}
-                onEditSubtask={onEditSubtask}
-              />
-            </Field>
-          )}
-
-          {/* Files — for new tasks they queue locally and upload after the
-              task is created; for edits they upload immediately to the
-              live task id. */}
-          {!parentId && (
-            <Field label="Files">
-              <AttachmentsField
-                taskId={opened?.id || null}
-                pendingFiles={pendingFiles}
-                setPendingFiles={setPendingFiles}
-                readOnly={isReadOnly}
-              />
-            </Field>
+        <div className="mt-5 flex flex-col gap-2.5">
+          {compact ? (
+            <>
+              {rows.tags}
+              {rows.priority}
+              <button
+                key="more"
+                type="button"
+                aria-expanded={more}
+                onClick={toggleMore}
+                className="flex min-h-11 items-center gap-2 rounded-lg text-left text-sm font-medium text-ink-800 dark:text-ink-100"
+              >
+                {more ? "Less" : "More"}
+                <ChevronDown aria-hidden="true" className={cn("h-4 w-4 shrink-0", more && "rotate-180")} />
+                {!more && <span className="truncate text-xs font-normal text-ink-400 dark:text-ink-500">Time, repeat, subtasks, files, details</span>}
+              </button>
+              {/* Out of sight, not taken away: what is in them stays, and a
+                  pasted file still lands. */}
+              <div key="rest" className={more ? "contents" : "hidden"}>
+                <Description form={form} setForm={setForm} seed={draft?.form || initialDraft} round={round} />
+                {[rows.date, rows.repeat, rows.reminder, rows.subtasks, rows.files]}
+              </div>
+            </>
+          ) : (
+            [rows.date, rows.repeat, rows.reminder, rows.priority, rows.tags, rows.subtasks, rows.files]
           )}
         </div>
       </fieldset>

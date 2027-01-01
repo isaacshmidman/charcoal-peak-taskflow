@@ -5,6 +5,9 @@
  * away and palest; what was only just deleted is nearest and easiest to
  * reach.
  *
+ * Each row says enough to tell it from the next without bringing it back: its
+ * first words (or, while searched, the words that were found) and its days.
+ *
  * Deleting one thing for good waits for its message to go (lib/held-delete.js).
  * Emptying asks first, and says it can't be undone.
  */
@@ -27,11 +30,14 @@ import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { forgetUndos } from "@/lib/undo-history";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
-import NotePreview from "@/components/notes/NotePreview";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
 import { restoring, truncateToastTitle } from "@/hooks/useDeleteWithUndo";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { Found, SearchEverything, SearchWords } from "@/components/search/Found";
+import { Found, SearchEverything, SearchWords, useSearchedWords } from "@/components/search/Found";
+import { foundPiece, nothingMatches, oneSlipIn, pieceOf, searchLine } from "@/lib/search-tasks";
+import { useShortcutEvent } from "@/hooks/useShortcutEvent";
+import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { sayMinutes, sayTime } from "@/lib/clock";
 import { usePageSearch } from "@/hooks/usePageSearch";
 import { finishLeftovers, flushHeld, holdDelete, useHeldDeletes } from "@/lib/held-delete";
 import { count, keptFor, RETENTION_OPTIONS } from "@/lib/retention";
@@ -43,7 +49,7 @@ import { Ridge } from "@/components/sky/Scene";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { mistHills } from "@/lib/mist";
 import { compareDeletedNote, compareDeletedTask, sortTrash } from "@/lib/trash-sort";
-import { activeSchedule, schedulePreview, scheduleSearchText } from "@/lib/schedule";
+import { activeSchedule, isFilled, scheduleSearchText } from "@/lib/schedule";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
 
@@ -67,6 +73,7 @@ export default function RecentlyDeleted() {
 
   const [search, setSearch] = usePageSearch();
   const [searchOpen, setSearchOpen] = useState(false);
+  useShortcutEvent(SHORTCUT_EVENTS.search, () => setSearchOpen(true));
   const [asking, setAsking] = useState(null); // "empty" | "restore"
   const [shorter, setShorter] = useState(null); // a retention waiting for a yes
   const [sorts, setSorts] = useState(() => {
@@ -172,21 +179,23 @@ export default function RecentlyDeleted() {
    * Records snapshot priority_id, so the live priority list supplies order. */
   const priorityRank = (record) => priorityMap[record.priority_id]?.order ?? 99;
 
-  const displayedTasks = useMemo(() => {
-    const q = search.trim();
-    const filtered = tasksLeft.filter(t => taskMatchesSearch(t, q) || (t.subtasks || []).some((part) => taskMatchesSearch(part, q)));
-    return sortTrash(filtered, sorts, compareDeletedTask, priorityRank);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasksLeft, search, sorts, priorityMap]);
-
-  const displayedNotes = useMemo(() => {
+  /** What the search leaves; when nothing has the words, what is one slip from them. */
+  const { displayedTasks, displayedNotes, close } = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = notesLeft.filter(n =>
-      !q || (n.title || "").toLowerCase().includes(q) || (n.content_text || "").toLowerCase().includes(q) || scheduleSearchText(activeSchedule(n)).toLowerCase().includes(q) || (n.tags || []).some(t => t.toLowerCase().includes(q))
-    );
-    return sortTrash(filtered, sorts, compareDeletedNote, priorityRank);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notesLeft, search, sorts, priorityMap]);
+    const noteWords = (n) => [n.title, n.content_text, scheduleSearchText(activeSchedule(n)), ...(n.tags || [])];
+    let tasks = tasksLeft.filter(t => taskMatchesSearch(t, q) || (t.subtasks || []).some((part) => taskMatchesSearch(part, q)));
+    let notes = notesLeft.filter(n => !q || noteWords(n).some((text) => (text || "").toLowerCase().includes(q)));
+    const near = !!q && !tasks.length && !notes.length;
+    if (near) {
+      tasks = tasksLeft.filter((t) => oneSlipIn(q, [t.title, t.description, ...(t.tags || []), ...(t.subtasks || []).map((part) => part.title)]));
+      notes = notesLeft.filter((n) => oneSlipIn(q, noteWords(n)));
+    }
+    return {
+      displayedTasks: sortTrash(tasks, sorts, compareDeletedTask, priorityRank),
+      displayedNotes: sortTrash(notes, sorts, compareDeletedNote, priorityRank),
+      close: near,
+    };
+  }, [tasksLeft, notesLeft, search, sorts, priorityMap]);
 
   const isPhone = useIsMobile();
   const hills = useMemo(
@@ -291,7 +300,7 @@ export default function RecentlyDeleted() {
   /** Hidden now, deleted when the message goes. */
   const deleteForGood = (key, record, commit) => {
     const { undo, gone } = holdDelete(key, commit);
-    showDeleteToast({ label: `“${nameOf(record)}” deleted for good`, onUndo: undo, onGone: gone });
+    showDeleteToast({ label: `“${nameOf(record)}” deleted for good`, undone: `“${nameOf(record)}” is back`, onUndo: undo, onGone: gone });
   };
   const handlePermanentDelete = (record) => deleteForGood(`task:${record.id}`, record, () => permanentlyDelete(record.id));
   const handlePermanentDeleteNote = (record) => deleteForGood(`note:${record.id}`, record, () => deletedNoteMutation.remove(record.id));
@@ -314,7 +323,7 @@ export default function RecentlyDeleted() {
     <div className="-mx-[var(--gutter)] flex flex-1 flex-col overflow-x-clip px-[var(--gutter)]">
       <PageHeader
         title="Recently deleted"
-        sub={isLoading && shown === 0 ? NO_COUNT_YET : words ? `${shown} of ${count(all, "item")}` : count(shown, "item")}
+        sub={isLoading && shown === 0 ? NO_COUNT_YET : words ? searchLine({ words, found: shown, all, close, noun: "item" }) : count(shown, "item")}
         backLabel="Back"
         back={() => {
           if (window.history.length > 1) navigate(-1);
@@ -394,7 +403,7 @@ export default function RecentlyDeleted() {
             <TaskRowsPlaceholder rows={4} />
           </HillSection>
         ) : hills.length === 0 ? (
-          <HillSection title={search ? "Nothing by that name" : "Only mist"} on={1} seed={24} trees={14} doing="mist" last>
+          <HillSection title={search ? nothingMatches(search) : "Only mist"} on={1} seed={24} trees={14} doing="mist" last>
             <p className="max-w-md text-[17px] text-ink-700 dark:text-ink-200">
               {search ? "Try another word, or clear the search." : "Nothing in Recently deleted. What you delete waits here for a while, in case you want it back."}
             </p>
@@ -498,8 +507,16 @@ const sentence = (facts) => {
   return line.charAt(0).toUpperCase() + line.slice(1);
 };
 
+/** A schedule's first lines, with the hours written as the person reads them. */
+const scheduleWords = (schedule) => schedule.slots.filter(isFilled).slice(0, 3).map((slot) => `${sayMinutes(slot.start)} ${slot.text.trim()}`).join(" · ") || "Empty schedule";
+
 const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, onRestore, onDelete }, ref) {
-  const preview = activeSchedule(record) ? schedulePreview(activeSchedule(record)) : firstLine(record.content_text);
+  const words = useSearchedWords();
+  const schedule = activeSchedule(record);
+  const found = words && !(record.title || "").toLowerCase().includes(words.toLowerCase())
+    ? pieceOf(record.content_text, words) || pieceOf(scheduleSearchText(schedule), words)
+    : "";
+  const preview = found || (schedule ? scheduleWords(schedule) : firstLine(record.content_text));
   return (
     <DeletedRow
       ref={ref}
@@ -507,7 +524,7 @@ const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, onRestore,
       title={<p className={titleLook}><Found text={record.title || "Untitled"} /></p>}
       details={
         <>
-          {preview && <p className={cn(said, "truncate")}>{preview}</p>}
+          {preview && <p className={cn(said, "truncate")}><Found text={preview} /></p>}
           <p className={said}>{sentence(["a note", deletedOn(record), ...(record.tags || []).slice(0, 2)])}</p>
         </>
       }
@@ -522,7 +539,12 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMa
   const priority = priorityMap[record.priority_id];
   const isDone = record.was_completed;
   const steps = record.subtasks?.length || 0;
-  const preview = firstLine(record.description);
+  const words = useSearchedWords();
+  // With no details, its parts are what tells it from another of the same name.
+  const preview = foundPiece(record, record.subtasks || [], words)
+    || firstLine(record.description)
+    || (record.subtasks || []).map((part) => part.title).filter(Boolean).slice(0, 4).join(", ");
+  const time = record.task_time ? ` at ${sayTime(record.task_time)}` : "";
   return (
     <DeletedRow
       ref={ref}
@@ -541,12 +563,12 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMa
       }
       details={
         <>
-        {preview && <p className={cn(said, "truncate")}>{preview}</p>}
+        {preview && <p className={cn(said, "truncate")}><Found text={preview} /></p>}
         <p className={said}>
           {sentence([
             isDone && "was done",
             deletedOn(record),
-            record.due_date && `due ${dayOf(new Date(record.due_date + "T00:00:00"))}`,
+            record.due_date && `due ${dayOf(new Date(record.due_date + "T00:00:00"))}${time}`,
             steps > 0 && `${steps} subtask${steps === 1 ? "" : "s"}`,
             ...(record.tags || []).slice(0, 2),
           ])}

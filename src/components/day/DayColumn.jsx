@@ -18,10 +18,10 @@ import HoldSun from "@/components/sky/HoldSun";
 import { useSize } from "@/hooks/useSize";
 import { useSky } from "@/hooks/useSky";
 import { useTheme } from "@/lib/ThemeProvider";
-import { clock, daySpan, fitRows, fullClock, onAt, spread } from "@/lib/day-picture";
+import { daySpan, fitRows, fullClock, onAt, spread } from "@/lib/day-picture";
 import { columnMinute, moonOver, windowShift } from "@/lib/day-path";
 import { rng } from "@/lib/sky";
-import { colorAt, dayGradient, dayStops, isPale } from "@/lib/sun";
+import { colorAt, dayGradient, dayStops, isPale, sunTimes } from "@/lib/sun";
 import { cn } from "@/lib/utils";
 
 const FOOT = 96; // the hills
@@ -42,7 +42,99 @@ const FOOT_HILLS = [
   { on: 4, y: 72, amp: 14, seed: 13 },
 ];
 
-export default function DayColumn({ rows, done, onOpen }) {
+/** How long something lasts, as a thicker stretch of the day's line. */
+function DaySpan({ row, top, height }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute left-[calc(var(--gutter)+5.6rem-2px)] w-[5px] rounded-full opacity-80"
+      style={{ top, height: Math.max(8, height), background: row.isEvent && row.color ? row.color : "var(--hill-4)", boxShadow: "0 0 0 1.5px rgb(255 255 255 / .35)" }}
+    />
+  );
+}
+
+/** One thing at its hour. `two`: with room for a second line. */
+function DayRow({ row, two, className, onOpen }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(row.task)}
+      title={`${fullClock(row.start)} ${row.title}`}
+      data-testid={`day-row-${row.id}`}
+      className={cn("group flex w-full items-baseline pl-[var(--gutter)] pr-4 text-left outline-none", className)}
+    >
+      <span className="w-[5.6rem] shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{fullClock(row.start)}</span>
+      <span className="min-w-0 flex-1 pl-4">
+        <span className="block truncate text-[17px] font-medium leading-snug tracking-[-0.01em] text-ink-900 underline-offset-4 group-hover:underline group-focus-visible:underline dark:text-ink-50">{row.title}</span>
+        {two && (
+          <span className="block truncate text-[13px] leading-tight text-ink-800 dark:text-ink-200">
+            {[row.end != null && row.end !== row.start ? `Until ${fullClock(row.end)}` : "", row.isEvent ? row.calendar : ""].filter(Boolean).join(", ")}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** What is written at no particular hour, said once at the top. */
+function AllDay({ rows }) {
+  if (!rows.length) return null;
+  return (
+    <p className="absolute left-[var(--gutter)] right-4 top-1 truncate text-[13px] text-ink-700 dark:text-ink-200" title={rows.map((row) => row.title).join(", ")}>
+      <span className="font-semibold">All day</span> {rows.map((row) => row.title).join(", ")}
+    </p>
+  );
+}
+
+/** The room a day with these rows wants, for a strip with no height of its own. */
+export const stripHeight = (rows) => Math.max(240, 78 + rows.filter((row) => row.start != null).length * 52);
+
+/**
+ * Another day drawn as Today's is, for looking ahead (camp's tomorrow): its
+ * own sky, with each thing at its hour. No sun to hold and no now.
+ *
+ * @param {{ rows: any[], day: Date, height: number, onOpen: (task: any) => void }} props
+ */
+export function DayStrip({ rows, day, height, onOpen }) {
+  const timed = rows.filter((row) => row.start != null);
+  const allDay = rows.filter((row) => row.start == null);
+  const sun = sunTimes(day);
+  const span = daySpan(timed, sun.always ? 720 : sun.sunrise + 60, sun);
+  const listTop = TOP + (allDay.length ? 22 : 0);
+  const bottom = height - 10;
+  const { shown, hidden } = fitRows(timed, 0, Math.max(1, Math.floor((bottom - listTop - 18) / 48)));
+  const end = bottom - (hidden ? 18 : 0);
+  const y = (at) => listTop + ((at - span.from) * (end - listTop)) / (span.to - span.from);
+  const places = spread(shown.map((row) => y(row.start) - 11), shown.map(() => 48), listTop, end);
+  const stops = dayStops(sun, true);
+  const wordsAt = (at) => (isPale(colorAt(stops, at)) ? "" : "dark");
+
+  return (
+    <div className="relative overflow-hidden [--gutter:0.9rem]" style={{ height, background: dayGradient({ from: span.from, to: span.to, sun, dark: true }) }} data-testid="day-strip">
+      <AllDay rows={allDay} />
+      {timed.length > 0 && <span aria-hidden="true" className="absolute left-[calc(var(--gutter)+5.6rem)] w-px bg-white/25" style={{ top: listTop, height: end - listTop }} />}
+      {shown.map((row) => row.end != null && <DaySpan key={row.id} row={row} top={y(row.start)} height={y(Math.min(row.end, span.to)) - y(row.start)} />)}
+      <ol>
+        {shown.map((row, i) => (
+          <li key={row.id} className={cn("absolute inset-x-0 h-12", wordsAt(row.start))} style={{ top: places[i] }}>
+            <DayRow row={row} two onOpen={onOpen} />
+          </li>
+        ))}
+      </ol>
+      {hidden > 0 && <p className="absolute bottom-1 right-4 text-xs text-ink-200">and {hidden} more</p>}
+      {!timed.length && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-4 text-center text-[15px] text-ink-100">{allDay.length ? "Nothing at a set hour." : "Nothing on the clock yet."}</p>}
+    </div>
+  );
+}
+
+/**
+ * @param {{
+ *   rows: any[], done: number, onOpen: (task: any) => void,
+ *   carried?: { task: any, minute: number | null } | null,   // a row being carried (hooks/useDragToHours.js)
+ *   minuteRef?: { current: ((x: number, y: number) => number | null) | null },  // which quarter hour is under a point
+ * }} props
+ */
+export default function DayColumn({ rows, done, onOpen, carried = null, minuteRef }) {
   const [ref, { height }] = useSize();
   const { minutes, real, held, sun, up } = useSky();
   const { isDark } = useTheme();
@@ -76,6 +168,15 @@ export default function DayColumn({ rows, done, onOpen }) {
   const stops = dayStops(sun, isDark);
   const wordsAt = (place) => (isPale(colorAt(stops, minuteAt(place))) ? "" : "dark");
 
+  if (minuteRef) {
+    minuteRef.current = (x, at) => {
+      const box = ref.current?.getBoundingClientRect();
+      if (!box?.height || x < box.left || x > box.right || at < box.top || at > box.top + bottom) return null;
+      return Math.max(0, Math.min(1440 - 15, Math.round(minuteAt(at - box.top) / 15) * 15));
+    };
+  }
+  const dropAt = carried?.minute ?? null;
+
   return (
     <Picture label="Your day, hour by hour">
       <div ref={ref} className="absolute inset-0" data-testid="day-column">
@@ -89,25 +190,14 @@ export default function DayColumn({ rows, done, onOpen }) {
             {/* Out of the sky the name is written on, into the day. */}
             <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[var(--sky-top)] to-transparent" />
 
-            {allDay.length > 0 && (
-              <p className="absolute left-[var(--gutter)] right-4 top-1 truncate text-[13px] text-ink-700 dark:text-ink-200" title={allDay.map((row) => row.title).join(", ")}>
-                <span className="font-semibold">All day</span> {allDay.map((row) => row.title).join(", ")}
-              </p>
-            )}
+            <AllDay rows={allDay} />
 
             {/* The line of the day, thicker where something is on. */}
-            <div className="absolute left-[calc(var(--gutter)+4.4rem)]" style={{ top: listTop, height: bottom - listTop }}>
+            <div className="absolute left-[calc(var(--gutter)+5.6rem)]" style={{ top: listTop, height: bottom - listTop }}>
               <span className="absolute inset-y-0 w-px bg-ink-900/25" />
             </div>
             <div className="absolute inset-0" style={shift ? { transform: `translateY(${-shift * pace}px)` } : undefined}>
-            {shown.map((row) => row.end != null && (
-              <span
-                key={row.id}
-                aria-hidden="true"
-                className="absolute left-[calc(var(--gutter)+4.4rem-2px)] w-[5px] rounded-full opacity-80"
-                style={{ top: y(row.start), height: Math.max(8, y(Math.min(row.end, span.to)) - y(row.start)), background: row.isEvent && row.color ? row.color : "var(--hill-4)", boxShadow: "0 0 0 1.5px rgb(255 255 255 / .35)" }}
-              />
-            ))}
+            {shown.map((row) => row.end != null && <DaySpan key={row.id} row={row} top={y(row.start)} height={y(Math.min(row.end, span.to)) - y(row.start)} />)}
 
             <ol className="absolute inset-0">
               {list.map((row, i) => {
@@ -117,42 +207,30 @@ export default function DayColumn({ rows, done, onOpen }) {
                   // While the sun is held its hour is said beside it.
                   return !held && (
                     <li key="now" className={cn("absolute inset-x-0 flex h-[34px] items-center", wordsAt(top + 12))} style={{ top }} data-testid="day-now">
-                      <span className="w-[calc(var(--gutter)+4.4rem)] pl-[var(--gutter)] text-[15px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{clock(minutes)}</span>
+                      <span className="w-[calc(var(--gutter)+5.6rem)] whitespace-nowrap pl-[var(--gutter)] text-[14px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{fullClock(minutes)}</span>
                       <span aria-hidden="true" className="ml-8 mr-4 h-0 flex-1 border-t-2 border-dotted border-ink-900/50 dark:border-ink-50/50" />
                     </li>
                   );
                 }
                 return (
                   <li key={row.id} className={cn("absolute inset-x-0", wordsAt(top + 12 - shift * pace))} style={{ top, height: two(row) ? 48 : 30, opacity: shift < 0 || !shift ? undefined : Math.max(0, Math.min(1, (top - shift * pace) / 40)) }}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(row.task)}
-                      title={`${fullClock(row.start)} ${row.title}`}
-                      data-testid={`day-row-${row.id}`}
-                      className={cn(
-                        "group flex w-full items-baseline pl-[var(--gutter)] pr-4 text-left outline-none",
-                        over && "opacity-60",
-                      )}
-                    >
-                      <span className="w-[4.4rem] shrink-0 text-[14px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{clock(row.start)}</span>
-                      <span className="min-w-0 flex-1 pl-5">
-                        <span className="block truncate text-[17px] font-medium leading-snug tracking-[-0.01em] text-ink-900 underline-offset-4 group-hover:underline group-focus-visible:underline dark:text-ink-50">{row.title}</span>
-                        {two(row) && (
-                          <span className="block truncate text-[13px] leading-tight text-ink-800 dark:text-ink-200">
-                            {[row.end != null && row.end !== row.start ? `Until ${clock(row.end)}` : "", row.isEvent ? row.calendar : ""].filter(Boolean).join(", ")}
-                          </span>
-                        )}
-                      </span>
-                    </button>
+                    <DayRow row={row} two={two(row)} className={over && "opacity-60"} onOpen={onOpen} />
                   </li>
                 );
               })}
             </ol>
             </div>
+            {/* Where a carried row would land. */}
+            {dropAt != null && (
+              <div aria-hidden="true" data-testid="day-drop" className={cn("pointer-events-none absolute inset-x-0", wordsAt(y(dropAt - shift)))} style={{ top: y(dropAt - shift) }}>
+                <span className="absolute inset-x-3 top-0 border-t-2 border-sun-500" />
+                <span className="absolute left-[var(--gutter)] top-0 max-w-[calc(100%-var(--gutter)-1rem)] -translate-y-1/2 truncate rounded-full bg-sun-400 px-2.5 py-0.5 text-[13px] font-semibold tabular-nums text-ink-950">{fullClock(dropAt)} {carried?.task.title}</span>
+              </div>
+            )}
             {/* Not in the list: there it would change places with what it passes, and be dropped. */}
-            <SkyBody up={up} moon={moonOver(minutes, sun)} size={26} glow={0.8} style={{ left: "calc(var(--gutter) + 4.4rem)", top: sunAt }} />
+            <SkyBody up={up} moon={moonOver(minutes, sun)} size={26} glow={0.8} style={{ left: "calc(var(--gutter) + 5.6rem)", top: sunAt }} />
             <HoldSun
-              x="calc(var(--gutter) + 4.4rem)"
+              x="calc(var(--gutter) + 5.6rem)"
               y={sunAt}
               size={34}
               within={ref}

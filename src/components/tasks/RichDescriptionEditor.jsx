@@ -53,6 +53,10 @@ const LIMIT_NOTICE_MS = 4000;
  * @param {(text: string, range: {from: number, to: number}) => void} [props.onMakeTask]
  * @param {(taskId: string) => void} [props.onOpenTask]
  * @param {(editor: any) => void} [props.onEditorReady]
+ * @param {any[]} [props.extensions]  more for the editor (a note's "/" and "[["),
+ *   read once, when it mounts
+ * @param {{ follow?: (href: string) => boolean, nameOf?: (href: string) => string }} [props.links]
+ *   how the link bar treats a link the app opens itself
  */
 export default function RichDescriptionEditor({
   valueJson, plainFallback, onChange, disabled, wordLimit = WORD_LIMIT,
@@ -63,6 +67,7 @@ export default function RichDescriptionEditor({
   // itself — Notes puts it above the title, like Apple Notes.
   toolbar = "docked", onFocusChange,
   placeholder = "Add details (optional)",
+  extensions, links,
 }) {
   // Hydrate once from the incoming props. We intentionally do NOT make
   // the editor a controlled mirror of valueJson on every keystroke
@@ -100,14 +105,17 @@ export default function RichDescriptionEditor({
     // the Bold/Italic/list active states never updated, and Make task
     // could never see a selection. Opt back in.
     shouldRerenderOnTransaction: true,
-    extensions: buildEditorExtensions({
-      onOpenTask: (id) => onOpenTaskRef.current?.(id),
-      placeholder,
-      // The limit itself lives in WordLimit (extensions.js): every change
-      // that would pass it — typed, pasted or dropped — is refused whole.
-      wordLimit,
-      onWordLimit: (info) => setLimitNotice({ ...info, at: Date.now() }),
-    }),
+    extensions: [
+      ...buildEditorExtensions({
+        onOpenTask: (id) => onOpenTaskRef.current?.(id),
+        placeholder,
+        // The limit itself lives in WordLimit (extensions.js): every change
+        // that would pass it — typed, pasted or dropped — is refused whole.
+        wordLimit,
+        onWordLimit: (info) => setLimitNotice({ ...info, at: Date.now() }),
+      }),
+      ...(extensions || []),
+    ],
     content: initialRef.current,
     editorProps: {
       attributes: {
@@ -233,6 +241,8 @@ export default function RichDescriptionEditor({
       {editor && (
         <LinkBubble
           editor={editor}
+          follow={links?.follow}
+          nameOf={links?.nameOf}
           onEditingChange={(editing) => {
             linkEditingRef.current = editing;
             if (editing) {

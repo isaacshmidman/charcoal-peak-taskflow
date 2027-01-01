@@ -23,13 +23,14 @@ export default function TitleTokenInput({
   savedTags = [],
   titleKey = "title",
   placeholder = "What needs to be done?",
+  label = "Title",
   testid,
   autoFocus = false,
   onEnter,
   inputClassName = "",
-  onFocusChange,
-  onPasteLines,
-  onTab,
+  onFocusChange = undefined,
+  onPasteLines = undefined,
+  onTab = undefined,
 }) {
   const inputRef = useRef(null);
   const value = form[titleKey] || "";
@@ -67,7 +68,7 @@ export default function TitleTokenInput({
         // starts exactly where the caret blinks, and at this size the
         // caret sits on top of the letter's first stroke.
         placeholder={`\u2009${placeholder}`}
-        aria-label="Title"
+        aria-label={label}
         value={value}
         autoFocus={autoFocus}
         data-testid={testid}

@@ -300,12 +300,13 @@ test("Schedule turns a note into the day by the hour, and typing a new end moves
   expect(ranges.slice(0, 2)).toEqual(["12:00 AM – 1:00 AM", "1:00 AM – 2:00 AM"]);
   expect(ranges.at(-1)).toBe("11:00 PM – 12:00 AM");
 
-  // 7:00 – 8:00 AM: click the end's hour, type 07 then 30.
+  // 7:00 – 8:00 AM: click the end's hour, type 07 then 30. An end is after
+  // its start, so the bare 7 reads as PM until the minutes make it 7:30 AM.
   const endHour = page.getByRole("textbox", { name: "End of 7:00 AM – 8:00 AM, hour" });
   await endHour.click();
   await expect(endHour).toBeFocused();
   await page.keyboard.type("07");
-  await expect(page.getByRole("alert")).toHaveText("The end has to be after the start (7:00 AM).");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await toastSays(page, "Adjusted 16 other slots and added 1 empty slot.", () => page.keyboard.type("30"));
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect((await slotRanges(page)).slice(7, 10)).toEqual(["7:00 AM – 7:30 AM", "7:30 AM – 8:30 AM", "8:30 AM – 9:30 AM"]);
@@ -319,22 +320,22 @@ test("Schedule turns a note into the day by the hour, and typing a new end moves
   await expect(page.getByRole("textbox", { name: "What’s happening 7:00 AM – 7:30 AM" })).toHaveValue("Breakfast");
 });
 
-test("an end before its start is put back, with the reason", async ({ page }) => {
+test("a start after its end is put back, with the reason", async ({ page }) => {
   await installMockBackend(page, { tasks: [], priorities: [defaultPriority], notes: [note()] });
   await page.goto("/Notes");
   await page.getByRole("switch", { name: "Schedule builder" }).click();
 
-  const endHour = page.getByRole("textbox", { name: "End of 7:00 AM – 8:00 AM, hour" });
-  await endHour.click();
-  await expect(endHour).toBeFocused();
-  await page.keyboard.type("6");
-  // The field has the 6 and says under it why 6:00 AM can't stand.
-  await expect(endHour).toHaveValue("6");
-  await expect(page.getByRole("alert")).toHaveText("The end has to be after the start (7:00 AM).");
+  const startHour = page.getByRole("textbox", { name: "Start of 7:00 AM – 8:00 AM, hour" });
+  await startHour.click();
+  await expect(startHour).toBeFocused();
+  await page.keyboard.type("9");
+  // Neither 9 o'clock is before 8:00 AM, and the field says so under it.
+  await expect(startHour).toHaveValue("9");
+  await expect(page.getByRole("alert")).toHaveText("The start has to be before the end (8:00 AM).");
 
-  // Leaving the field puts 8:00 back and gives the reason in a toast.
-  await toastSays(page, "The end has to be after the start (7:00 AM).", () => page.getByTestId("note-title-input").click());
-  await expect(endHour).toHaveValue("8");
+  // Leaving the field puts 7:00 back and gives the reason in a toast.
+  await toastSays(page, "The start has to be before the end (8:00 AM).", () => page.getByTestId("note-title-input").click());
+  await expect(startHour).toHaveValue("7");
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect((await slotRanges(page))[7]).toBe("7:00 AM – 8:00 AM");
 });
@@ -379,17 +380,17 @@ test("the day's start and end in Advanced settings change how many slots there a
   await page.getByRole("switch", { name: "Schedule builder" }).click();
   await page.getByRole("button", { name: "Advanced settings" }).click();
 
-  // "7 to 11": typed over midnight at the end of the day, 11 is 11 PM.
+  // "7 to 11": an hour typed without AM or PM from 7 to 11 is the morning.
   await page.getByRole("textbox", { name: "Day starts, hour" }).click();
   await page.keyboard.type("7");
   await page.getByRole("textbox", { name: "Day ends, hour" }).click();
   await page.keyboard.type("11");
   await page.keyboard.press("Enter");
-  await expect(slots(page)).toHaveCount(16);
+  await expect(slots(page)).toHaveCount(4);
   const ranges = await slotRanges(page);
-  expect([ranges[0], ranges.at(-1)]).toEqual(["7:00 AM – 8:00 AM", "10:00 PM – 11:00 PM"]);
+  expect([ranges[0], ranges.at(-1)]).toEqual(["7:00 AM – 8:00 AM", "10:00 AM – 11:00 AM"]);
 
-  // "7 to 1": 1 PM, the nearer side of the day.
+  // "7 to 1": 12 to 6 is the afternoon.
   await page.getByRole("textbox", { name: "Day ends, hour" }).click();
   await page.keyboard.type("1");
   await page.keyboard.press("Enter");

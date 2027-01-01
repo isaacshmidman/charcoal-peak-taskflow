@@ -62,7 +62,7 @@ export function useOfflineEntityMutation(entityName) {
           return optimistic;
         }
         applyToCache((current) => current.filter((r) => r.id !== optimisticId));
-        reportSaveTrouble({ title: data.title, retry: () => create(data) });
+        reportSaveTrouble({ title: data.title, retry: () => create(data), error });
         throw error;
       }
     }
@@ -92,7 +92,7 @@ export function useOfflineEntityMutation(entityName) {
           return;
         }
         invalidate();
-        reportSaveTrouble({ title, retry: () => update(id, data) });
+        reportSaveTrouble({ title, retry: () => update(id, data), error });
         throw error;
       }
     } else {

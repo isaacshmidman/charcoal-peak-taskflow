@@ -22,6 +22,7 @@
  * be noise.
  */
 import { useEffect, useRef, useState } from "react";
+import { sayShort } from "@/lib/clock";
 
 /** Grid resolution for clicks: times snap down to the quarter hour. */
 export const SLOT_MINUTES = 15;
@@ -57,15 +58,10 @@ export function formatSlotTime(minutes) {
 }
 
 /**
- * A friendlier label for the hover ghost: "9 AM", "9:15 AM".
+ * A friendlier label for the hover ghost: "9 AM", "9:15 AM", or "09:15".
  * @param {number} minutes
  */
-export function slotLabel(minutes) {
-  const h24 = Math.floor(minutes / 60) % 24;
-  const m = minutes % 60;
-  const hour = h24 === 0 ? 12 : h24 > 12 ? h24 - 12 : h24;
-  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h24 < 12 ? "AM" : "PM"}`;
-}
+export const slotLabel = (minutes) => sayShort(minutes);
 
 /**
  * A time range for people, e.g. "2 PM – 3:30 PM".

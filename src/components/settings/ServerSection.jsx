@@ -14,6 +14,7 @@
  * There is no button that makes or restores a backup: a restore stays a
  * deliberate act at the terminal (docs/backups.md).
  */
+import { sayDateTime } from "@/lib/clock";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ export const STALE_HOURS = 48;
 /** "Today, 03:12", "Yesterday, 03:12", "28 Nov, 03:12" in this device's time. */
 export function whenLabel(iso, now = new Date()) {
   const when = new Date(iso);
-  const time = when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = sayDateTime(when);
   const startOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((startOf(now) - startOf(when)) / 86_400_000);
   if (days === 0) return `Today, ${time}`;

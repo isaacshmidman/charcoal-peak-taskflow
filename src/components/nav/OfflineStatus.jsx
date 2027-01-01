@@ -2,12 +2,13 @@
 /**
  * @file The "you're offline" mark and what it means, shown in the
  * navigation (and floating above the tab bar on a phone) only while there
- * is no connection.
+ * is no connection. Pressing it lists the changes waiting to be sent, by name.
  */
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { WifiOff } from "lucide-react";
 import { QUEUE_EVENT } from "@/lib/offlineCache";
-import { changes, waitingCount } from "@/lib/waiting";
+import { changes, waitingChanges, waitingCount } from "@/lib/waiting";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,23 @@ function useWaiting() {
     return () => window.removeEventListener(QUEUE_EVENT, again);
   }, []);
   return count;
+}
+
+/** The waiting changes by name. Read when it is shown, and again as the queue moves. */
+function WaitingList() {
+  const queryClient = useQueryClient();
+  useWaiting();
+  const list = waitingChanges((key) => queryClient.getQueryData([key]));
+  return (
+    <ul aria-label="Waiting to be sent" className="mt-1.5 max-h-40 space-y-1 overflow-y-auto text-xs leading-5">
+      {list.map(({ key, did, name }) => (
+        <li key={key} className="flex gap-1.5">
+          <span className="shrink-0 text-ink-500 dark:text-ink-400">{did}</span>
+          {name && <span className="min-w-0 truncate text-ink-900 dark:text-ink-100" title={name}>“{name}”</span>}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export default function OfflineStatus({ className, side = "right", children }) {
@@ -48,6 +66,7 @@ export default function OfflineStatus({ className, side = "right", children }) {
       <PopoverContent side={side} align="end" className="w-72 rounded-lg border-ink-200 bg-surface-card p-3 dark:border-night-line">
         <p className="text-sm font-semibold text-ink-900 dark:text-ink-100">You're offline</p>
         {says && <p className="mt-1 text-xs font-medium text-ink-900 dark:text-ink-100">{says}</p>}
+        {says && <WaitingList />}
         <p className="mt-1 text-xs leading-5 text-ink-500 dark:text-ink-400">
           Everything already on this device can still be read and changed. What you change is kept here and sent as soon as you're back online.
         </p>

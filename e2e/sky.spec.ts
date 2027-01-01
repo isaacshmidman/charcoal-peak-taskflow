@@ -53,7 +53,7 @@ test("With the day: light while the sun is up, dark once it has set, from the fi
   await page.getByRole("button", { name: /^Appearance/ }).click();
   await page.getByRole("button", { name: "With the day theme" }).click();
   await expect(page.getByRole("button", { name: "With the day theme" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Today it rises at about 7:14 AM and sets at about 4:30 PM.")).toBeVisible();
+  await expect(page.getByText("With the day: the sun is up from 7:14 AM to 4:30 PM.")).toBeVisible();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 
   await at(page, "20:00");

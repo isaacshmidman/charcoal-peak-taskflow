@@ -4,6 +4,7 @@
  * the calendar and anything else that speaks of "this week".
  */
 import { endOfWeek } from "date-fns/endOfWeek";
+import { getWeek } from "date-fns/getWeek";
 import { startOfWeek } from "date-fns/startOfWeek";
 
 /** @typedef {0 | 1 | 6} WeekStart  as Date#getDay counts: Sunday, Monday, Saturday */
@@ -19,3 +20,11 @@ export const weekdayOrder = (weekStartsOn) => Array.from({ length: 7 }, (_, i) =
 
 /** Which column of the week a date stands in, 0 to 6. @param {Date} date @param {WeekStart} weekStartsOn */
 export const weekColumn = (date, weekStartsOn) => (date.getDay() - weekStartsOn + 7) % 7;
+
+/**
+ * The number of the week a date is in. Weeks that start on Monday are
+ * numbered as ISO does (week 1 has the year's first Thursday); the others
+ * count from the week with January 1 in it.
+ * @param {Date} date @param {WeekStart} weekStartsOn
+ */
+export const weekNumber = (date, weekStartsOn) => getWeek(date, { weekStartsOn, firstWeekContainsDate: weekStartsOn === 1 ? 4 : 1 });
