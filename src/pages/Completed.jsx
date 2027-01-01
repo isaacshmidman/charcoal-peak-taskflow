@@ -31,7 +31,9 @@ import { usePageSearch } from "@/hooks/usePageSearch";
 import { useWeekStart } from "@/lib/device-prefs";
 import { count, keptFor } from "@/lib/retention";
 import { Button } from "@/components/ui/button";
-import PageHeader, { PageSearch } from "@/components/PageHeader";
+import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
+import NavTip from "@/components/nav/NavTip";
+import { lightRow } from "@/lib/light-row";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import TaskCard from "@/components/tasks/TaskCard";
 import { cn } from "@/lib/utils";
@@ -205,7 +207,10 @@ export default function Completed() {
     showDeleteToast({
       label: chosen.length === 1 ? `Open again: “${truncateToastTitle(chosen[0].title || "Untitled")}”` : `${count(chosen.length, "task")} open again`,
       undone: chosen.length === 1 ? `“${truncateToastTitle(chosen[0].title || "Untitled")}” is done again` : `${count(chosen.length, "task")} done again`,
-      onUndo: () => (undone ||= Promise.all(before.map(({ id, ...was }) => updateTask(id, was)))),
+      onUndo: () => {
+        lightRow(before.map(({ id }) => id));
+        return (undone ||= Promise.all(before.map(({ id, ...was }) => updateTask(id, was))));
+      },
     });
   };
 
@@ -333,10 +338,12 @@ export default function Completed() {
                   doing={i === 0 ? "stroll" : undefined}
                   last={i === shownWeeks.length - 1}
                   data-testid={`finished-${key}`}
-                  aside={(
-                    <Button type="button" variant="outline" size="sm" className="h-8" aria-label={`Copy ${title.toLowerCase()} as text`} onClick={() => copy(weeks[key])}>
-                      <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />Copy as text
-                    </Button>
+                  beside={(
+                    <NavTip label="Copy as text">
+                      <Button type="button" variant="ghost" size="icon" className={cn(headerIconButton, "h-8 w-8 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10")} aria-label={`Copy ${title.toLowerCase()} as text`} onClick={() => copy(weeks[key])}>
+                        <Copy className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </NavTip>
                   )}
                 >
                   {weeks[key].filter((group) => group.items.some((item) => drawn.has(item.id))).map((group, index) => (
@@ -350,7 +357,7 @@ export default function Completed() {
                         {group.title}
                       </h3>
                       <div className="ds-list max-w-5xl">
-                        <RowPresence mode="popLayout">
+                        <RowPresence>
                           {group.items.filter((item) => drawn.has(item.id)).map((item) => (
                             <TaskCard
                               key={item.id}
@@ -365,6 +372,7 @@ export default function Completed() {
                               onDelete={actions.remove}
                               finished={finishedOn(item, group.key.length > 7)}
                               settled
+                              hideTag={tag || undefined}
                               hideMenu
                               {...picked.rowProps(item.task)}
                             />

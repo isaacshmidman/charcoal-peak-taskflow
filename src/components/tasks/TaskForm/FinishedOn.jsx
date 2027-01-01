@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * @file "Finished Dec 15" on a finished task's form. Pressed, it opens the
- * month, for the thing done yesterday and ticked today.
+ * @file "Added Dec 10, finished Dec 15" on a finished task's form. The finish,
+ * pressed, opens the month, for the thing done yesterday and ticked today.
  */
 import { useState } from "react";
 import { format } from "date-fns/format";
@@ -22,8 +22,11 @@ export function finishedOn(stamp, day, now = new Date()) {
   return (next > now ? now : next).toISOString();
 }
 
-/** @param {{ value: string, onChange: (stamp: string) => void }} props  `value`: when it was finished, ISO */
-export default function FinishedOn({ value, onChange }) {
+/**
+ * @param {{ value: string, onChange: (stamp: string) => void, added?: string }} props
+ *   `value`: when it was finished, ISO. `added`: "Dec 10", said first when known.
+ */
+export default function FinishedOn({ value, onChange, added = "" }) {
   const [open, setOpen] = useState(false);
   const date = new Date(value);
   const today = new Date();
@@ -35,15 +38,18 @@ export default function FinishedOn({ value, onChange }) {
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">
+      {added && `Added ${added}, `}
       <PopoverTrigger asChild>
         <button
           type="button"
           title="Choose another day"
-          className="relative mt-1 block rounded text-xs text-ink-500 underline decoration-ink-300 underline-offset-2 after:absolute after:-inset-2 hover:text-ink-800 dark:text-ink-400 dark:decoration-ink-600 dark:hover:text-ink-100"
+          className="relative rounded underline decoration-ink-300 underline-offset-2 after:absolute after:-inset-2 hover:text-ink-800 dark:text-ink-400 dark:decoration-ink-600 dark:hover:text-ink-100"
         >
-          Finished {said}
+          {added ? "finished" : "Finished"} {said}
         </button>
       </PopoverTrigger>
+      </p>
       <PopoverContent align="start" className="w-auto p-0">
         <Calendar
           mode="single"

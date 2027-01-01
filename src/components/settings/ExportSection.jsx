@@ -55,10 +55,11 @@ function lastExportSays(when) {
   return `Last export on this device: ${day} at ${sayDateTime(when)}.`;
 }
 
+/** What is in the .zip: said in plain words, with the file or folder's own name beside. */
 const CONTENTS = [
   { icon: FileJson, name: "data.json", text: "Everything, complete" },
   { icon: FileSpreadsheet, name: "tasks.csv", text: "Your tasks, for a spreadsheet" },
-  { icon: FileText, name: "notes", text: "Each note as a text file" },
+  { icon: FileText, name: "notes", text: "Your notes, each a text file" },
   { icon: Paperclip, name: "attachments", text: "The files on your tasks" },
 ];
 
@@ -107,10 +108,10 @@ export default function ExportSection() {
         {CONTENTS.map(({ icon: Icon, name, text }) => (
           <div key={name} className="flex items-start gap-3 px-4 py-3">
             <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-400 dark:text-ink-500" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{name}</p>
-              <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">{text}</p>
-            </div>
+            <p className="min-w-0 text-sm font-medium text-ink-900 dark:text-ink-100">
+              {text}
+              <span className="ml-2 whitespace-nowrap text-xs font-normal text-ink-500 dark:text-ink-400">{name}</span>
+            </p>
           </div>
         ))}
       </Card>

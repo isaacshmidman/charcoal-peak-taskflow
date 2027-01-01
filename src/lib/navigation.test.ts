@@ -21,6 +21,7 @@ import {
   shownTaskViews,
   startPlace,
   tagsShown,
+  rememberTasksView,
 } from "./navigation";
 
 describe("navigation helpers", () => {
@@ -260,5 +261,28 @@ describe("turning pages off", () => {
     off("/Calendar");
     window.removeEventListener("navOrderChanged", heard);
     expect(told).toBe(1);
+  });
+});
+
+describe("Tasks leads back to the view last used", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("keeps the list or the board, not Completed", () => {
+    expect(tasksPath()).toBe("/Active");
+    rememberTasksView("/Groupings");
+    rememberTasksView("/Completed");
+    rememberTasksView("/Today");
+    expect(tasksPath()).toBe("/Groupings");
+    rememberTasksView("/Active");
+    expect(tasksPath()).toBe("/Active");
+  });
+
+  it("gives way to a view chosen in Settings, and to one turned off", () => {
+    rememberTasksView("/Groupings");
+    saveStartSettings({ tasksView: "list" });
+    expect(tasksPath()).toBe("/Active");
+    rememberTasksView("/Groupings");
+    saveHiddenViews(["/Groupings"]);
+    expect(tasksPath()).toBe("/Active");
   });
 });

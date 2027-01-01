@@ -29,6 +29,7 @@ import {
   parseTaskTime,
 } from "@/lib/sort-helpers";
 import { isReadOnlyTask } from "@/lib/task-filters";
+import { readPref } from "@/lib/device-prefs";
 import { endsNextDay, taskEnd } from "../../../backend/lib/task-times.js";
 
 const SNAP_MINUTES = 15;
@@ -116,6 +117,8 @@ export function useCalendarDnd({ onMove }) {
     const t = event.active?.data?.current?.task;
     carriedRef.current = t || null;
     if (t) setActiveTask(t);
+    // A finger can't see what it holds: the same short buzz as a tick says it lifted.
+    if (t && event.activatorEvent?.type?.startsWith("touch") && readPref("motion") !== "less") navigator.vibrate?.(8);
     // Remember the dragged card's original rendered width so the overlay can
     // snap back to it when hovering over a non-calendar-section droppable.
     const rect = event.active?.rect?.current?.initial;

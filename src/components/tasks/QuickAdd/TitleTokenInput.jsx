@@ -31,13 +31,17 @@ export default function TitleTokenInput({
   onFocusChange = undefined,
   onPasteLines = undefined,
   onTab = undefined,
+  onToken = undefined,   // told what a #tag or !priority set, and the word it was
+  refused = undefined,   // words to leave as words
+  below = null,          // under the words, and above the list of tags
 }) {
   const inputRef = useRef(null);
   const value = form[titleKey] || "";
   const setValue = (v) => setForm((f) => ({ ...f, [titleKey]: v }));
 
   // Merge a completed token's fields: tags append (deduped), rest set.
-  const onApply = (fields) =>
+  const onApply = (fields, said) => {
+    onToken?.(fields, said);
     setForm((f) => {
       const next = { ...f };
       for (const [k, v] of Object.entries(fields)) {
@@ -47,8 +51,9 @@ export default function TitleTokenInput({
       }
       return next;
     });
+  };
 
-  const tokens = useTitleTokens({ value, setValue, inputRef, priorities, savedTags, grammar, onApply });
+  const tokens = useTitleTokens({ value, setValue, inputRef, priorities, savedTags, grammar, onApply, refused });
 
   // Grow to fit the words. (scrollHeight is 0 where there is no layout —
   // the unit-test DOM — and the box then keeps its one-row height.)
@@ -73,6 +78,8 @@ export default function TitleTokenInput({
         autoFocus={autoFocus}
         data-testid={testid}
         data-title-input=""
+        // The words say which way they run: Hebrew from the right.
+        dir="auto"
         enterKeyHint="done"
         className={cn(
           "block w-full resize-none overflow-hidden bg-transparent text-foreground outline-none [overflow-wrap:anywhere] placeholder:text-muted-foreground",
@@ -123,6 +130,9 @@ export default function TitleTokenInput({
           }
         }}
       />
+      {below}
+      {/* After what is under the words, so the list never covers it. */}
+      <div className="relative">
       <TokenAutocomplete
         open={tokens.open}
         items={tokens.items}
@@ -130,6 +140,7 @@ export default function TitleTokenInput({
         onHover={tokens.setActiveIndex}
         onSelect={tokens.accept}
       />
+      </div>
     </div>
   );
 }

@@ -169,7 +169,7 @@ export default function DeleteToast() {
 
   return (
     // Stays in the page, so what appears in it is read out.
-    <div className="pointer-events-none fixed bottom-20 left-4 right-4 z-50 flex sm:bottom-6 sm:right-auto" aria-live="polite" data-testid="delete-toast-region">
+    <div className="pointer-events-none fixed bottom-20 left-4 right-4 z-[60] flex sm:bottom-6 sm:right-auto" aria-live="polite" data-testid="delete-toast-region">
       <AnimatePresence>
         {toast && (
           <motion.div

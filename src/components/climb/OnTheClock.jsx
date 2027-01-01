@@ -3,7 +3,8 @@
  * @file What goes with the clock of a climb, on the climb's own panel: since
  * when a paused clock has been paused, and a line at the foot of the window,
  * "Put it down for later" (n), for a thought that comes in the middle of the
- * work. It is saved with no date, and the clock goes on.
+ * work. It is saved with no date, and the clock goes on; when the climb ends,
+ * PutDown.jsx says how many there were.
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,13 +12,14 @@ import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { usePref } from "@/lib/device-prefs";
+import { dropPutDown, namePutDown, notePutDown } from "@/lib/climb/put-down";
 import { isModalOpen, isTypingTarget } from "@/lib/shortcuts";
 import { usePanelSlot } from "./usePanelSlot";
 import { usePitchClock } from "./usePitchClock";
 
 const NAME = "Put it down for later";
 
-function Line({ onClose }) {
+function Line({ climb, onClose }) {
   const [text, setText] = useState("");
   const inset = useKeyboardInset();
   const { createTask, deleteTask } = useOfflineMutation();
@@ -31,9 +33,14 @@ function Line({ onClose }) {
     onClose();
     // It is on the list at once; a server that refuses it says so by itself (lib/save-trouble.js).
     const made = createTask({ title, status: "todo", task_type: "one_time", due_date: "" });
+    const key = notePutDown(climb, title);
+    made.then((task) => { if (task?.id) namePutDown(climb, key, task.id); }).catch(() => dropPutDown(climb, key));
     showDeleteToast({
       label: `“${title}” put down for later`,
-      onUndo: async () => deleteTask((await made).id, { skipDeletedRecord: true }),
+      onUndo: async () => {
+        dropPutDown(climb, key);
+        await deleteTask((await made).id, { skipDeletedRecord: true });
+      },
     });
   };
 
@@ -102,7 +109,7 @@ export default function OnTheClock() {
         </div>,
         slot,
       )}
-      {open && <Line onClose={() => setOpen(false)} />}
+      {open && <Line climb={pitch.startedAt} onClose={() => setOpen(false)} />}
     </>
   );
 }

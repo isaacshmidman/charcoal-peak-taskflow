@@ -56,6 +56,34 @@ describe("a task's files", () => {
     expect(screen.getByText("2 of 2")).toBeTruthy();
   });
 
+  it("a press shows a picture at full size, a double tap only once, and again fits it", async () => {
+    form();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Preview a.png" }))[0]);
+    const picture = () => /** @type {HTMLImageElement} */ (screen.getByRole("dialog", { name: /png$/ }).querySelector("img"));
+    Object.defineProperty(picture(), "naturalWidth", { value: 4000 });
+    fireEvent.load(picture());
+    const press = (/** @type {number} */ at) => {
+      const event = new MouseEvent("click", { bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: at });
+      fireEvent(picture(), event);
+    };
+    press(1000);
+    press(1100);
+    expect(screen.getByTestId("picture-full")).toBeTruthy();
+    expect(picture().getAttribute("aria-pressed")).toBe("true");
+    press(2000);
+    expect(screen.queryByTestId("picture-full")).toBeNull();
+    expect(screen.getByRole("button", { name: "Close preview" })).toBeTruthy();
+  });
+
+  it("plays a sound file in the viewer", async () => {
+    files.push({ id: "memo", filename: "memo.m4a", mime_type: "audio/mp4", is_image: false, size_bytes: 10 });
+    form();
+    fireEvent.click(await screen.findByRole("button", { name: "memo.m4a" }));
+    expect(screen.getByRole("dialog", { name: "memo.m4a" }).querySelector("audio")?.getAttribute("src")).toBe("/memo");
+    files.pop();
+  });
+
   it("a removed file can be brought back, and is only deleted when the message goes", async () => {
     form();
     fireEvent.click(await screen.findByRole("button", { name: "Remove a.png" }));

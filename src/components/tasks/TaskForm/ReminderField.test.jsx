@@ -6,8 +6,20 @@ import ReminderField, { describeDefaultReminder, reminderFits } from "./Reminder
 
 /** @type {any} */
 let serverSettings = { enabled: true, timedOffsetMinutes: -10, allDayEnabled: true, allDayTime: "9:00AM" };
+const sent = vi.fn();
 vi.mock("@/api/apiClient", () => ({
-  apiClient: { notifications: { getSettings: async () => ({ settings: serverSettings }) } },
+  apiClient: {
+    notifications: {
+      getSettings: async () => ({ settings: serverSettings, available: true, vapidPublicKey: "abc" }),
+      subscribe: async (/** @type {any} */ s) => sent("subscribe", s),
+      updateSettings: async (/** @type {any} */ s) => { sent("save", s); return { settings: s }; },
+    },
+  },
+}));
+vi.mock("@/lib/notifications", async (real) => ({
+  ...(await real()),
+  isPushSupported: () => "Notification" in window,
+  subscribeCurrentDevice: async () => ({ endpoint: "https://push.example/1" }),
 }));
 
 /** @param {{ initial: any, onForm?: (form: any) => void, extra?: any }} props */
@@ -78,6 +90,36 @@ describe("ReminderField", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
     expect(screen.getByText("Off")).toBeTruthy();
     expect(onTurnOn).toHaveBeenCalled();
+  });
+});
+
+describe("turning reminders on from the form", () => {
+  const asked = async (/** @type {NotificationPermission} */ answer) => {
+    sent.mockClear();
+    serverSettings = { enabled: false };
+    const request = vi.fn(async () => answer);
+    vi.stubGlobal("Notification", { permission: "default", requestPermission: request });
+    const toSettings = vi.fn();
+    render(<Harness initial={{ due_date: "2026-09-30", task_time: "2:00PM", reminder: "" }} extra={{ onTurnOn: toSettings }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    return toSettings;
+  };
+
+  it("asks the browser right there, and stays", async () => {
+    const toSettings = await asked("granted");
+    expect(await screen.findByRole("combobox", { name: "Reminder" })).toBeTruthy();
+    expect(sent.mock.calls.map((c) => c[0])).toEqual(["subscribe", "save"]);
+    expect(sent.mock.calls[1][1]).toMatchObject({ enabled: true });
+    expect(toSettings).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("goes to Settings only when the browser says no", async () => {
+    const toSettings = await asked("denied");
+    await waitFor(() => expect(toSettings).toHaveBeenCalled());
+    expect(sent).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

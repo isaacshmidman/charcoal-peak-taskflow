@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
  *   - Pressing the external toggle button (button sets `open` to false in the parent).
  *   - Escape, which empties the box on the way.
  *   - Clicking/tapping anywhere outside the input AND outside any element marked
- *     `data-search-toggle` (so the toggle button can own its own close path),
+ *     `data-search-toggle` or `data-search-cancel` (buttons that close it
+ *     their own way),
  *     while the box is empty. With words in it it stays, so a list cut short
  *     by them never looks like the whole list.
  *
@@ -56,8 +57,9 @@ export function AnimatedSearchInput({ open, value, onChange, onClose, placeholde
       const target = event.target;
       if (!target || !(target instanceof Node)) return;
       if (wrapperRef.current && wrapperRef.current.contains(target)) return;
-      // Clicking the external toggle button is handled by the button itself
-      if (target instanceof Element && target.closest("[data-search-toggle]")) return;
+      // The toggle and a phone's "Cancel" close it themselves: closing here
+      // first would move the page under the finger before the press lands.
+      if (target instanceof Element && target.closest("[data-search-toggle], [data-search-cancel]")) return;
       onClose();
     };
     document.addEventListener("pointerdown", handler);
@@ -88,7 +90,8 @@ export function AnimatedSearchInput({ open, value, onChange, onClose, placeholde
           onChange("");
           onClose();
           // Back to the magnifier, once it can take the caret again.
-          const toggle = wrapperRef.current?.parentElement?.querySelector("[data-search-toggle]");
+          const row = wrapperRef.current?.closest("header") ?? wrapperRef.current?.parentElement;
+          const toggle = row?.querySelector("[data-search-toggle]");
           setTimeout(() => /** @type {HTMLElement | null | undefined} */ (toggle)?.focus(), 0);
         }}
         className={cn(

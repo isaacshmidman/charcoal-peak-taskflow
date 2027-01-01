@@ -444,7 +444,7 @@ const liveApiClient = {
         if (response.ok) {
           const data = await response.json();
           if (data.redirect_url) {
-            window.location.href = data.redirect_url;
+            window.location.replace(data.redirect_url);
             return;
           }
         }
@@ -453,7 +453,7 @@ const liveApiClient = {
       }
 
       // Fallback: direct navigation (works once the fixed SW is active)
-      window.location.href = loginUrl;
+      window.location.replace(loginUrl);
     },
     async logout(redirectUrl) {
       currentToken = null;

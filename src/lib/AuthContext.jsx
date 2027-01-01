@@ -9,6 +9,7 @@ import { forgetThisDevice, stopReminders } from "@/lib/forget-device";
 // the page, and the browser offers installing only once.
 import "@/lib/device-prefs";
 import "@/lib/install";
+import "@/lib/print-map";
 
 /**
  * @typedef {{
@@ -235,8 +236,8 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth, syncStoredToken]);
 
   const loginWithEmailPassword = useCallback(/** @param {string} email @param {string} password */ async (email, password) => {
-    setAuthError(null);
-    setIsLoadingAuth(true);
+    // Not through isLoadingAuth: that puts the whole app behind the loading
+    // screen, and the sign-in page would come back with its boxes empty.
     const normalizedEmail = email.trim().toLowerCase();
     forgetLoggingOut();
 
@@ -274,13 +275,10 @@ export const AuthProvider = ({ children }) => {
 
       setUser(null);
       setIsAuthenticated(false);
-      setAuthError({
-        type: loginError.status === 401 || loginError.status === 403 ? "auth_required" : "unknown",
-        message: loginError.message || "Sign-in failed",
-      });
+      // The sign-in page says what went wrong. Any other kind of error here
+      // would put "Couldn't load Zephyrly" in the page's place.
+      setAuthError({ type: "auth_required", message: loginError.message || "Sign-in failed" });
       throw error;
-    } finally {
-      setIsLoadingAuth(false);
     }
   }, [completeLogin]);
 
@@ -328,13 +326,15 @@ export const AuthProvider = ({ children }) => {
       if (!online) window.localStorage.setItem(LOGOUT_PENDING_KEY, "1");
     } catch { /* the sign-in page just greets them as usual */ }
 
-    if (shouldRedirect) window.location.href = new URL("/login", window.location.origin).toString();
+    // In place of this entry, so Back never lands on the sign-in page.
+    if (shouldRedirect) window.location.replace(new URL("/login", window.location.origin).toString());
   };
 
   const navigateToLogin = useCallback(/** @param {string} [nextUrl] */ (nextUrl = window.location.href) => {
     const loginUrl = new URL("/login", window.location.origin);
     loginUrl.searchParams.set("next", nextUrl);
-    window.location.href = loginUrl.toString();
+    // In place of the page that sent them, so Back after signing in leaves.
+    window.location.replace(loginUrl.toString());
   }, []);
 
   return (

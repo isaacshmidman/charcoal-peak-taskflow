@@ -236,3 +236,18 @@ describe("attachToNewTask", () => {
     expect(apiClient.attachments.upload).not.toHaveBeenCalled();
   });
 });
+
+describe("the same file twice", () => {
+  it("is said to be there and lit, and can be added anyway", () => {
+    renderField();
+    const pick = () => fireEvent.change(screen.getByTestId("attachments-input"), { target: { files: [file("photo.png")] } });
+    pick();
+    pick();
+    expect(names()).toEqual(["photo.png"]);
+    expect(screen.getByRole("status").textContent).toMatch(/^Already here: “photo.png”/);
+    expect(document.querySelector("[data-lit]")?.textContent).toContain("photo.png");
+    fireEvent.click(screen.getByRole("button", { name: "Add anyway" }));
+    expect(names()).toEqual(["photo.png", "photo.png"]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

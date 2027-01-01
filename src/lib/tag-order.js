@@ -5,6 +5,8 @@
  */
 const OPENS = "tagOpens";
 const PINS = "tagPins";
+/** Said on the window when a tag is pinned or let go, for what shows them in this order. */
+export const PINS_CHANGED = "zephyrly:tag-pins";
 
 /** @param {string} key @param {any} empty */
 function read(key, empty) {
@@ -37,7 +39,17 @@ export function togglePin(tag) {
   const pins = pinnedTags();
   const next = pins.includes(tag) ? pins.filter((each) => each !== tag) : [...pins, tag];
   write(PINS, next);
+  window.dispatchEvent(new Event(PINS_CHANGED));
   return next;
+}
+
+/**
+ * Pinned tags first, in the order they were pinned; the rest stay as they are.
+ * @param {string[]} names
+ * @param {string[]} [pins]
+ */
+export function pinnedFirst(names, pins = pinnedTags()) {
+  return [...pins.filter((pin) => names.includes(pin)), ...names.filter((name) => !pins.includes(name))];
 }
 
 /**

@@ -5,7 +5,8 @@
  * the foot of the window with one task in its mouth, and says why that one
  * (lib/climb/fetch.js). Do it, open it, take it to the wall, send the dog
  * for another or for something small, or say "Not today". One sent away
- * twice in a day stays at home until tomorrow.
+ * twice in a day stays at home until tomorrow. By the third time in a day
+ * it is already there, with no run across the page.
  *
  * It lies over the page without closing it off: nothing behind it stops
  * working, and Escape puts it away.
@@ -27,14 +28,17 @@ import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { skyNow } from "@/hooks/useSky";
-import { findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "@/lib/climb/fetch";
+import { countFetch, fetchesOn, findsFor, isQuick, isWaiting, notToday, sendAway, sentEnough, setNotToday } from "@/lib/climb/fetch";
 import { toDateStr } from "@/lib/dates";
+import { openTasks } from "@/lib/task-views";
 import { dogName, useLook } from "@/lib/climb/look";
 import * as sound from "@/lib/climb/sound";
 import { landLine } from "@/lib/sky";
 import { tellCompany } from "./company-news";
 
 const RIDGE = { on: 4, seed: 19, height: 40 };
+/** The words under the two buttons: there to be pressed, without asking for it. */
+const QUIET = "h-9 whitespace-nowrap rounded-md px-1 text-sm font-medium text-ink-200 underline-offset-4 outline-none hover:text-ink-50 hover:underline focus-visible:ring-2 focus-visible:ring-sun-400";
 
 /** @param {{ asked: number, onDone: () => void }} props  `asked`: how many times the dog has been sent */
 export default function Fetch({ asked, onDone }) {
@@ -75,9 +79,15 @@ export default function Fetch({ asked, onDone }) {
     setNoSmall(false);
     setPassed(without);
     setHere(false);
-    scene.run(Boolean(find), () => { setBrought(find); setHere(true); sound.yip(); });
+    const arrive = () => { setBrought(find); setHere(true); sound.yip(); if (find) countFetch(today); };
+    scene.run(Boolean(find), arrive);
+    // The run is a pleasure twice. After that it is in its place, wagging.
+    if (fetchesOn(today) >= 2) {
+      Object.assign(scene, { stage: "here", x: NaN, speed: 0, carrying: Boolean(find) });
+      arrive();
+    }
     redraw.current();
-  }, [next, scene, redraw]);
+  }, [next, scene, redraw, today]);
 
   useEffect(() => {
     tellCompany("out");
@@ -100,8 +110,11 @@ export default function Fetch({ asked, onDone }) {
 
   const name = dogName(choice);
   const task = brought?.task;
-  // Finished somewhere else in the meantime.
+  // Finished somewhere else in the meantime, or found to be waiting on somebody.
   const gone = here && task && !finds.some((find) => find.task.id === task.id);
+  const nowWaiting = gone && tasks.some((other) => other.id === task.id && other.status !== "done" && isWaiting(other));
+  // Nothing to bring, and that is because what is open waits on somebody.
+  const onlyWaiting = !finds.length && openTasks(tasks, hidden).some(isWaiting);
   const past = () => new Set([...passed, ...(task ? [task.id] : [])]);
   const again = () => {
     sendAway(today, task.id);
@@ -145,8 +158,8 @@ export default function Fetch({ asked, onDone }) {
           ) : !task || gone ? (
             <>
               <p className="min-w-0 flex-1 pt-1">
-                <span className="block text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50">{gone ? "Good. That one's done." : passed.size ? "That's everything there is." : "Nothing left to fetch."}</span>
-                <span className="block text-[15px] text-ink-200">{gone ? `${name} would go again.` : next(new Set()) ? (passed.size ? "It could start again from the first." : "Clear skies. Go and throw a stick.") : finds.length ? "What you've sent back twice can be fetched again tomorrow." : "Clear skies. Go and throw a stick."}</span>
+                <span className="block text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50">{gone ? (nowWaiting ? "That one can wait." : "Good. That one's done.") : passed.size ? "That's everything there is." : "Nothing left to fetch."}</span>
+                <span className="block text-[15px] text-ink-200">{onlyWaiting ? "What's left is waiting on somebody, so it stays put." : gone ? `${name} would go again.` : next(new Set()) ? (passed.size ? "It could start again from the first." : "Clear skies. Go and throw a stick.") : finds.length ? "What you've sent back twice can be fetched again tomorrow." : "Clear skies. Go and throw a stick."}</span>
               </p>
               {next(new Set()) && (gone || passed.size > 0) && <Button type="button" className="h-10 px-5" onClick={() => fetch(new Set())}>{gone ? "What's next?" : "Start again"}</Button>}
             </>
@@ -163,12 +176,16 @@ export default function Fetch({ asked, onDone }) {
                   {noSmall && <p className="text-[15px] text-ink-300">Nothing small to fetch just now.</p>}
                 </div>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:max-w-[22rem] sm:justify-end lg:max-w-none">
-                <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(climbPath(task.id)); }}>Do it now</Button>
-                <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Another</Button>
-                <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={small}>Something small</Button>
-                {/* One dated further off is left where it is. */}
-                {(!task.due_date || task.due_date <= today) && <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={putOff}>Not today</Button>}
+              <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-center">
+                <div className="flex items-center gap-2">
+                  <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(climbPath(task.id)); }}>Do it now</Button>
+                  <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Another</Button>
+                </div>
+                <div className="flex items-center gap-4">
+                  <button type="button" className={QUIET} onClick={small}>Something small</button>
+                  {/* One dated further off is left where it is. */}
+                  {(!task.due_date || task.due_date <= today) && <button type="button" className={QUIET} onClick={putOff}>Not today</button>}
+                </div>
               </div>
             </>
           )}

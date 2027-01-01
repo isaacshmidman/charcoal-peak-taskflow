@@ -195,6 +195,8 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
   await installMockBackend(page, { tasks, priorities });
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  const unfold = () => page.getByRole("button", { name: "The climber and the dog" }).click();
+  await unfold();
   await expect(page.getByTestId("look-preview").getByTestId("company")).toHaveAttribute("data-doing", "show");
   const jackets = page.getByRole("radiogroup", { name: "Jacket" });
   await expect(jackets.getByRole("radio", { checked: true })).toHaveCount(1);
@@ -205,6 +207,7 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
 
   await page.reload();
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  await unfold();
   await expect(lake).toBeChecked();
   await expect(page.getByLabel("The dog's name")).toHaveValue("Biscuit");
   await page.goto("/Home");
@@ -213,6 +216,7 @@ test("the climber and the dog are your own: colors and a name, kept on this devi
 
   await page.goto("/Settings");
   await page.getByRole("button", { name: /^Appearance/ }).first().click();
+  await unfold();
   await page.getByRole("button", { name: "Change back" }).click();
   await expect(lake).not.toBeChecked();
   await expect(page.getByLabel("The dog's name")).toHaveValue("");

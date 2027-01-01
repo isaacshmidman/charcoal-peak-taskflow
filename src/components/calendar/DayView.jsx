@@ -21,6 +21,9 @@ import { useHourScroll } from "./useHourScroll";
 import NowLine from "./NowLine";
 import { gridLine, useHourSky } from "./useHourSky";
 import TimedEventBlock from "./TimedEventBlock";
+import LateList from "./LateList";
+import { isOverdue } from "@/lib/task-views";
+import { isExternalEvent } from "@/lib/task-filters";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const ALLDAY_WIDTH_KEY = "calendar_day_allday_width";
@@ -43,7 +46,7 @@ function TimedDropZone({ dateStr, hourHeight, children }) {
   );
 }
 
-function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleDone, onCreate, free }) {
+function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleDone, onCreate, free, addLine, late }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `allday-${dateStr}`,
     data: { kind: "allday", dateStr },
@@ -62,7 +65,7 @@ function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleD
         <Ridge on={4} seed={6} height={46} width={420} trees={14} treeHeight={34} className="!bottom-0" />
         <Company doing="lookout" on={4} seed={6} height={46} width={420} spot={0.34} size={0.72} pressable={false} style={{ bottom: -14 }} />
       </div>
-      <div className={cn("flex-1 px-4 pb-4 pt-1", isOver && "bg-sun-400/20")}>
+      <div className={cn("flex-1 px-4 pb-4 pt-1", isOver && "bg-sun-400/20 ring-2 ring-inset ring-ink-50")}>
       <h3 className="mb-2 text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">Any time</h3>
       {free && <p className="text-[15px] text-ink-200">A free day</p>}
       {allDayTasks.length === 0 ? null : (
@@ -78,6 +81,9 @@ function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleD
           ))}
         </div>
       )}
+      {/* A press in the line or on its hint isn't one on the empty column. */}
+      {addLine && <div data-no-create="" className="mt-1">{addLine}</div>}
+      {late}
       </div>
     </div>
   );
@@ -108,6 +114,8 @@ export default function DayView({
   carrying = false,
   // Nothing at all is on this day, and that is known for sure.
   free = false,
+  // The one line that adds a task to this day, under Any time.
+  addLine = null,
 }) {
   const timedScrollRef = useRef(null);
   const hourHeight = useHourHeight("day");
@@ -150,6 +158,15 @@ export default function DayView({
     timed.sort((a, b) => compareTaskTime(a.task_time, b.task_time, "asc"));
     return { timedTasks: timed, allDayTasks: allDay };
   }, [tasks, dateStr]);
+
+  // Today's day also has what is left from before, to drag into an hour.
+  const lateTasks = useMemo(() => {
+    const now = new Date();
+    if (!isSameDay(anchorDate, now)) return [];
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return tasks.filter((t) => !t.parent_id && t.status !== "done" && !isExternalEvent(t) && isOverdue(t, todayStart));
+  }, [tasks, anchorDate]);
+  const late = lateTasks.length ? <LateList tasks={lateTasks} priorities={priorities} onTaskClick={onTaskClick} onToggleDone={onToggleDone} /> : null;
 
   const fromNightBefore = useMemo(() => timedOnDay(tasks, dateStr).fromNightBefore, [tasks, dateStr]);
   const laidOutTimed = useMemo(() => layoutTimedTasks(timedTasks, fromNightBefore), [timedTasks, fromNightBefore]);
@@ -250,6 +267,7 @@ export default function DayView({
             priorities={priorities}
             onTaskClick={onTaskClick}
             onToggleDone={onToggleDone}
+            foot={late}
           />
         )}
       </div>
@@ -276,6 +294,8 @@ export default function DayView({
             onToggleDone={onToggleDone}
             onCreate={createAllDay}
             free={free}
+            addLine={addLine}
+            late={late}
           />
         ) : null
       }

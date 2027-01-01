@@ -31,6 +31,9 @@ const lit = "[&:has([data-row-date][data-state=open])]:bg-selected";
  *   late?: boolean,
  *   standing?: boolean,
  *   noDate?: string,
+ *   onChoose?: (task: TaskRecord) => void,
+ *   choosing?: boolean,
+ *   chosen?: boolean,
  * }} CompactTaskCardProps
  *
  * `standing` is the same row out in the landscape, standing on a hill
@@ -54,7 +57,7 @@ const lit = "[&:has([data-row-date][data-state=open])]:bg-selected";
 // forwardRef call, @param types nothing and props silently degrade to {}.
 /** @type {import("react").ForwardRefExoticComponent<CompactTaskCardProps & import("react").RefAttributes<HTMLDivElement>>} */
 const CompactTaskCard = forwardRef(function CompactTaskCard(
-  { task, priorities, onToggleDone, onEdit, onUpdate, meta = "date", late = false, standing = false, noDate = "No date" },
+  { task, priorities, onToggleDone, onEdit, onUpdate, meta = "date", late = false, standing = false, noDate = "No date", onChoose, choosing = false, chosen = false },
   ref
 ) {
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -76,7 +79,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
   const gone = passed && timeShown;
   const dateButton = `Change the date of ${task.title}${dateText ? ` (${dateText}${gone ? `, was ${sayTime(task.task_time)}` : ""})` : ""}`;
   const menu = rowMenu.used && (
-    <RowMenu menu={rowMenu.menu} task={task} done={isDone} onOpen={onEdit} onToggle={toggle} onUpdate={onUpdate} />
+    <RowMenu menu={rowMenu.menu} task={task} done={isDone} onOpen={onEdit} onToggle={toggle} onUpdate={onUpdate} onChoose={onChoose} />
   );
 
   if (standing) {
@@ -95,10 +98,11 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
       >
         <Checkbox
           size="task"
-          className="mt-px"
+          // Choosing, it is the choosing box of the lists (TaskCard): square, and ink once chosen.
+          className={cn("mt-px", choosing && "rounded-[5px]", choosing && (chosen ? "border-chosen bg-chosen text-chosen-foreground dark:border-chosen" : "bg-surface-card"))}
           data-row-check
-          checked={isDone}
-          aria-label={isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
+          checked={choosing ? chosen : isDone}
+          aria-label={choosing ? `Choose ${task.title}` : isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
           onClick={(e) => e.stopPropagation()}
           onCheckedChange={toggle}
         />
@@ -135,7 +139,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
             {isRecurring && (
               <span title="Repeats" className="shrink-0 text-ink-500 dark:text-ink-400"><Repeat className="h-3 w-3" /></span>
             )}
-            <ClimbIt task={task} words className="gap-1 rounded px-1 py-0.5 text-ink-500 underline-offset-2 opacity-0 hover:underline focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-ink-300 [@media(hover:none)]:hidden" />
+            {!choosing && <ClimbIt task={task} words className="gap-1 rounded px-1 py-0.5 text-ink-500 underline-offset-2 opacity-0 hover:underline focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-ink-300 [@media(hover:none)]:hidden" />}
           </div>
         </div>
         {menu}

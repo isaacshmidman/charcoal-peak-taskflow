@@ -13,6 +13,12 @@
  *
  * The date is at the row's far edge; the buttons that come up under the
  * pointer sit before everything else there, in room that is always theirs.
+ * Where the page or the heading already says the day (`dayKnown`), a row
+ * leaves it out: its time, or only a calendar sign under the pointer.
+ *
+ * Choosing, the tick box is a choosing box and neighbours that are chosen
+ * are one shape (rows.css). A row that leaves fades, then its room closes
+ * (rowLeave.js), so the list must not use "popLayout".
  */
 import React, { forwardRef, useEffect, useRef, useState } from "react";
 import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
@@ -25,9 +31,11 @@ import { usePref } from "@/lib/device-prefs";
 import { CHOOSE_EVENT } from "@/lib/row-keys";
 import { cn } from "@/lib/utils";
 import ClimbIt from "@/components/tasks/ClimbIt";
-import Flag from "@/components/tasks/Flag";
+import Flag, { FlaggedTitle } from "@/components/tasks/Flag";
 import FoundIn from "@/components/search/FoundIn";
-import { dayTimeLabel, lateLabel } from "@/lib/dates";
+import { dayLabel, dayTimeLabel, lateLabel } from "@/lib/dates";
+import { sayTime } from "@/lib/clock";
+import NavTip from "@/components/nav/NavTip";
 import { usePassed } from "@/hooks/usePassed";
 import { flaggedPriority } from "@/lib/everyday-priority";
 import { keepMark } from "@/lib/row-keys";
@@ -39,6 +47,9 @@ import { useRowMenu } from "./useRowMenu";
 import { descriptionLines } from "./descriptionLines";
 import SubtaskList from "./SubtaskList.jsx";
 import TrailLine, { swayAt } from "./TrailLine.jsx";
+import { rowLeaves, rowStays } from "./rowLeave";
+import { useClipped } from "./useClipped";
+import "./rows.css";
 
 const parseDateLocal = (str) => new Date(str + "T00:00:00");
 
@@ -79,6 +90,10 @@ const TaskCard = forwardRef(function TaskCard({
   // Its place on the path, in a list that is one (TrailLine.jsx).
   trail,
   onAddPart, onChoose, choosing = false, chosen = false,
+  // The page or the heading over the row says its day already.
+  dayKnown = false,
+  // On one tag's page, that tag.
+  hideTag,
 }, ref) {
   const close = usePref("rows") === "close";
   const [optimisticDone, setOptimisticDone] = useState(false);
@@ -93,6 +108,9 @@ const TaskCard = forwardRef(function TaskCard({
   // The everyday priority has no flag.
   const priority = flaggedPriority(priorities, task.priority_id);
   const preview = descriptionLines(task.description);
+  // The flag follows the title's last word, unless the title is cut short.
+  const titleRef = useRef(null);
+  const clipped = useClipped(titleRef, !!priority, task.title);
 
   // A second press within a ticked row's beat takes the tick back.
   const handleToggle = () => {
@@ -155,6 +173,9 @@ const TaskCard = forwardRef(function TaskCard({
   // The day as a person would say it (Today, Tomorrow, Wed, Nov 23), then the time.
   const dateDisplay = dayTimeLabel(task.due_date, task.task_time) || null;
   const passed = usePassed(task.due_date, task.task_time) && !isDone;
+  const day = dayLabel(task.due_date);
+  const unsaid = dayKnown && (day === "Today" || day === "Tomorrow");
+  const dateText = unsaid ? (task.task_time ? sayTime(task.task_time) : "") : dateDisplay;
 
   return (
     <motion.div
@@ -171,10 +192,10 @@ const TaskCard = forwardRef(function TaskCard({
       // No mount animation: rows render where they belong instead of
       // sliding up as a list loads. `exit` still plays on delete.
       initial={false}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.1 }}
+      animate={rowStays}
+      exit={rowLeaves()}
       className="relative"
+      data-row-wrap
       data-testid={`task-card-${task.id}`}
       data-task-title={task.title || ""}
     >
@@ -232,24 +253,28 @@ const TaskCard = forwardRef(function TaskCard({
                 composed by the primitive, never suppresses the check). */}
             <Checkbox
               size="task"
-              checked={isDone && !optimisticUndone}
+              checked={choosing ? chosen : isDone && !optimisticUndone}
               onPointerDown={(e) => { e.stopPropagation(); }}
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
               onCheckedChange={handleToggle}
               data-testid={`task-toggle-${task.id}`}
               data-row-check
-              aria-label={isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
-              {...(trail !== undefined && {
+              aria-label={choosing ? `Choose ${task.title}` : isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
+              className={cn(
                 // The titles keep to one line down the page; only the boxes wander.
-                className: cn("max-lg:ml-[var(--sway)] max-lg:mr-[calc(16px-var(--sway))]", !(isDone && !optimisticUndone) && "max-lg:bg-surface-card"),
-                style: { "--sway": `${swayAt(trail)}px` },
-              })}
+                trail !== undefined && "max-lg:ml-[var(--sway)] max-lg:mr-[calc(16px-var(--sway))]",
+                trail !== undefined && !choosing && !(isDone && !optimisticUndone) && "max-lg:bg-surface-card",
+                // A square box of ink, so it can't be read as done.
+                choosing && "rounded-[5px]",
+                choosing && (chosen ? "border-chosen bg-chosen text-chosen-foreground dark:border-chosen" : "bg-surface-card")
+              )}
+              style={trail === undefined ? undefined : { "--sway": `${swayAt(trail)}px` }}
             />
 
             {/* Title: a button, so the keyboard can open the task too. */}
             {/* It keeps half the row, however much stands at the end of it. */}
             <div className={cn("flex flex-1 min-w-0 items-center gap-2 sm:min-w-[50%]", close ? "py-0.5" : "py-1")}>
-              <h3 className={cn(
+              <h3 ref={titleRef} className={cn(
                 "min-w-0 text-[16px] sm:text-[15px] font-medium text-ink-900 dark:text-ink-100 [.land_&]:text-[17px]",
                 isDone && !settled && "line-through opacity-50"
               )}>
@@ -260,32 +285,40 @@ const TaskCard = forwardRef(function TaskCard({
                   onOpen={() => { if (!didSwipe.current) onEdit(task); }}
                   // Two lines on a phone, one from there up; the whole of it on hover.
                   className="line-clamp-2 sm:line-clamp-1"
+                  after={clipped ? null : <Flag priority={priority} className="ml-1.5" silent />}
+                  plain={clipped || !priority ? null : <FlaggedTitle title={task.title || ""} priority={priority} silent />}
                 />
               </h3>
-              <Flag priority={priority} className={isDone && !settled ? "opacity-50" : undefined} />
+              {/* Said beside the title's button, whose name is the title alone. */}
+              {!clipped && priority?.name && <span className="sr-only">{priority.name} priority</span>}
+              {clipped && <Flag priority={priority} className={isDone && !settled ? "opacity-50" : undefined} />}
             </div>
 
             {/* Right side meta */}
             <div className="ml-1 flex min-w-0 items-center justify-end gap-2">
               {/* These two first, so they come up in their own room and nothing
                   moves. On a phone climbing is in the task itself. */}
-              <ClimbIt task={task} className="h-7 w-7 rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-ink-900 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-ink-50 max-sm:hidden" />
+              {/* Each says what it is beside itself: the row clips what would hang below. */}
+              <NavTip label="Climb it, with a timer" side="left" className={cn("max-sm:hidden [&:not(:has(a))]:hidden", choosing && "invisible")}>
+                <ClimbIt task={task} tip={false} className="h-7 w-7 rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-ink-900 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-ink-50" />
+              </NavTip>
               {/* A finger swipes; a pointer or the keyboard has this. */}
               {onDelete && (
+                <NavTip label="Delete" side="left" className={cn("[@media(hover:none)]:hidden", choosing && "invisible")}>
                 <button
                   type="button"
                   data-row-delete
                   aria-label={`Delete ${task.title}`}
-                  title="Delete"
                   onClick={(e) => { e.stopPropagation(); onDelete(task); }}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-red-300 [@media(hover:none)]:hidden"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-red-300"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
+                </NavTip>
               )}
 
               {/* Tags — desktop only */}
-              <TagsRow tags={task.tags} />
+              <TagsRow tags={task.tags} hide={hideTag} />
 
               {/* Recurrence badge/dot */}
               {recurrenceLabel && (
@@ -317,15 +350,18 @@ const TaskCard = forwardRef(function TaskCard({
                   <button
                     type="button"
                     data-row-date
+                    aria-label={unsaid ? `Change the date (${day}${dateText ? `, ${passed ? "was " : ""}${dateText}` : ""})` : undefined}
                     onClick={(e) => e.stopPropagation()}
                     className={cn(
                       "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md py-0.5 pl-1.5 pr-1 text-xs tabular-nums transition-colors hover:bg-selected",
                       isOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300"
-                        : passed ? "font-medium text-sun-700 dark:text-sun-300" : "text-ink-500 dark:text-ink-400"
+                        : passed ? "font-medium text-sun-700 dark:text-sun-300" : "text-ink-500 dark:text-ink-400",
+                      // Nothing to say but the day, which is said: the sign comes under the pointer.
+                      !dateText && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-data-[marked]:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60"
                     )}
                   >
-                    {passed && <span className="sr-only">was </span>}
-                    {isOverdue ? lateLabel(task.due_date) : dateDisplay}
+                    {passed && !unsaid && <span className="sr-only">was </span>}
+                    {isOverdue ? lateLabel(task.due_date) : dateText || <Calendar className="w-3 h-3" aria-hidden="true" />}
                   </button>
                 ) : (
                   <button type="button" data-row-date aria-label="Set a date"
@@ -354,6 +390,7 @@ const TaskCard = forwardRef(function TaskCard({
             onReorderSubtasks={onReorderSubtasks}
             onAddSubtask={onAddSubtask}
             onAddPart={onAddPart}
+            trail={trail !== undefined}
           />
         </div>
       </div>

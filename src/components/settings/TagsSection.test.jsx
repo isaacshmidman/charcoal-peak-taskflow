@@ -36,6 +36,12 @@ describe("tags in Settings", () => {
     expect(made.undone).toEqual(["cow", "bee", "ant"]);
   });
 
+  it("says what wears each, leaving out a zero", () => {
+    show();
+    expect(screen.getByTestId("tag-row-worn").textContent).toBe("worn1 open");
+    expect(screen.getByTestId("tag-row-ant").textContent).toBe("antNot used");
+  });
+
   it("the New tag line stays ready for the next", async () => {
     show();
     const line = screen.getByRole("textbox", { name: "New tag" });

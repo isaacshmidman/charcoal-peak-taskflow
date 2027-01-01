@@ -27,6 +27,51 @@ export function noteIdOf(href) {
   }
 }
 
+/** Whether anything in a stored document links to the note. @param {any} node @param {string} id @returns {boolean} */
+const leadsTo = (node, id) =>
+  Boolean(node?.marks?.some((/** @type {any} */ mark) => mark.type === "link" && noteIdOf(mark.attrs?.href) === id))
+  || Boolean(node?.content?.some((/** @type {any} */ child) => leadsTo(child, id)));
+
+/**
+ * The notes whose words link to this one, the last changed first.
+ * @param {any[]} notes @param {string} id
+ */
+export function linkingTo(notes, id) {
+  return notes
+    .filter((note) => {
+      // The id is in the text of any document that links to it: the rest aren't read.
+      if (note.id === id || !note.content_json?.includes(encodeURIComponent(id))) return false;
+      try {
+        return leadsTo(JSON.parse(note.content_json), id);
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) => String(b.updated_date || "").localeCompare(String(a.updated_date || "")));
+}
+
+/**
+ * The words a new note opens with when it carries on from a full one: a link
+ * back, and an empty line to write on. A note that isn't saved yet has no
+ * lasting address, so it is only named.
+ * @param {{ id: string }} note  the full one
+ * @param {string} name  what it is called
+ */
+export function goingOnFrom(note, name) {
+  const link = note.id.startsWith("offline_") ? {} : { marks: [{ type: "link", attrs: { href: noteHref(note.id) } }] };
+  const lead = "Goes on from ";
+  return {
+    content_json: JSON.stringify({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: lead }, { type: "text", text: name, ...link }] },
+        { type: "paragraph" },
+      ],
+    }),
+    content_text: `${lead}${name}`,
+  };
+}
+
 /**
  * A note brought back from Recently deleted has a new id, so the links that
  * led to it are moved on, as task marks are (lib/note-task-links.js).

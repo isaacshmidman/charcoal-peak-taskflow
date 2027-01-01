@@ -74,9 +74,25 @@ describe("the parts of a task", () => {
   );
   const order = () => screen.getAllByRole("button", { name: /^Edit / }).map((el) => el.textContent);
 
-  it("names the next part while folded", () => {
-    render(list([part("Tape", "done"), part("Boxes"), part("Pens")]));
-    expect(screen.getByRole("button", { expanded: false }).textContent).toBe("Subtasks: 1 of 3, next: Boxes");
+  it("names the next part while folded, with its own tick box", () => {
+    const onToggleDone = vi.fn();
+    render(list([part("Tape", "done"), part("Boxes"), part("Pens")], { onToggleDone }));
+    // The count, the box, then the name: the box stays put as names change.
+    expect(screen.getByRole("button", { expanded: false }).parentElement.textContent).toBe("Subtasks: 1 of 3, next:Boxes");
+    // The folded list is still drawn, inert, so the box asked for is the line's own.
+    fireEvent.click(screen.getByTestId("next-part-toggle-p"));
+    expect(onToggleDone).toHaveBeenCalledWith(expect.objectContaining({ id: "Boxes" }));
+    expect(screen.getByRole("button", { expanded: false })).toBeTruthy();
+  });
+
+  it("shows ten open parts and how many more there are", () => {
+    render(list([...Array.from({ length: 20 }, (_, i) => part(`p${i + 1}`)), part("old", "done"), part("older", "done")]));
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(order()).toHaveLength(10);
+    fireEvent.click(button("12 more"));
+    expect(order()).toHaveLength(22);
+    fireEvent.click(button("Show fewer"));
+    expect(order()).toHaveLength(10);
   });
 
   it("puts a finished part under the open ones once the ticking has stopped", () => {

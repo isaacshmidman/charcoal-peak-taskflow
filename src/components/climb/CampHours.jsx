@@ -3,12 +3,14 @@
  * @file Tomorrow's hours and events, beside camp while tomorrow is being
  * chosen, drawn as Today draws a day (day/DayColumn.jsx). On a wide screen
  * it stands next to the panel; otherwise it is in the panel, by the bag.
+ * It folds to its one line of a heading, and stays as it was left.
  */
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
+import { ChevronDown } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { DayStrip, stripHeight } from "@/components/day/DayColumn";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
@@ -16,9 +18,12 @@ import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { useMedia } from "@/hooks/useMedia";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import { scheduleToday } from "@/lib/home-blocks";
+import { cn } from "@/lib/utils";
 import { usePanelSlot } from "./usePanelSlot";
 
 const HEAD = 44;
+const FOLDED = "campHoursFolded";
+const wasFolded = () => { try { return localStorage.getItem(FOLDED) === "true"; } catch { return false; } };
 
 /** Where the panel is, to stand next to it. */
 function useBeside(slot, wide) {
@@ -53,11 +58,24 @@ function Tomorrow({ slot }) {
   const ui = useTaskDialogs(everything);
   const box = useBeside(slot, useMedia("(min-width: 1024px)"));
   const height = box ? Math.min(box.room - HEAD, Math.max(440, stripHeight(rows))) : stripHeight(rows);
+  const [folded, setFolded] = useState(wasFolded);
+  const fold = () => {
+    setFolded(!folded);
+    try {
+      if (folded) localStorage.removeItem(FOLDED);
+      else localStorage.setItem(FOLDED, "true");
+    } catch { /* it lasts while camp is open */ }
+  };
 
   const picture = (
     <section aria-label="Tomorrow's hours and events" data-testid="camp-hours" className="dark overflow-hidden rounded-2xl bg-[var(--hill-5)] text-ink-50">
-      <h2 className="flex items-center px-3.5 text-[15px] font-semibold" style={{ height: HEAD }}>Tomorrow, {format(day, "EEE, MMM d")}</h2>
-      <DayStrip rows={rows} day={day} height={height} onOpen={ui.edit} />
+      <h2 className="text-[15px] font-semibold">
+        <button type="button" aria-expanded={!folded} onClick={fold} className="flex w-full items-center justify-between gap-2 rounded-2xl px-3.5 text-left outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sun-400" style={{ height: HEAD }}>
+          Tomorrow, {format(day, "EEE, MMM d")}
+          <ChevronDown aria-hidden="true" className={cn("h-4 w-4 shrink-0 opacity-70", folded && "-rotate-90")} />
+        </button>
+      </h2>
+      {!folded && <DayStrip rows={rows} day={day} height={height} onOpen={ui.edit} />}
     </section>
   );
 

@@ -13,7 +13,7 @@ import { gapAt, layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
 import { sayHour } from "@/lib/clock";
 import { usePref, useWeekStart } from "@/lib/device-prefs";
-import { weekNumber, weekRange } from "@/lib/week";
+import { isShownDay, shownDays, weekNumber, weekRange } from "@/lib/week";
 import { addDaysTo } from "../../../backend/lib/task-times.js";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import SlotGhost, { GapNote } from "./SlotGhost";
@@ -84,6 +84,7 @@ function TimedColumn({ date, hourHeight, timedTasks, fromNightBefore, priorities
           onResize={onResizeEnd}
           onResizeStart={onResizeStart}
           widenTo={widenTo}
+          compact
         />
       ))}
     </div>
@@ -119,12 +120,15 @@ function DayHeader({ date, onClick }) {
  * Week view — 7 day columns of hours, on the sky they really have, over the
  * ground (Ground.jsx), which stays at the foot of the view and rises under
  * a day with more on it at no particular time. A phone held upright has room
- * for three of them (`count`), starting at the day looked at.
+ * for three of them (`count`), starting at the day looked at; with the
+ * weekends put away (`weekends`), Monday to Friday only.
  */
 export default function WeekView({
   anchorDate,
   // How many days to show: the whole week, or this many from `anchorDate`.
   count = 7,
+  // Saturday and Sunday are among them.
+  weekends = true,
   // The tasks are in, so where to scroll to can be settled.
   ready = true,
   // Something is being carried: a new week keeps the scroll where it is.
@@ -148,16 +152,14 @@ export default function WeekView({
   const hourHeight = useHourHeight("week");
   const weekNumbers = usePref("weekNumbers") === "on";
   const weekStartsOn = useWeekStart();
-  const first = useMemo(
-    () => (count === 7 ? weekRange(anchorDate, weekStartsOn).start : anchorDate),
-    [anchorDate, weekStartsOn, count]
-  );
+  const days = useMemo(() => {
+    if (count < 7) return shownDays(anchorDate, count, weekends);
+    const { start } = weekRange(anchorDate, weekStartsOn);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((day) => isShownDay(day, weekends));
+  }, [anchorDate, weekStartsOn, count, weekends]);
+  const first = days[0];
   // The middle day stands for all of them: the sun moves a minute or two a day.
-  const sky = useHourSky(addDays(first, Math.floor(count / 2)));
-  const days = useMemo(
-    () => Array.from({ length: count }, (_, i) => addDays(first, i)),
-    [first, count]
-  );
+  const sky = useHourSky(days[Math.floor(days.length / 2)]);
 
   // Default: the ground's all-day tasks start COLLAPSED on first open (no stored
   // preference yet). Once the user explicitly expands or collapses it the
@@ -203,7 +205,7 @@ export default function WeekView({
   const now = new Date();
   const starts = [...byDay.values()].flatMap((day) => day.timed.map((task) => parseTaskTime(task.task_time)));
   useHourScroll(scrollRef, {
-    range: `${toDateStr(first)}+${count}`,
+    range: `${toDateStr(first)}+${days.length}`,
     ready,
     hold: carrying,
     now: days.some((d) => isSameDay(d, now)) ? now.getHours() * 60 + now.getMinutes() : null,
@@ -270,7 +272,7 @@ export default function WeekView({
                 onCreate={onCreateAt ? (minutes) => onCreateAt(toDateStr(d), minutes) : undefined}
                 onDraw={onDrawAt ? (start, end) => onDrawAt(toDateStr(d), start, end) : undefined}
                 // Toward the middle, where there is room to grow.
-                widenTo={column > (count - 1) / 2 ? "left" : "right"}
+                widenTo={column > (days.length - 1) / 2 ? "left" : "right"}
                 dropPreview={dropPreview}
                 onResizeEnd={onResizeEnd}
                 onResizeStart={onResizeStart}

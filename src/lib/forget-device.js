@@ -14,7 +14,7 @@ import { changes, waitingCount } from "@/lib/waiting";
 
 const DRAFTS = "zephyrly_note_unsaved:";
 /** Kept under their own names, and holding the person's words or names. */
-const THEIRS = ["commandPaletteRecents", "paletteChosen", "tagOpens", "tagPins", "headingsFolded", "climbPitch", "climbWall", "heldDeletes", "calendar_order", "calendar_hidden_global", "calendar_hidden_calendars", "lastExport", "lastTrouble"];
+const THEIRS = ["commandPaletteRecents", "paletteChosen", "tagOpens", "tagPins", "headingsFolded", "climbPitch", "climbWall", "climbPutDown", "heldDeletes", "calendar_order", "calendar_hidden_global", "calendar_hidden_calendars", "lastExport", "lastTrouble"];
 /** The longest the server is waited for on the way out. */
 const PATIENCE = 2000;
 

@@ -7,7 +7,7 @@
 import React from "react";
 import { Link, useInRouterContext } from "react-router-dom";
 import { format } from "date-fns/format";
-import { ArrowUpRight, Calendar, CalendarOff, Check, Copy, ListChecks, MountainSnow, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
+import { ArrowUpRight, Calendar, CalendarOff, CalendarPlus, Check, ClipboardCopy, Copy, ListChecks, MountainSnow, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
 import PointMenu from "@/components/PointMenu";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useTaskActions } from "@/hooks/useTaskActions";
@@ -44,7 +44,7 @@ export default function RowMenu({ menu, task, done, onOpen, onToggle, onUpdate, 
     <>
       <PointMenu menu={menu} label={task.title || "Task"}>
         <DropdownMenuItem onSelect={() => onOpen(task)}><ArrowUpRight className={icon} />Open</DropdownMenuItem>
-        {!readOnly && (
+        {!readOnly && task.source_kind !== "event" && (
           <DropdownMenuItem onSelect={onToggle}>
             {done ? <><Undo2 className={icon} />Not done</> : <><Check className={icon} />Done</>}
           </DropdownMenuItem>
@@ -66,6 +66,10 @@ export default function RowMenu({ menu, task, done, onOpen, onToggle, onUpdate, 
         )}
         <DropdownMenuSeparator />
         {!part && <DropdownMenuItem onSelect={() => actions.copy(task)}><Copy className={icon} />Make a copy</DropdownMenuItem>}
+        <DropdownMenuItem onSelect={() => actions.copyText(task)}><ClipboardCopy className={icon} />Copy as text</DropdownMenuItem>
+        {!part && !readOnly && task.external_kind !== "event" && (
+          <DropdownMenuItem onSelect={() => actions.followUp(task)}><CalendarPlus className={icon} />Follow up in a week</DropdownMenuItem>
+        )}
         {climb && (
           <DropdownMenuItem asChild>
             <Link to={climbPath(task.id)}><MountainSnow className={icon} />Climb it</Link>

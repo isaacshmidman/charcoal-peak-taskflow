@@ -4,8 +4,10 @@
  * under it, and its tasks at its foot. The range is one screen tall; it
  * scrolls sideways when the mountains don't all fit, and a long list
  * scrolls inside its own column. The row ends with a low hill for what has
- * no tag. Carrying a task to another mountain swaps one tag for the other,
- * and a side with more behind it fades and has an arrow.
+ * no tag. Carrying a task to another mountain swaps one tag for the other.
+ * A mouse can pull the empty land sideways. A side with more behind it
+ * fades and has an arrow for a pointer; on a phone it is only shaded, and
+ * the next mountain stands at the edge to be swiped to.
  *
  * A tag with nothing open has no mountain: it stands with the others in one
  * line at the foot, where it still takes a task, and where a new one is made.
@@ -24,8 +26,10 @@ import { useClimb } from "@/components/climb/ClimbContext";
 import { expeditionPath } from "@/lib/world/parts";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSorted } from "./useSorted";
+import { useDragAlong } from "./useDragAlong";
+import { useIsMobile } from "@/hooks/use-mobile";
 import AddHere from "./AddHere";
-import { InHand, landing, Movable, useBoardSensors } from "./Movable";
+import { heldStill, InHand, landing, Movable, useBoardSensors } from "./Movable";
 
 /** Each mountain's two faces, so neighbours tell apart. */
 const FACES = [3, 2, 4, 2, 3];
@@ -180,6 +184,8 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
   const sensors = useBoardSensors();
   const [held, setHeld] = useState(null);
   const row = useRef(null);
+  const along = useDragAlong();
+  const phone = useIsMobile();
   useImperativeHandle(ref, () => row.current);
 
   // Which sides have more behind them.
@@ -196,7 +202,7 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
     window.addEventListener("resize", look);
     return () => window.removeEventListener("resize", look);
   }, []);
-  const along = (way) => {
+  const step = (way) => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     row.current.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: still ? "auto" : "smooth" });
   };
@@ -204,8 +210,10 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
   const most = Math.max(1, ...groups.map((group) => group.tasks.length));
   // The untagged hill is there to be set down on while something is in the hand.
   const places = held && !groups.some((group) => group.tag === NO_TAG) ? [...groups, { tag: NO_TAG, tasks: [] }] : groups;
+  const { chosen } = rest.picked;
+  const carrying = !!held && chosen.some((task) => task.id === held.id);
   const fade = `linear-gradient(to right, ${more.left ? "transparent, #000 4rem" : "#000, #000"}, ${more.right ? "#000 calc(100% - 4rem), transparent" : "#000, #000"})`;
-  const arrow = "absolute top-[5.5rem] z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-hairline bg-surface-card text-ink-900 shadow-pop outline-none focus-visible:ring-2 focus-visible:ring-sun-500 dark:text-ink-50 sm:top-[7.5rem]";
+  const arrow = "absolute top-[5.5rem] z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-hairline bg-surface-card text-ink-900 shadow-pop outline-none focus-visible:ring-2 focus-visible:ring-sun-500 dark:text-ink-50 sm:top-[7.5rem] [@media(hover:none)]:hidden";
 
   return (
     <DndContext
@@ -213,8 +221,13 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
       collisionDetection={pointerWithin}
       onDragStart={({ active }) => setHeld(active.data.current?.task || null)}
       onDragCancel={() => setHeld(null)}
-      onDragEnd={({ active, over }) => {
+      onDragEnd={(event) => {
         setHeld(null);
+        const { active, over } = event;
+        if (heldStill(event)) {
+          rest.picked.rowProps(active.data.current.task).onChoose(active.data.current.task);
+          return;
+        }
         if (!over) return;
         const from = active.data.current.place.slice(4);
         const to = String(over.id).slice(4);
@@ -222,26 +235,37 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
       }}
     >
       <div className="relative -mx-[var(--gutter)] flex min-h-0 flex-1 flex-col">
-        <div
-          ref={row}
-          data-testid="groupings-board"
-          onScroll={look}
-          style={{ maskImage: fade, WebkitMaskImage: fade }}
-          // It snaps to a column on a phone only: with a trackpad or wheel,
-          // snapping fights the hand.
-          className="relative flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-[9rem] [scrollbar-color:var(--border-strong)_transparent] sm:snap-none sm:pt-[13rem]"
-        >
-          {places.map(({ tag, tasks }, index) => (
-            <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={tasks.length / most} index={index} {...rest} />
-          ))}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={row}
+            data-testid="groupings-board"
+            onScroll={look}
+            {...along.handlers}
+            // On a phone the next hill keeps its own colours at the edge.
+            style={phone ? undefined : { maskImage: fade, WebkitMaskImage: fade }}
+            // It snaps to a column on a phone only: with a trackpad or wheel,
+            // snapping fights the hand.
+            className={cn(
+              "relative flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-[9rem] [scrollbar-color:var(--border-strong)_transparent] sm:snap-none sm:pt-[13rem]",
+              (more.left || more.right) && "[@media(hover:hover)]:cursor-grab",
+              along.dragging && "!cursor-grabbing select-none",
+            )}
+          >
+            {places.map(({ tag, tasks }, index) => (
+              <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={tasks.length / most} index={index} {...rest} carrying={carrying} />
+            ))}
+          </div>
+          {/* A soft shade of the same land, where there is more of it. */}
+          {phone && more.left && <div aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 top-[9rem] w-5 bg-gradient-to-r from-black/25 to-transparent" />}
+          {phone && more.right && <div aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 top-[9rem] w-5 bg-gradient-to-l from-black/25 to-transparent" />}
         </div>
         {more.left && (
-          <button type="button" aria-label="Earlier tags" className={cn(arrow, "left-3")} onClick={() => along(-1)}>
+          <button type="button" aria-label="Earlier tags" className={cn(arrow, "left-3")} onClick={() => step(-1)}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
         {more.right && (
-          <button type="button" aria-label="More tags" className={cn(arrow, "right-3")} onClick={() => along(1)}>
+          <button type="button" aria-label="More tags" className={cn(arrow, "right-3")} onClick={() => step(1)}>
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
@@ -253,7 +277,7 @@ const TagBoard = forwardRef(function TagBoard({ groups, quiet = [], onNewTag, on
           </div>
         )}
       </div>
-      <InHand task={held} />
+      <InHand task={held} count={carrying ? chosen.length : 1} />
     </DndContext>
   );
 });

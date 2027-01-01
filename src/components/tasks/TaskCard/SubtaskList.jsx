@@ -6,8 +6,9 @@
  * delete, and a right-press menu), and "Add subtask" (a one-line box in place
  * when the page can add from here, `onAddPart`, where a pasted list makes a
  * part a line; otherwise the subtask form). Folded, the line says which part
- * is next. Finished parts sit under the open ones once the ticking has
- * stopped. A task with no parts has nothing here at all.
+ * is next, with its own tick box. Finished parts sit under the open ones once
+ * the ticking has stopped. Opened, a long list shows its first ten open parts
+ * and how many more there are. A task with no parts has nothing here at all.
  *
  * State that moved here from TaskCard.jsx:
  *   - `subtasksExpanded` (was line 51 of original)
@@ -38,6 +39,9 @@ import RowMenu from "./RowMenu.jsx";
 import { useRowMenu } from "./useRowMenu";
 import { pastedLines } from "./pasteLines";
 import { readableTitle } from "./titleLinks";
+
+/** The most parts an opened task shows before "12 more". */
+const SHOWN = 10;
 
 /** How long a ticked or unticked part holds its place. */
 const SETTLE_MS = 1000;
@@ -89,11 +93,14 @@ export default function SubtaskList({
   onReorderSubtasks,
   onAddSubtask,
   onAddPart = undefined,
+  // On the path: the folded line keeps clear of it.
+  trail = false,
 }) {
   const [subtasksExpanded, setExpanded] = useState(() => readOpen().includes(task.id));
   const setSubtasksExpanded = (open) => { setExpanded(open); keepOpen(task.id, open); };
   const [adding, setAdding] = useState(false);
   const [newPart, setNewPart] = useState("");
+  const [all, setAll] = useState(false);
   const prevSubtaskCount = useRef(subtasks.length);
   const { ordered, isBelow } = useSettled(subtasks);
   const rowMenu = useRowMenu();
@@ -130,6 +137,10 @@ export default function SubtaskList({
   const doneSubtasks = subtasks.filter((s) => s.status === "done").length;
   const wasSwipe = () => !!didSwipeRef?.current;
   const nextPart = ordered.find((s) => s.status !== "done");
+  // The first ten still open, and any just ticked that hasn't moved down yet.
+  const first = ordered.length > SHOWN ? ordered.filter((s) => !isBelow(s)).slice(0, SHOWN) : ordered;
+  const shown = all ? ordered : first;
+  const more = ordered.length - first.length;
 
   if (!rowsPresent) return null;
 
@@ -152,20 +163,44 @@ export default function SubtaskList({
       )}
     >
       <div className="overflow-hidden min-h-0">
-        <div className="px-3">
+        <div className={cn("flex min-w-0 items-center px-3", !subtasksExpanded && nextPart && "[@media(pointer:coarse)]:min-h-11", trail && "max-lg:pl-14 [.land_&]:max-lg:pl-[52px]")}>
           <button
             type="button"
             aria-expanded={subtasksExpanded}
             onClick={(e) => { e.stopPropagation(); setSubtasksExpanded(!subtasksExpanded); }}
-            className="flex min-h-8 max-w-full items-center gap-1 rounded text-sm text-ink-500 dark:text-ink-400 sm:text-xs"
+            className={cn("flex min-h-8 items-center gap-1 rounded text-sm tabular-nums text-ink-500 dark:text-ink-400 sm:text-xs", !subtasksExpanded && nextPart ? "shrink-0" : "min-w-0")}
           >
             {subtasksExpanded ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
             <span className="sr-only">Subtasks: </span>
             <span className="truncate">
               {doneSubtasks} of {subtasks.length}
-              {!subtasksExpanded && nextPart ? `, next: ${readableTitle(nextPart.title || "")}` : " done"}
+              {subtasksExpanded || !nextPart ? " done" : ", next:"}
             </span>
           </button>
+          {/* The next part, to tick without opening. Its box stands before its
+              name, so it stays put as one name follows another. */}
+          {!subtasksExpanded && nextPart && (
+            <>
+              {/* The box answers a finger well past its own edges, and no further than these margins. */}
+              <Checkbox
+                size="part"
+                checked={false}
+                className="mx-2 !h-4 !w-4 [@media(pointer:coarse)]:mx-3.5 [@media(pointer:coarse)]:before:!-inset-4"
+                aria-label={`Mark ${nextPart.title} done`}
+                data-testid={`next-part-toggle-${task.id}`}
+                onClick={(e) => e.stopPropagation()}
+                onCheckedChange={() => onToggleDone(nextPart)}
+              />
+              {/* A press on the name opens the list, as the count does; the
+                  keyboard has the count. */}
+              <span
+                onClick={(e) => { e.stopPropagation(); setSubtasksExpanded(true); }}
+                className="min-w-0 flex-1 cursor-pointer truncate py-1.5 text-sm text-ink-500 dark:text-ink-400 sm:text-xs"
+              >
+                {readableTitle(nextPart.title || "")}
+              </span>
+            </>
+          )}
         </div>
 
         {/* INNER collapse — the user-driven expand/collapse. Pure CSS
@@ -206,7 +241,8 @@ export default function SubtaskList({
               initial={false}
               onExitComplete={() => { if (subtasks.length === 0) setRowsMounted(false); }}
             >
-              {ordered.map((sub, subIdx) => {
+              {shown.map((sub) => {
+                const subIdx = ordered.indexOf(sub);
                 const subOverdue = sub.due_date && new Date(sub.due_date + "T00:00:00") < new Date(new Date().setHours(0,0,0,0)) && sub.status !== "done";
                 // A part moves among its own kind: open, or finished.
                 const canMove = (dir) => !!ordered[subIdx + dir] && isBelow(ordered[subIdx + dir]) === isBelow(sub);
@@ -235,6 +271,7 @@ export default function SubtaskList({
                     exit={{ opacity: 0, height: 0, paddingBottom: 0 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
                     className="group/sub cursor-pointer overflow-hidden"
+                    data-light-id={sub.id}
                     // Its own press: the task's row behind must not open too.
                     onClick={(e) => { e.stopPropagation(); edit(sub); }}
                     onContextMenu={(e) => { setMenuFor(sub.id); rowMenu.onContextMenu(e); }}
@@ -279,6 +316,15 @@ export default function SubtaskList({
                 );
               })}
             </RowPresence>
+              {more > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setAll((was) => !was); }}
+                  className="flex min-h-8 items-center rounded pr-2 text-sm font-medium tabular-nums text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100 sm:text-xs"
+                >
+                  {all ? "Show fewer" : `${more} more`}
+                </button>
+              )}
               {onAddPart && adding ? (
                 <input
                   autoFocus
@@ -295,6 +341,7 @@ export default function SubtaskList({
                     lines[0] = `${newPart.slice(0, from ?? newPart.length)}${lines[0]}`.trim();
                     lines[lines.length - 1] = `${lines[lines.length - 1]}${newPart.slice(to ?? newPart.length)}`.trim();
                     onAddPart(task, lines);
+                    setAll(true);
                     setNewPart("");
                   }}
                   onKeyDown={(e) => {
@@ -303,6 +350,7 @@ export default function SubtaskList({
                     e.preventDefault();
                     if (!newPart.trim()) return;
                     onAddPart(task, newPart.trim());
+                    setAll(true);
                     setNewPart("");
                   }}
                   aria-label={`New subtask of ${task.title}`}

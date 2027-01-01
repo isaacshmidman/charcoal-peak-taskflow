@@ -1,7 +1,8 @@
 // @ts-nocheck
 /**
  * @file The picture beside Today: the day itself, from before sunrise at
- * the top to after dark at the bottom. The colours are the real sky's at
+ * the top to after dark at the bottom. From half an hour before the next
+ * thing, it says how many minutes off it is. The colours are the real sky's at
  * each hour where the person is. The sun hangs at now (the moon, once it
  * has set), and what has a time, tasks and calendar events both, hangs at
  * its hour. At the foot is the village, with a window lit for each task
@@ -53,8 +54,12 @@ function DaySpan({ row, top, height }) {
   );
 }
 
-/** One thing at its hour. `two`: with room for a second line. */
-function DayRow({ row, two, className, onOpen }) {
+/** From this many minutes before, the next thing says how soon it is. */
+const SOON = 30;
+
+/** One thing at its hour. `two`: with room for a second line. `inMinutes`: how soon, when it is nearly on. */
+function DayRow({ row, two, className, onOpen, inMinutes }) {
+  const soon = inMinutes != null && <span data-testid="day-soon" className="shrink-0 whitespace-nowrap rounded-full bg-sun-400 px-1.5 text-[12px] font-semibold tabular-nums text-ink-950">in {inMinutes} min</span>;
   return (
     <button
       type="button"
@@ -65,10 +70,14 @@ function DayRow({ row, two, className, onOpen }) {
     >
       <span className="w-[5.6rem] shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{fullClock(row.start)}</span>
       <span className="min-w-0 flex-1 pl-4">
-        <span className="block truncate text-[17px] font-medium leading-snug tracking-[-0.01em] text-ink-900 underline-offset-4 group-hover:underline group-focus-visible:underline dark:text-ink-50">{row.title}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[17px] font-medium leading-snug tracking-[-0.01em] text-ink-900 underline-offset-4 group-hover:underline group-focus-visible:underline dark:text-ink-50">{row.title}</span>
+          {!two && soon}
+        </span>
         {two && (
-          <span className="block truncate text-[13px] leading-tight text-ink-800 dark:text-ink-200">
-            {[row.end != null && row.end !== row.start ? `Until ${fullClock(row.end)}` : "", row.isEvent ? row.calendar : ""].filter(Boolean).join(", ")}
+          <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-tight text-ink-800 dark:text-ink-200">
+            {soon}
+            <span className="truncate">{[row.end != null && row.end !== row.start ? `Until ${fullClock(row.end)}` : "", row.isEvent ? row.calendar : ""].filter(Boolean).join(", ")}</span>
           </span>
         )}
       </span>
@@ -148,6 +157,9 @@ export default function DayColumn({ rows, done, onOpen, carried = null, minuteRe
   // How far the night has been drawn into the picture by the sun being taken there.
   const shift = held ? windowShift(minutes, span, MARGIN) : 0;
   const y = (at) => TOP + (at - span.from) * pace;
+  // By the clock, not by where the sun is held.
+  const nextStart = Math.min(...timed.filter((row) => row.start > real).map((row) => row.start));
+  const soon = (row) => (row.start === nextStart && nextStart - real <= SOON ? nextStart - real : undefined);
   const minuteAt = (place) => span.from + shift + (place - TOP) / pace;
 
   // Two lines each while there is room, one when the day is full.
@@ -214,7 +226,7 @@ export default function DayColumn({ rows, done, onOpen, carried = null, minuteRe
                 }
                 return (
                   <li key={row.id} className={cn("absolute inset-x-0", wordsAt(top + 12 - shift * pace))} style={{ top, height: two(row) ? 48 : 30, opacity: shift < 0 || !shift ? undefined : Math.max(0, Math.min(1, (top - shift * pace) / 40)) }}>
-                    <DayRow row={row} two={two(row)} className={over && "opacity-60"} onOpen={onOpen} />
+                    <DayRow row={row} two={two(row)} className={over && "opacity-60"} onOpen={onOpen} inMinutes={soon(row)} />
                   </li>
                 );
               })}

@@ -16,6 +16,10 @@ import { Ridge } from "@/components/sky/Scene";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { comingMonday } from "@/lib/title-when";
 import { cn } from "@/lib/utils";
+import { addMonths } from "date-fns/addMonths";
+import { startOfMonth } from "date-fns/startOfMonth";
+import Fit from "./Fit.jsx";
+import { keepCaret } from "./keep-caret.js";
 import { DatePopover } from "./parts.jsx";
 
 /** How far the sun has to be pulled before it is a slide and not a press, in pixels. */
@@ -84,9 +88,16 @@ function Flag({ small = false }) {
 
 /**
  * One place to plant it. Takes a ref: one of them opens the pop-up month.
- * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, big?: boolean, count?: string } & import("react").HTMLAttributes<HTMLButtonElement> & import("react").RefAttributes<HTMLButtonElement>>}
+ * `label` and `says` may be given in several forms, longest first.
+ * @type {import("react").ForwardRefExoticComponent<{ label: string | string[], says: string | string[], chosen: boolean, onClick?: () => void, big?: boolean, count?: string } & Omit<import("react").HTMLAttributes<HTMLButtonElement>, "onClick"> & import("react").RefAttributes<HTMLButtonElement>>}
  */
 const Place = forwardRef(function Place({ label, says, chosen, onClick, big = false, count = "", ...rest }, ref) {
+  const dates = [says].flat();
+  // With little room the count is its number alone, then the date its shortest.
+  const lines = !count ? dates : [
+    ...dates.map((date) => `${date} · ${count}`),
+    `${dates[dates.length - 1]} · ${parseInt(count, 10)}`,
+  ];
   return (
     <button
       ref={ref}
@@ -98,9 +109,9 @@ const Place = forwardRef(function Place({ label, says, chosen, onClick, big = fa
     >
       <Sun chosen={chosen} />
       {chosen && <Flag />}
-      <span className="min-w-0">
-        <span className={cn("block truncate font-medium leading-tight", big ? "text-2xl tracking-[-0.02em]" : "text-base")}>{label}</span>
-        <span className="block truncate text-xs leading-tight opacity-80">{count ? `${says} · ${count}` : says}</span>
+      <span className="min-w-0 flex-1">
+        <Fit says={[label].flat()} className={cn("font-medium leading-tight", big ? "text-2xl tracking-[-0.02em]" : "text-base")} />
+        <Fit says={lines} className="text-xs leading-tight opacity-80" />
       </span>
     </button>
   );
@@ -125,6 +136,13 @@ function howFar(days) {
 
 /** "3 tasks", or nothing. @param {number | undefined} n */
 const busy = (n) => (n ? `${n} ${n === 1 ? "task" : "tasks"}` : "");
+
+/** The coming Monday where it stands among the next days, longest first. */
+const MONDAY = ["Monday, next week", "Mon, next week", "Next Mon"];
+/** "Wednesday, Dec 16", and its shorter forms. @param {Date} date */
+const dayForms = (date) => [format(date, "EEEE, MMM d"), format(date, "EEE, MMM d"), format(date, "MMM d")];
+/** Under "Tomorrow": its date, or that it begins next week. @param {number} monday @param {Date} date */
+const tomorrowSays = (monday, date) => (monday === 1 ? MONDAY : dayForms(date));
 
 /** The days these hills have, and whether the task is on one. @param {WhenProps} props */
 function daysAhead({ value, onChange, counts = {} }) {
@@ -154,11 +172,11 @@ function daysAhead({ value, onChange, counts = {} }) {
 
 /**
  * A place small enough for a phone, always two lines so the suns stand level:
- * the day, then the date with how many tasks it has beside it. `short` keeps
- * that to the number alone, where there is no room for the word.
- * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, count?: string, short?: boolean } & import("react").HTMLAttributes<HTMLButtonElement> & import("react").RefAttributes<HTMLButtonElement>>}
+ * the day with how many tasks it has ("Fri 1"), then the date alone, so no
+ * number runs into the next day's.
+ * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string | string[], chosen: boolean, onClick?: () => void, count?: string } & Omit<import("react").HTMLAttributes<HTMLButtonElement>, "onClick"> & import("react").RefAttributes<HTMLButtonElement>>}
  */
-const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick, count = "", short = false, ...rest }, ref) {
+const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick, count = "", ...rest }, ref) {
   return (
     <button
       ref={ref}
@@ -170,18 +188,24 @@ const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick
     >
       <Sun chosen={chosen} small />
       {chosen && <Flag small />}
-      <span className="min-w-0">
-        <span className="block truncate text-[15px] font-medium leading-tight">{label}</span>
-        <span className="block truncate text-xs leading-tight opacity-80">
-          {says}
-          {count && (short
-            ? <><span aria-hidden="true"> · {parseInt(count, 10)}</span><span className="sr-only">, {count}</span></>
-            : ` · ${count}`)}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-medium leading-tight">
+          {label}
+          {count && <><span aria-hidden="true" className="ml-1 text-xs font-normal opacity-80">{parseInt(count, 10)}</span><span className="sr-only">, {count}</span></>}
         </span>
+        <Fit says={[says].flat()} className="text-xs leading-tight opacity-80" />
       </span>
     </button>
   );
 });
+
+/** The jumps too far for the hills, offered above "Another day"'s month. @param {Date} today */
+function farDays(today) {
+  return [
+    { label: "In two weeks", date: toDateStr(addDays(today, 14)) },
+    { label: "Next month", date: toDateStr(startOfMonth(addMonths(today, 1))) },
+  ];
+}
 
 /** The same hills in the height of a phone's form. @param {WhenProps} props */
 export function WhenBand({ value: chosen, onChange, counts, noDate = true }) {
@@ -189,26 +213,26 @@ export function WhenBand({ value: chosen, onChange, counts, noDate = true }) {
   const { today, day, monday, away, place } = daysAhead({ value, onChange, counts });
   const elsewhere = away !== null && !(away >= 0 && away <= 4);
   return (
-    <div {...handlers} role="group" aria-label="When" data-testid="when-band" className={cn("on-sky relative isolate overflow-hidden text-ink-900 dark:text-ink-100", sliding && "cursor-grabbing select-none")}>
+    <div {...handlers} onMouseDown={keepCaret} role="group" aria-label="When" data-testid="when-band" className={cn("on-sky relative isolate overflow-hidden text-ink-900 dark:text-ink-100", sliding && "cursor-grabbing select-none")}>
       <div className="absolute inset-0 -z-10"><OpenSky hills={null} size={28} top={12} bottom={20} from={62} to={90} birds={false} /></div>
       <p aria-hidden="true" className="px-5 pb-6 pt-3 text-[1.6rem] font-semibold leading-none tracking-[-0.03em]">When?</p>
       <div className="land land-1 relative px-4 pb-4">
         <Ridge on={1} seed={8} width={420} height={26} />
         <div className="grid grid-cols-4 gap-x-1">
-          {[2, 3, 4].map((n) => <SmallPlace key={n} short label={format(day(n), "EEE")} says={format(day(n), "MMM d")} {...place(n)} />)}
-          <DatePopover value={value} onChange={(next) => next && onChange(next)} align="end">
+          {[2, 3, 4].map((n) => <SmallPlace key={n} label={format(day(n), "EEE")} says={format(day(n), "MMM d")} {...place(n)} />)}
+          <DatePopover value={value} onChange={(next) => next && onChange(next)} lead={farDays(today)} align="end">
             <SmallPlace label={elsewhere ? format(fromDateStr(value), "EEE") : "Later"} says={elsewhere ? format(fromDateStr(value), "MMM d") : "Pick"} chosen={elsewhere} />
           </DatePopover>
         </div>
       </div>
       <div className="dark land land-3 relative px-4 pb-4 text-ink-100">
         <Ridge on={3} seed={22} width={420} height={24} trees={7} treeHeight={10} />
-        <SmallPlace label="Tomorrow" says={monday === 1 ? "Monday, next week" : format(day(1), "EEEE, MMM d")} {...place(1)} />
+        <SmallPlace label="Tomorrow" says={tomorrowSays(monday, day(1))} {...place(1)} />
       </div>
       <div className="dark land land-5 relative px-4 pb-1.5 text-ink-100">
         <Ridge on={5} seed={13} width={420} height={24} trees={7} treeHeight={12} />
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <SmallPlace label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+          <SmallPlace label="Today" says={dayForms(today)} {...place(0)} />
           {noDate && <SmallPlace data-day="" label="No date" says="Decide later" chosen={!value} onClick={() => onChange("")} />}
         </div>
       </div>
@@ -233,9 +257,9 @@ export default function WhenHills({ value: chosen, onChange, counts, noDate = tr
       <div className="land land-0 relative px-4 pb-9 pt-1">
         <Ridge on={0} seed={31} width={420} height={54} />
         <div className="grid grid-cols-2 gap-x-1">
-          {apart && <Place label="Next week" says={format(day(monday), "EEE, MMM d")} {...place(monday)} />}
-          <DatePopover value={value} onChange={(next) => next && onChange(next)} shortcuts={false}>
-            <Place label="Another day" says={elsewhere ? `${format(fromDateStr(value), "EEE, MMM d")}, ${howFar(away)}` : "Pick from a month"} chosen={elsewhere} />
+          {apart && <Place label="Next week" says={[format(day(monday), "EEE, MMM d"), format(day(monday), "MMM d")]} {...place(monday)} />}
+          <DatePopover value={value} onChange={(next) => next && onChange(next)} lead={farDays(today)} shortcuts={false}>
+            <Place label={["Another day", "Other day"]} says={elsewhere ? [`${format(fromDateStr(value), "EEE, MMM d")}, ${howFar(away)}`, format(fromDateStr(value), "EEE, MMM d"), format(fromDateStr(value), "MMM d")] : ["Pick from a month", "A month"]} chosen={elsewhere} />
           </DatePopover>
           {noDate && <Place data-day="" label="No date" says="Decide later" chosen={!value} onClick={() => onChange("")} />}
         </div>
@@ -243,16 +267,16 @@ export default function WhenHills({ value: chosen, onChange, counts, noDate = tr
       <div className="land land-1 relative px-4 pb-9 pt-1">
         <Ridge on={1} seed={8} width={420} height={40} trees={6} treeHeight={18} />
         <div className="grid grid-cols-2 gap-x-1 gap-y-0.5">
-          {[2, 3, 4, 5].map((n) => <Place key={n} label={n === monday ? "Monday, next week" : format(day(n), "EEEE")} says={format(day(n), "MMM d")} {...place(n)} />)}
+          {[2, 3, 4, 5].map((n) => <Place key={n} label={n === monday ? MONDAY : [format(day(n), "EEEE"), format(day(n), "EEE")]} says={format(day(n), "MMM d")} {...place(n)} />)}
         </div>
       </div>
       <div className="dark land land-3 relative px-4 pb-10 pt-2 text-ink-100">
         <Ridge on={3} seed={22} width={420} height={40} trees={8} treeHeight={18} />
-        <Place label="Tomorrow" says={monday === 1 ? "Monday, next week" : format(day(1), "EEEE, MMM d")} {...place(1)} />
+        <Place label="Tomorrow" says={tomorrowSays(monday, day(1))} {...place(1)} />
       </div>
       <div className="dark land land-5 relative px-4 pb-6 pt-2 text-ink-100">
         <Ridge on={5} seed={13} width={420} height={44} trees={9} treeHeight={20} />
-        <Place big label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+        <Place big label="Today" says={dayForms(today)} {...place(0)} />
       </div>
     </div>
   );

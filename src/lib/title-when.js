@@ -88,18 +88,33 @@ function takeEnd(text, pattern) {
   return NOT_AFTER.test(rest) ? null : { rest, match };
 }
 
+/** @typedef {{ kind: "date" | "time" | "repeat", words: string }} Piece */
 /**
- * @param {string} title
- * @param {Date} today
- * @returns {{ title: string, date: string, time: string, repeat?: "weekdays" } | null}  `title`
+ * @typedef {{ title: string, date: string, time: string, repeat?: "weekdays" }} When  `title` is
  *   without the words; `date` "yyyy-MM-dd" or "" (a time alone); `time` "5:00PM" or "".
  *   `repeat` is there for "every weekday", the one repeat read from words.
  */
-export function parseWhen(title, today) {
+
+/**
+ * `parseWhen` with the words each part was read from, in the title's order,
+ * so a form can leave any of them in the title as plain words.
+ *
+ * @param {string} title
+ * @param {Date} today
+ * @returns {(When & { pieces: Piece[] }) | null}
+ */
+export function readWhen(title, today) {
   let rest = String(title || "").trimEnd();
   let time = "";
   /** @type {Date | null} */
   let date = null;
+  /** @type {Piece[]} */
+  const pieces = [];
+  /** Each piece is taken off the end, so it stands before those taken already. */
+  const take = (/** @type {Piece["kind"]} */ kind, /** @type {string} */ shorter) => {
+    pieces.unshift({ kind, words: rest.slice(shorter.length).trim() });
+    rest = shorter;
+  };
 
   const takeTime = () => {
     const found = takeEnd(rest, TIME);
@@ -108,14 +123,14 @@ export function parseWhen(title, today) {
     // "noon" and "midnight" are words too: they need "at" or a day.
     if (g.word && !found.match[1] && !date && !DATE.test(found.rest)) return;
     time = timeFrom(g);
-    rest = found.rest;
+    take("time", found.rest);
   };
   const takeDate = () => {
     const found = takeEnd(rest, DATE);
     if (!found) return;
     const timed = !!time || TIME.test(found.rest);
     date = dayFrom(/** @type {Record<string, string>} */ (found.match.groups), found.match[1], today, timed);
-    if (date) rest = found.rest;
+    if (date) take("date", found.rest);
   };
 
   let repeats = false;
@@ -123,7 +138,7 @@ export function parseWhen(title, today) {
     const found = takeEnd(rest, EVERY_WEEKDAY);
     if (!found) return;
     repeats = true;
-    rest = found.rest;
+    take("repeat", found.rest);
   };
 
   takeTime();
@@ -133,5 +148,17 @@ export function parseWhen(title, today) {
   if (!time) takeTime();
   // Something has to be left to be the task's name.
   if (!rest || (!date && !time && !repeats)) return null;
-  return { title: rest, date: date ? format(date, "yyyy-MM-dd") : "", time, ...(repeats ? { repeat: /** @type {const} */ ("weekdays") } : {}) };
+  return { title: rest, date: date ? format(date, "yyyy-MM-dd") : "", time, ...(repeats ? { repeat: /** @type {const} */ ("weekdays") } : {}), pieces };
+}
+
+/**
+ * @param {string} title
+ * @param {Date} today
+ * @returns {When | null}
+ */
+export function parseWhen(title, today) {
+  const read = readWhen(title, today);
+  if (!read) return null;
+  const { pieces: _pieces, ...when } = read;
+  return when;
 }

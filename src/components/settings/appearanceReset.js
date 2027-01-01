@@ -1,16 +1,19 @@
 // @ts-check
 /**
- * @file "Put it all back to how it came", at the foot of Appearance: every
- * choice on that page forgotten, and a way to have them all again. Which
- * design is shown is left alone, since changing it opens the app afresh.
+ * @file What Appearance keeps, and the ways back: z after any one change
+ * there (changeAppearance), and "Put it all back to how it came" at its foot,
+ * which forgets them all with a way to have them again. Which design is shown
+ * is left alone, since changing it opens the app afresh.
  */
 import { look, setLook, USUAL } from "@/lib/climb/look";
 import {
   DEFAULT_NAV_ORDER,
   GETTING_AROUND_KEY,
   HIDDEN_VIEWS_KEY,
+  LAST_TASKS_VIEW_KEY,
   TASKS_VIEW_KEY,
 } from "@/lib/navigation";
+import { rememberUndo } from "@/lib/undo-history";
 
 /** Heard by the Appearance page, which reads its choices again. */
 export const APPEARANCE_RESET = "appearance-reset";
@@ -21,6 +24,7 @@ const KEPT = [
   [GETTING_AROUND_KEY, "mountain"],
   ["defaultNav"],
   [TASKS_VIEW_KEY, "list"],
+  [LAST_TASKS_VIEW_KEY],
   ["defaultCalendarView", "month"],
   ["navOrder", JSON.stringify(DEFAULT_NAV_ORDER)],
   [HIDDEN_VIEWS_KEY, "[]"],
@@ -49,6 +53,32 @@ function read(key) {
   } catch {
     return null;
   }
+}
+
+/**
+ * One choice made on Appearance. Nothing is said, as nothing was lost; z (or
+ * Mod+Z) takes it back, and Mod+Shift+Z makes it again.
+ * @param {string} what  the setting's name, said when it is put back
+ * @param {() => void} apply
+ */
+export function changeAppearance(what, apply) {
+  const kept = () => KEPT.map(([key]) => read(key));
+  const before = kept();
+  const wornBefore = { ...look() };
+  apply();
+  const after = kept();
+  const wornAfter = { ...look() };
+  const changed = KEPT.map((_, i) => i).filter((i) => before[i] !== after[i]);
+  const dressed = Object.keys(USUAL).some((part) => wornBefore[/** @type {keyof typeof USUAL} */ (part)] !== wornAfter[/** @type {keyof typeof USUAL} */ (part)]);
+  if (!changed.length && !dressed) return;
+
+  /** @param {(string | null)[]} values @param {typeof wornBefore} worn */
+  const put = (values, worn) => () => {
+    write(changed.map((i) => /** @type {[string, string | null]} */ ([KEPT[i][0], values[i]])));
+    if (dressed) setLook(worn);
+    tell();
+  };
+  rememberUndo(what, put(before, wornBefore), { redo: put(after, wornAfter), undone: `${what} put back` });
 }
 
 /**

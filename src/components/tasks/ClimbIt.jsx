@@ -13,7 +13,7 @@ import { climbPath } from "@/lib/world/parts";
 import { isReadOnlyTask } from "@/lib/task-filters";
 import { cn } from "@/lib/utils";
 
-export default function ClimbIt({ task, words = false, className, onClick = undefined }) {
+export default function ClimbIt({ task, words = false, className, onClick = undefined, tip = true }) {
   const routed = useInRouterContext();
   const [shown, setShown] = useState(climbShown);
   useEffect(() => subscribeToClimbShown(() => setShown(climbShown())), []);
@@ -22,7 +22,8 @@ export default function ClimbIt({ task, words = false, className, onClick = unde
     <Link
       to={climbPath(task.id)}
       aria-label={words ? undefined : `Climb ${task.title || "it"}`}
-      title={words ? undefined : "Climb it, with a timer"}
+      // `tip={false}`: something else says what it is.
+      title={words || !tip ? undefined : "Climb it, with a timer"}
       data-testid={`climb-it-${task.id}`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); onClick?.(e); }}

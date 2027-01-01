@@ -18,7 +18,8 @@ import { endsNextDay } from "../../../../backend/lib/task-times.js";
 import TimeInput from "./TimeInput.jsx";
 import { DateField, Field } from "./parts.jsx";
 
-export default function TimeFields({ form, setForm, endTouchedRef, withEnd = true, testidPrefix = "task-form" }) {
+/** `fromTitle`: which of the two was read from the title's words, to be marked so. */
+export default function TimeFields({ form, setForm, endTouchedRef, withEnd = true, testidPrefix = "task-form", fromTitle = {} }) {
   const timed = !!form.task_time;
   const start = parseTaskTime(form.task_time);
   const end = parseTaskTime(form.task_end_time);
@@ -50,6 +51,7 @@ export default function TimeFields({ form, setForm, endTouchedRef, withEnd = tru
             setForm((f) => (next ? { ...f, due_date: next } : { ...f, due_date: "", task_time: "", ...(withEnd ? { task_end_time: "" } : {}) }))
           }
           clearLabel={form.source_provider ? undefined : "No date"}
+          note={fromTitle.date ? "from the title" : ""}
           testid={`${testidPrefix}-date-trigger`}
           clearTestid={`${testidPrefix}-clear-date`}
         />
@@ -94,6 +96,7 @@ export default function TimeFields({ form, setForm, endTouchedRef, withEnd = tru
               {overnight && <span className="text-xs text-ink-500 dark:text-ink-400">the next day</span>}
               </>
             )}
+            {timed && fromTitle.time && <span className="text-[11px] text-ink-400 dark:text-ink-500">from the title</span>}
           </div>
         </Field>
       )}

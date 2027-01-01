@@ -49,6 +49,7 @@ export default function TimedEventBlock({
   onResize, // (task, endMinutes) => void
   onResizeStart = undefined, // (task, startMinutes, endMinutes) => void
   widenTo = undefined, // which way a narrow one grows when pointed at; by default, into the day
+  compact = false, // a week's column: the tick box takes none of the name's room
 }) {
   const { task, startMin, endMin, col, cols, colSpan, goesOn, began } = layout;
   const canResize = Boolean(onResize) && !began && !isReadOnlyTask(task);
@@ -86,6 +87,9 @@ export default function TimedEventBlock({
   const fromRight = narrow && (widenTo || (leftPct >= 50 ? "left" : "right")) === "left";
   const height = Math.max(minHeight, ((shownEnd - shownStart) / 60) * hourHeight);
 
+  // How many lines of 11px words the block's height has room for.
+  const lines = Math.max(1, Math.floor((height - 6) / 15));
+
   return (
     <div
       {...hold}
@@ -120,6 +124,8 @@ export default function TimedEventBlock({
           onClick={onTaskClick}
           onToggleDone={began ? undefined : onToggleDone}
           fillHeight
+          lines={lines}
+          compact={compact}
           goesOn={goesOn && !resizing}
           began={began}
         />

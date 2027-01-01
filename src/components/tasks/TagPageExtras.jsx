@@ -1,25 +1,28 @@
 /**
- * @file What one tag's page has of its own: a small menu beside the name
- * (rename it here, or manage it in Settings), and the open tasks as text to
- * send to someone.
+ * @file What one tag's page has of its own: its lines in the page's menu
+ * (rename it here, its expedition, manage it in Settings), and the notes
+ * that wear it, with a way to start one more.
  */
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { Copy, MoreHorizontal, Pencil, Settings2 } from "lucide-react";
+import { Flag, MountainSnow, NotebookText, Pencil, Plus, Settings2 } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import NavTip from "@/components/nav/NavTip";
-import { headerIconButton } from "@/components/PageHeader";
+import { useExpeditionDoor } from "@/components/climb/expedition/ExpeditionDoor";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useLabelChanges, WEARERS } from "@/hooks/useLabelChanges";
 import { taskPagePath } from "@/hooks/useTagFilter";
+import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { settingsPath } from "@/lib/settings-sections";
-import { tasksAsText } from "@/lib/tasks-as-text";
-import { cn } from "@/lib/utils";
+import { isViewShown, placePath } from "@/lib/navigation";
+import { madeBlank } from "@/lib/blank-notes";
+import { bornWith } from "@/lib/born-tags";
+import { noteName } from "@/lib/note-name";
+import { hasTag } from "@/lib/task-views";
 
 const counted = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -73,50 +76,111 @@ function RenameForm({ tag, onDone }) {
   );
 }
 
-export function TagMenu({ tag }) {
+/**
+ * A tag's own lines in the page's one menu (tasks/ListMenu): `lead` above the
+ * list's lines, `tail` below them, and the `dialog` that renaming opens.
+ * All empty when there is no tag.
+ * @param {string} tag
+ */
+export function useTagMenu(tag) {
   const [renaming, setRenaming] = useState(false);
-  return (
-    <>
-      <NavTip label="Tag options">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Options for tag ${tag}`} className={cn(headerIconButton, "h-8 w-8 shrink-0")}>
-              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {/* After the menu has closed, so it doesn't take the focus back from the box. */}
-            <DropdownMenuItem onSelect={() => setTimeout(() => setRenaming(true))}>
-              <Pencil className="h-4 w-4" aria-hidden="true" />Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to={settingsPath("tasks", { tag })}><Settings2 className="h-4 w-4" aria-hidden="true" />Manage in Settings</Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </NavTip>
+  /** Where closing the box leads back to: it has no button of its own. */
+  const from = useRef(/** @type {HTMLElement | null} */ (null));
+  const door = useExpeditionDoor(tag);
+  if (!tag) return { lead: undefined, tail: undefined, dialog: null };
+  const Way = door?.way ? Flag : MountainSnow;
+  return {
+    lead: (/** @type {(open: () => void) => void} */ after) => (
+      <>
+        <DropdownMenuItem onSelect={() => after(() => { from.current = /** @type {HTMLElement} */ (document.activeElement); setRenaming(true); })}>
+          <Pencil className="h-4 w-4" aria-hidden="true" />Rename
+        </DropdownMenuItem>
+        {door && (
+          <DropdownMenuItem asChild>
+            <Link to={door.to} title={door.way ? undefined : "A goal with a day to be done by, made of this tag's tasks"}>
+              <Way className="h-4 w-4" aria-hidden="true" />
+              {door.way ? `Expedition: ${door.way.at} of ${door.way.total} steps up` : "Make it an expedition"}
+            </Link>
+          </DropdownMenuItem>
+        )}
+      </>
+    ),
+    tail: () => (
+      <DropdownMenuItem asChild>
+        <Link to={settingsPath("tasks", { tag })}><Settings2 className="h-4 w-4" aria-hidden="true" />Manage in Settings</Link>
+      </DropdownMenuItem>
+    ),
+    dialog: (
       <Dialog open={renaming} onOpenChange={setRenaming}>
-        <DialogContent className="max-w-sm" aria-describedby={undefined}>
+        <DialogContent className="max-w-sm" aria-describedby={undefined} onCloseAutoFocus={(e) => { e.preventDefault(); from.current?.focus(); }}>
           <DialogTitle>Rename tag</DialogTitle>
           {renaming && <RenameForm tag={tag} onDone={() => setRenaming(false)} />}
         </DialogContent>
       </Dialog>
-    </>
-  );
+    ),
+  };
 }
 
-export function CopyAsText({ tasks }) {
-  const copy = async () => {
+/** How many notes show before "Show all". */
+const FEW_NOTES = 5;
+
+/** The notes that wear this tag, and "New note", which makes one that does. */
+export function TagNotes({ tag }) {
+  const navigate = useNavigate();
+  const { create } = useOfflineEntityMutation("Note");
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { data: notes = [] } = useQuery({ queryKey: ["notes"], queryFn: () => apiClient.entities.Note.list("-updated_date", 500) });
+  // With Notes turned off there is nowhere to write one.
+  if (!isViewShown("/Notes")) return null;
+
+  const tagged = notes.filter((note) => hasTag(note, tag));
+  const shown = all ? tagged : tagged.slice(0, FEW_NOTES);
+  const at = (id) => `${placePath("/Notes")}?note=${encodeURIComponent(id)}`;
+
+  const add = async () => {
+    setBusy(true);
     try {
-      await navigator.clipboard.writeText(tasksAsText(tasks));
-      showDeleteToast({ label: `Copied ${tasks.length} task${tasks.length === 1 ? "" : "s"}` });
+      const made = await create({ title: "", content_json: "", content_text: "", schedule_json: "", tags: [tag] });
+      if (!made?.id) return;
+      // Left blank, it goes again, as any new note does.
+      madeBlank(made.id);
+      bornWith(made.id, tag);
+      navigate(at(made.id));
     } catch {
-      showDeleteToast({ label: "Couldn't copy. Your browser didn't allow it." });
+      showDeleteToast({ label: "The note couldn't be made. Try again." });
+    } finally {
+      setBusy(false);
     }
   };
+
   return (
-    <Button type="button" variant="outline" className="h-9 gap-1.5" onClick={copy} disabled={!tasks.length}>
-      <Copy className="h-4 w-4" aria-hidden="true" />Copy as text
-    </Button>
+    <section aria-label={`Notes tagged ${tag}`} data-testid="tag-notes">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="px-1 text-[13px] font-medium text-ink-500 dark:text-ink-400">
+          Notes{tagged.length > 0 && <span className="ml-1.5 font-normal tabular-nums">{tagged.length}</span>}
+        </h2>
+        <Button type="button" variant="ghost" className="h-9 gap-1.5 [@media(pointer:coarse)]:h-11" disabled={busy} onClick={add}>
+          <Plus className="h-4 w-4" aria-hidden="true" />New note
+        </Button>
+      </div>
+      {shown.length > 0 && (
+        <ul className="border-t border-border-hairline">
+          {shown.map((note) => (
+            <li key={note.id} className="border-b border-border-hairline">
+              <Link to={at(note.id)} className="flex min-h-11 items-center gap-3 px-1 text-[15px] hover:bg-selected">
+                <NotebookText className="h-4 w-4 shrink-0 text-ink-400 dark:text-ink-500" aria-hidden="true" />
+                <span className="min-w-0 truncate">{noteName(note)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {tagged.length > FEW_NOTES && (
+        <Button type="button" variant="ghost" className="h-9 px-1 text-ink-500 dark:text-ink-400" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${tagged.length}`}
+        </Button>
+      )}
+    </section>
   );
 }

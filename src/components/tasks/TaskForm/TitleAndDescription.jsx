@@ -46,6 +46,7 @@ export class EditorLoadBoundary extends Component {
 function PlainDescriptionFallback({ form, setForm }) {
   return (
     <Textarea
+      dir="auto"
       placeholder="Add details (optional)"
       value={form.description || ""}
       onChange={(e) => setForm((f) => ({ ...f, description: e.target.value, description_json: "" }))}
@@ -109,6 +110,7 @@ export default function TitleAndDescription({
   under = null,       // between the title and the description
   titleEvents = {},
   details = true,     // false: the form shows the Description elsewhere
+  placeholder = "What needs to be done?",
 }) {
   return (
     <>
@@ -124,7 +126,7 @@ export default function TitleAndDescription({
         grammar={{ tags: true, priority: true }}
         priorities={priorities}
         savedTags={savedTags}
-        placeholder="What needs to be done?"
+        placeholder={placeholder}
         testid="task-form-title"
         inputClassName={formTitleClass}
         // Enter in the title finishes the task (already autosaved); the

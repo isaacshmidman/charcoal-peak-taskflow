@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
 import { endOfMonth } from "date-fns/endOfMonth";
@@ -19,6 +19,8 @@ import { colorDot } from "@/lib/colors";
 import { usePref, useWeekStart } from "@/lib/device-prefs";
 import { weekColumn, weekNumber, weekdayOrder, weekRange } from "@/lib/week";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
+import DayList from "./DayList";
+import { ChipPress } from "./ChipActions";
 
 /**
  * How many rows a day shows. A day with more shows one fewer and a
@@ -42,6 +44,8 @@ function DayCell({
   onOpenDay,
   onNewOn,
   phone,
+  chosen,
+  onChoose,
 }) {
   const dateStr = toDateStr(date);
   const { setNodeRef, isOver } = useDroppable({
@@ -63,7 +67,11 @@ function DayCell({
   // appends `compareTaskTime(...)` as the final tiebreaker after the
   // multi-sort comparators, so timed tasks within a day still come out
   // chronologically by default — we just trust that order.
-  const sortedTasks = tasks.length > MOST_ROWS ? tasks.slice(0, MOST_ROWS - 1) : tasks;
+  const found = useContext(ChipPress)?.found;
+  let sortedTasks = tasks.length > MOST_ROWS ? tasks.slice(0, MOST_ROWS - 1) : tasks;
+  // What a search is on is never one of the "more".
+  const match = tasks.find((task) => task.id === found);
+  if (match && !sortedTasks.includes(match)) sortedTasks = [...sortedTasks.slice(0, -1), match];
   const hiddenCount = tasks.length - sortedTasks.length;
 
   const handleEmptyClick = (e) => {
@@ -82,19 +90,21 @@ function DayCell({
       : "font-medium text-ink-800 dark:text-ink-200"
   );
 
-  // On a phone the whole day is one button, with a bar for each thing on it.
+  // On a phone the whole day is one button, with a bar for each thing on it,
+  // and a press lists the day under the month.
   if (phone) {
     const bars = tasks.slice(0, MOST_BARS);
     return (
       <button
         ref={setNodeRef}
         type="button"
-        onClick={() => onOpenDay?.(dateStr)}
+        onClick={() => onChoose?.(dateStr)}
         data-testid={`month-day-${dateStr}`}
         data-print-cell=""
-        aria-label={[`Open ${format(date, "EEEE, MMMM d")}`, isToday && "today", tasks.length > 0 && `${tasks.length} on it`].filter(Boolean).join(", ")}
+        aria-pressed={chosen}
+        aria-label={[format(date, "EEEE, MMMM d"), isToday && "today", tasks.length > 0 && `${tasks.length} on it`].filter(Boolean).join(", ")}
         // Above the next week's ridge and trees, so nothing is drawn over it.
-        className={cn("relative z-[1] flex min-h-[4.75rem] min-w-0 flex-col items-center gap-1 px-1 pb-3 pt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40", !inMonth && "opacity-55")}
+        className={cn("relative z-[1] flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1 pb-1.5 pt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40", !inMonth && "opacity-55", chosen && "ring-2 ring-inset ring-ink-900/70 dark:ring-ink-50/80")}
       >
         <span className={numberClass} data-today-number={isToday ? "" : undefined}>{format(date, "d")}</span>
         {bars.map((task) => {
@@ -125,7 +135,7 @@ function DayCell({
         // Above the next week's ridge and trees, so nothing is drawn over it.
         "group/day relative z-[1] flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
         !inMonth && "opacity-55",
-        isOver && "rounded-lg bg-sun-300/30 dark:bg-sun-400/25"
+        isOver && "rounded-lg bg-sun-300/30 ring-2 ring-inset ring-ink-900 dark:bg-sun-400/25 dark:ring-ink-50"
       )}
     >
       <div
@@ -201,7 +211,10 @@ function DayCell({
  *   onDayEmptyClick?: (dateStr: string) => void,
  *   onOpenDay?: (dateStr: string) => void,
  *   onNewOn?: (dateStr: string) => void,
- * }} props
+ *   onChoose?: (dateStr: string) => void,
+ *   listFoot?: import("react").ReactNode,
+ * }} props   onChoose, listFoot: a phone, where the day at `anchorDate` is
+ *   listed under the month and ends with `listFoot`
  */
 export default function MonthCalendar({
   anchorDate,
@@ -212,6 +225,8 @@ export default function MonthCalendar({
   onDayEmptyClick,
   onOpenDay,
   onNewOn,
+  onChoose,
+  listFoot = null,
 }) {
   const weekStartsOn = useWeekStart();
   const weekNumbers = usePref("weekNumbers") === "on";
@@ -257,6 +272,7 @@ export default function MonthCalendar({
   }, [days, today, weekStartsOn]);
 
   const phone = useIsMobile();
+  const chosenStr = toDateStr(anchorDate);
   // The climber stands on this week, at today, or as near to it as the week
   // before has a day with nothing on it for them to stand up into.
   const standing = useMemo(() => {
@@ -276,7 +292,12 @@ export default function MonthCalendar({
           </div>
         ))}
       </div>
-      <div className="mt-12 flex flex-1 flex-col sm:mt-16">
+      <div
+        className={cn("mt-12 flex flex-col sm:mt-16", !phone && "flex-1")}
+        // A phone's weeks share the screen above the list, and keep their
+        // height whatever is listed, so nothing moves under the finger.
+        style={phone ? /** @type {import("react").CSSProperties} */ ({ "--week": `max(4.25rem, calc((100dvh - 31rem) / ${weeks.length}))` }) : undefined}
+      >
         {weeks.map((week, index) => (
           <div
             key={toDateStr(week.days[0])}
@@ -285,7 +306,8 @@ export default function MonthCalendar({
               `land-${week.land}`,
               week.land >= 2 && "dark",
               // The last hill is the foreground: it runs to the bottom of the screen.
-              index === weeks.length - 1 && "flex-1 content-start pb-6 max-sm:pb-24",
+              index === weeks.length - 1 && !phone && "flex-1 content-start pb-6 max-sm:pb-24",
+              phone && "min-h-[var(--week)] grid-rows-1",
             )}
           >
             {weekNumbers && (
@@ -312,12 +334,25 @@ export default function MonthCalendar({
               onOpenDay={onOpenDay}
               onNewOn={onNewOn}
               phone={phone}
+              chosen={ds === chosenStr}
+              onChoose={onChoose}
             />
           );
             })}
           </div>
         ))}
       </div>
+      {phone && (
+        <DayList
+          dateStr={chosenStr}
+          tasks={tasksByDate.get(chosenStr) || []}
+          priorities={priorities}
+          onTaskClick={onTaskClick}
+          onToggleDone={onToggleDone}
+          onOpenDay={onOpenDay}
+          foot={listFoot}
+        />
+      )}
     </div>
   );
 }

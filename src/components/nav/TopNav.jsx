@@ -4,8 +4,8 @@
  * from a tablet up. (A phone gets the tab bar, nav/PhoneTabs.jsx.)
  *
  * Left to right: the name, the places (in the person's order, each with
- * its count), then search, tags, the person's own menu (Settings and
- * Recently deleted) and the main button. It never moves from page to
+ * its count), then search, tags, the person's own menu (Settings first,
+ * and what the bar doesn't already show) and the main button. It never moves from page to
  * page: the links begin at the same place whether the page is a sheet of
  * paper beside the picture or all picture.
  *
@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Hash, Keyboard, LogOut, Map as MapIcon, Milestone, MountainSnow, Pin, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
+import { Hash, Keyboard, LogOut, Gift, Map as MapIcon, Milestone, MountainSnow, Pin, Plus, Search, Settings, Trash2, UserRound } from "lucide-react";
 import Logo from "@/components/Logo";
 import NavTip from "@/components/nav/NavTip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -27,6 +27,8 @@ import { useAuth } from "@/lib/AuthContext";
 import { gettingAround, MOUNTAIN, navRouteFor, saveGettingAround, TASK_VIEWS } from "@/lib/navigation";
 import { placeOf } from "@/lib/climb/map";
 import { isMacLike } from "@/lib/shortcuts";
+import { useUnreadNews } from "@/lib/whats-new";
+import { settingsPath } from "@/lib/settings-sections";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { NavClimb } from "@/components/climb/MiniClimb";
@@ -125,13 +127,17 @@ function TagsMenu({ tags, activeTag, tagsTo, onTaskPage }) {
   );
 }
 
-/** The person's own menu: Settings, what they've deleted, and the way out. */
+/**
+ * The person's own menu: Settings, what they've deleted, and the way out.
+ * After an update with news it carries a dot, and "What's new" stands in it.
+ */
 function YouMenu({ mountain, onHelp }) {
   const { pathname, search } = useLocation();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const toLinks = gettingAround() === "mountain" && mountain;
+  const news = useUnreadNews();
   useEffect(() => { setOpen(false); }, [pathname, search]);
   const letter = (user?.full_name || user?.email || "").trim().charAt(0).toUpperCase();
   const here = pathname === "/Settings" || pathname === "/RecentlyDeleted";
@@ -141,23 +147,19 @@ function YouMenu({ mountain, onHelp }) {
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label="You"
+            aria-label={news ? "You, there's news" : "You"}
             className={cn(
-              "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chosen text-sm font-semibold text-chosen-foreground outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-sun-400 focus-visible:ring-offset-2",
+              "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chosen text-sm font-semibold text-chosen-foreground outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-sun-400 focus-visible:ring-offset-2",
               here && "ring-[3px] ring-sun-400",
             )}
           >
             {letter || <UserRound className="h-4 w-4" />}
+            {news && <span aria-hidden="true" data-testid="news-dot" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--sky-top)] bg-sun-500" />}
           </button>
         </PopoverTrigger>
       </NavTip>
       <PopoverContent align="end" className="w-64 p-1.5">
         {user?.email && <p className="truncate px-2.5 pb-1.5 pt-1 text-xs text-ink-500 dark:text-ink-400">{user.email}</p>}
-        {/* It has a button of its own where there is room for one; it is here on every screen. */}
-        <button type="button" onClick={() => { setOpen(false); unfoldMap(); }} className={cn(menuRow, "w-full text-left")}>
-          <MapIcon className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
-          Unfold the map
-        </button>
         <Link
           to="/Settings"
           onClick={() => { setOpen(false); window.dispatchEvent(new Event("settingsNavClicked")); }}
@@ -176,6 +178,20 @@ function YouMenu({ mountain, onHelp }) {
           <Trash2 className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
           Recently deleted
         </Link>
+        {news && (
+          <Link to={settingsPath("whats-new")} onClick={() => setOpen(false)} className={menuRow}>
+            <Gift className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
+            What's new
+            <span aria-hidden="true" className="ml-auto h-2 w-2 rounded-full bg-sun-500" />
+          </Link>
+        )}
+        {/* Where the bar has no room for its button. */}
+        {!mountain && (
+          <button type="button" onClick={() => { setOpen(false); unfoldMap(); }} className={cn(menuRow, "w-full text-left min-[1080px]:hidden")}>
+            <MapIcon className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
+            Unfold the map
+          </button>
+        )}
         <button type="button" onClick={() => { setOpen(false); onHelp(); }} className={cn(menuRow, "w-full text-left")}>
           <Keyboard className="h-[17px] w-[17px] text-ink-500 dark:text-ink-400" />
           Keyboard shortcuts

@@ -8,6 +8,9 @@
  * Each row says enough to tell it from the next without bringing it back: its
  * first words (or, while searched, the words that were found) and its days.
  *
+ * Several can be chosen (a press on the box at a row's start, a Shift-press
+ * or a finger held still) to bring back or let go together.
+ *
  * Deleting one thing for good waits for its message to go (lib/held-delete.js).
  * Emptying asks first, and says it can't be undone.
  */
@@ -15,23 +18,25 @@ import { forwardRef, useState, useMemo, useEffect, useRef } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
-import { Trash2, RotateCcw, Check, NotebookPen } from "lucide-react";
+import { Trash2, RotateCcw, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
 import { placePath } from "@/lib/navigation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { motion } from "framer-motion";
+import { rowLeaves, rowStays } from "@/components/tasks/TaskCard/rowLeave";
+import "@/components/tasks/TaskCard/rows.css";
 import { RowPresence } from "@/components/ui/row-presence";
 import { format } from "date-fns/format";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useDeletedTasks } from "@/hooks/useDeletedTasks";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
+import { useRestoreDeleted } from "@/hooks/useRestoreDeleted";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { forgetUndos } from "@/lib/undo-history";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
-import { restoring, truncateToastTitle } from "@/hooks/useDeleteWithUndo";
+import { truncateToastTitle } from "@/hooks/useDeleteWithUndo";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { Found, SearchEverything, SearchWords, useSearchedWords } from "@/components/search/Found";
 import { foundPiece, nothingMatches, oneSlipIn, pieceOf, searchLine } from "@/lib/search-tasks";
@@ -44,6 +49,12 @@ import { count, keptFor, RETENTION_OPTIONS } from "@/lib/retention";
 import { openTask } from "@/lib/task-window";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import { FlaggedTitle } from "@/components/tasks/Flag";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useChoosing } from "@/hooks/useChoosing";
+import { useHold } from "@/hooks/useHold";
+import { everydayPriorityId } from "@/lib/everyday-priority";
+import { noteName } from "@/lib/note-name";
 import HillSection from "@/components/sky/HillSection";
 import { Ridge } from "@/components/sky/Scene";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -58,7 +69,16 @@ const DAY = 24 * 60 * 60 * 1000;
 /** The first line with words on it, without any markup an import left. */
 const firstLine = (text) => String(text || "").replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").split("\n").map((line) => line.trim()).find(Boolean) || "";
 
-const nameOf = (record) => truncateToastTitle(record.title || "Untitled");
+/** What a message calls it: a note with no title goes by its first words. */
+const nameOf = (record, kind) => truncateToastTitle(kind === "note" ? noteName(record) : record.title || "Untitled");
+
+/**
+ * A task or a note, as choosing counts them. The id is also the key a delete
+ * is held under.
+ * @typedef {{ id: string, kind: "task" | "note", record: any }} Item
+ */
+/** @param {"task" | "note"} kind @returns {(record: any) => Item} */
+const asItem = (kind) => (record) => ({ id: `${kind}:${record.id}`, kind, record });
 
 /** "3 tasks and 1 note", or "4 things" when both would be too long to say. */
 const howMany = (tasks, notes) => [tasks && count(tasks, "task"), notes && count(notes, "note")].filter(Boolean).join(" and ");
@@ -69,7 +89,7 @@ export default function RecentlyDeleted() {
   const { appPublicSettings } = useAuth();
   const { updateDeletedTask, permanentlyDelete, permanentlyDeleteMany, purgeExpired } = useDeletedTasks();
   const held = useHeldDeletes();
-  const { createTask } = useOfflineMutation();
+  const { restoreTask, restoreNote } = useRestoreDeleted();
 
   const [search, setSearch] = usePageSearch();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -147,7 +167,6 @@ export default function RecentlyDeleted() {
   const { data: rawDeletedNotes = [] } = deletedNotesQuery;
   // "Nothing here" is only said once both lists have really answered.
   const isLoading = awaitingFirstAnswer(deletedTasksQuery) || awaitingFirstAnswer(deletedNotesQuery);
-  const noteMutation = useOfflineEntityMutation("Note");
   const deletedNoteMutation = useOfflineEntityMutation("DeletedNote");
 
   const priorityMap = useMemo(() => {
@@ -203,107 +222,63 @@ export default function RecentlyDeleted() {
     [displayedTasks, displayedNotes, retentionDays]
   );
 
-  /** Bring one back. Returns what it became. */
-  const restoreNote = async (record) => {
-    const created = await noteMutation.create({
-      title: record.title, content_json: record.content_json, content_text: record.content_text,
-      schedule_json: record.schedule_json || "", pinned: !!record.pinned, tags: record.tags || [], priority_id: record.priority_id || "",
-    });
-    await deletedNoteMutation.remove(record.id);
-    return created;
-  };
-
-  const restoreTask = async (record) => {
-    // Re-create the task
-    // Restore the whole task. This list used to leave out the rich-text
-    // description, the end time and the reminder, so a restored task came
-    // back as plain text with no duration.
-    const taskData = {
-      title: record.title,
-      description: record.description,
-      description_json: record.description_json || "",
-      priority_id: record.priority_id,
-      status: record.was_completed ? "done" : "todo",
-      task_type: record.task_type,
-      recurrence: record.recurrence,
-      recurrence_days: record.recurrence_days,
-      recurrence_end_date: record.recurrence_end_date,
-      due_date: record.due_date,
-      task_time: record.task_time,
-      task_end_time: record.task_end_time || "",
-      reminder: record.reminder || "",
-      tags: record.tags,
-      completed_at: record.completed_at,
-      // Its files are waiting on the server; naming the task brings them back on this one.
-      ...restoring(record.task_id),
-    };
-    const created = await createTask(taskData);
-    // Restore subtasks
-    if (record.subtasks?.length && created?.id) {
-      for (const sub of record.subtasks) {
-        await createTask({
-          title: sub.title,
-          status: sub.status,
-          due_date: sub.due_date,
-          task_time: sub.task_time,
-          completed_at: sub.completed_at,
-          task_type: "one_time",
-          parent_id: created.id,
-          ...restoring(sub.id),
-        });
-      }
-    }
-    // Remove from recently deleted
-    await permanentlyDelete(record.id);
-    return created;
-  };
-
   /** An Undo from before would now make a second copy, so there is none left. */
   const settle = () => {
     flushHeld();
     forgetUndos();
   };
 
-  const sayBack = (record, open) => showDeleteToast({
-    label: `“${nameOf(record)}” is back`,
+  const sayBack = (record, kind, open) => showDeleteToast({
+    label: `“${nameOf(record, kind)}” is back`,
     ...(open && { action: { label: "Open", run: open } }),
   });
 
   const handleRestore = async (record) => {
     settle();
     const created = await restoreTask(record);
-    sayBack(record, created?.id && (() => openTask(created.id)));
+    sayBack(record, "task", created?.id && (() => openTask(created.id)));
   };
 
   const handleRestoreNote = async (record) => {
     settle();
     const created = await restoreNote(record);
-    sayBack(record, created?.id && (() => navigate(`${placePath("/Notes")}?note=${encodeURIComponent(created.id)}`)));
+    sayBack(record, "note", created?.id && (() => navigate(`${placePath("/Notes")}?note=${encodeURIComponent(created.id)}`)));
   };
 
   // One at a time, and never twice: a second press must not make copies.
   const busy = useRef(false);
-  const restoreAll = async () => {
-    if (busy.current) return;
+  /** @param {Item[]} list */
+  const restoreMany = async (list) => {
+    // One alone is said by its name, with a way to open it.
+    if (list.length === 1) return list[0].kind === "task" ? handleRestore(list[0].record) : handleRestoreNote(list[0].record);
+    if (busy.current) return undefined;
     busy.current = true;
     settle();
-    const total = displayedTasks.length + displayedNotes.length;
     try {
-      for (const record of displayedTasks) await restoreTask(record);
-      for (const record of displayedNotes) await restoreNote(record);
-      showDeleteToast({ label: `${count(total, "thing")} back` });
+      for (const { kind, record } of list) await (kind === "task" ? restoreTask(record) : restoreNote(record));
+      showDeleteToast({ label: `${count(list.length, "thing")} back` });
     } finally {
       busy.current = false;
     }
+    return undefined;
   };
 
-  /** Hidden now, deleted when the message goes. */
-  const deleteForGood = (key, record, commit) => {
-    const { undo, gone } = holdDelete(key, commit);
-    showDeleteToast({ label: `“${nameOf(record)}” deleted for good`, undone: `“${nameOf(record)}” is back`, onUndo: undo, onGone: gone });
+  /** Hidden now, deleted when the message goes, with one Undo for them all. @param {Item[]} list */
+  const deleteForGood = (list) => {
+    const holds = list.map(({ id, kind, record }) =>
+      holdDelete(id, () => (kind === "task" ? permanentlyDelete(record.id) : deletedNoteMutation.remove(record.id))));
+    const what = list.length === 1 ? `“${nameOf(list[0].record, list[0].kind)}”` : count(list.length, "thing");
+    showDeleteToast({
+      label: `${what} deleted for good`,
+      undone: `${what} ${list.length === 1 ? "is" : "are"} back`,
+      onUndo: () => holds.forEach((each) => each.undo()),
+      onGone: () => holds.forEach((each) => each.gone()),
+    });
   };
-  const handlePermanentDelete = (record) => deleteForGood(`task:${record.id}`, record, () => permanentlyDelete(record.id));
-  const handlePermanentDeleteNote = (record) => deleteForGood(`note:${record.id}`, record, () => deletedNoteMutation.remove(record.id));
+
+  // In the order the rows are drawn, so a Shift-press takes what is between.
+  const items = useMemo(() => hills.flatMap((hill) => [...hill.tasks.map(asItem("task")), ...hill.notes.map(asItem("note"))]), [hills]);
+  const picked = useChoosing(items);
 
   const handleEmptyRecentlyDeleted = async () => {
     settle();
@@ -326,8 +301,10 @@ export default function RecentlyDeleted() {
         sub={isLoading && shown === 0 ? NO_COUNT_YET : words ? searchLine({ words, found: shown, all, close, noun: "item" }) : count(shown, "item")}
         backLabel="Back"
         back={() => {
-          if (window.history.length > 1) navigate(-1);
-          else navigate("/Settings");
+          // The router counts the pages visited here: history.length would
+          // count other sites' too, and a new tab has only Settings to go to.
+          if (window.history.state?.idx > 0) navigate(-1);
+          else navigate(placePath("/Settings"));
         }}
       >
         <PageSearch open={searchOpen} onOpenChange={setSearchOpen} value={search} onChange={setSearch} placeholder="Search deleted" />
@@ -367,7 +344,7 @@ export default function RecentlyDeleted() {
         onOpenChange={(open) => { if (!open) setAsking(null); }}
         title={words ? "Restore what your search found?" : "Restore everything?"}
         confirm="Restore all"
-        onConfirm={restoreAll}
+        onConfirm={() => restoreMany([...displayedTasks.map(asItem("task")), ...displayedNotes.map(asItem("note"))])}
       >
         {howMany(displayedTasks.length, displayedNotes.length)} will go back where {shown === 1 ? "it was" : "they were"}.
       </ConfirmDialog>
@@ -422,22 +399,24 @@ export default function RecentlyDeleted() {
               last={i === hills.length - 1}
               data-testid={`mist-${hill.key}`}
             >
-              <RowPresence mode="popLayout">
+              <RowPresence>
                 {hill.tasks.map(record => (
                   <DeletedTaskCard
                     key={record.id}
                     record={record}
                     priorityMap={priorityMap}
+                    choose={picked.rowProps({ id: `task:${record.id}` })}
                     onRestore={() => handleRestore(record)}
-                    onDelete={() => handlePermanentDelete(record)}
+                    onDelete={() => deleteForGood([asItem("task")(record)])}
                   />
                 ))}
                 {hill.notes.map(record => (
                   <DeletedNoteCard
                     key={record.id}
                     record={record}
+                    choose={picked.rowProps({ id: `note:${record.id}` })}
                     onRestore={() => handleRestoreNote(record)}
-                    onDelete={() => handlePermanentDeleteNote(record)}
+                    onDelete={() => deleteForGood([asItem("note")(record)])}
                   />
                 ))}
               </RowPresence>
@@ -445,34 +424,82 @@ export default function RecentlyDeleted() {
           ))}</SearchWords>
         )}
       </div>
+
+      <ChooseBar
+        picked={picked}
+        label="Chosen items"
+        buttons={[
+          { label: "Restore", icon: RotateCcw, run: restoreMany },
+          { label: "Delete for good", short: "Delete", icon: Trash2, run: deleteForGood, danger: true },
+        ]}
+      />
     </div>
   );
 }
 
 const said = "text-[13px] text-ink-600 dark:text-ink-300";
 
-// Both row components forward a ref: they render inside
-// <AnimatePresence mode="popLayout">, which measures an exiting child
-// through a ref to hold its box while it animates out — see TaskCard.
-/** What every row here is: what it was on the left, bringing it back or letting it go on the right. */
-const DeletedRow = forwardRef(function DeletedRow({ mark, title, details, onRestore, onDelete, testid }, ref) {
+// Both row components forward a ref: AnimatePresence holds an exiting child
+// by its ref while it animates out — see TaskCard.
+/**
+ * What every row here is: what it was on the left, bringing it back or letting
+ * it go on the right. `mark` is what stands on the left at rest; the box that
+ * chooses the row takes its place under the pointer and while choosing.
+ */
+const DeletedRow = forwardRef(function DeletedRow({ id, name, choose, mark, title, details, onRestore, onDelete, testid }, ref) {
+  const { onChoose, choosing, chosen } = choose;
+  const row = { id };
+  const hold = useHold(choosing ? null : () => onChoose(row));
+  /** Choosing, any press on the row picks it; so does a Shift-press at any time. */
+  const pickInstead = (e) => {
+    // The press that ends a hold has already had its say.
+    const held = hold.swallow();
+    if (!held && !(choosing || e.shiftKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!held) onChoose(row, { range: e.shiftKey });
+  };
   return (
-    <motion.div
-      layout
-      ref={ref}
-      // No mount animation — rows render in place. `exit` still plays.
-      initial={false}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.1 }}
-      className="flex items-start gap-3 py-2"
+    // It fades, then its room closes, as a row of any list does.
+    <motion.div ref={ref} initial={false} animate={rowStays} exit={rowLeaves()} data-row-wrap>
+    <div
+      data-testid={`deleted-${id}`}
+      // So a search or a link can point it out (lib/light-row.js).
+      data-light-id={id}
+      data-chosen={chosen || undefined}
+      onClickCapture={pickInstead}
+      onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
+      {...hold.handlers}
+      className={cn(
+        "group/row -mx-2 flex items-start gap-3 rounded-xl px-2 py-2 [@media(pointer:coarse)]:select-none",
+        choosing && "cursor-pointer",
+        chosen && "bg-selected",
+      )}
     >
-      <span className="mt-0.5 shrink-0">{mark}</span>
+      <span className="relative mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center">
+        <span aria-hidden="true" className={cn(choosing ? "hidden" : "[@media(hover:hover)]:group-hover/row:invisible group-focus-within/row:invisible")}>{mark}</span>
+        <Checkbox
+          size="task"
+          checked={chosen}
+          aria-label={`Choose ${name}`}
+          title="Choose"
+          onClick={(e) => { e.stopPropagation(); onChoose(row, { range: e.shiftKey }); }}
+          className={cn(
+            "!absolute",
+            // The choosing box of the lists: square, and ink once chosen.
+            "rounded-md",
+            chosen && "!border-chosen !bg-chosen !text-chosen-foreground",
+            // Unseen at rest. A finger has no hover: it holds the row instead.
+            !choosing && "opacity-0 focus-visible:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:pointer-events-none [@media(hover:none)]:!opacity-0",
+          )}
+        />
+      </span>
       <div className="min-w-0 flex-1">
         {title}
         {details}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      {/* Out of sight while choosing, where a press on them would only choose. */}
+      <div className={cn("flex shrink-0 items-center gap-1", choosing && "invisible")}>
         <button
           type="button"
           onClick={onRestore}
@@ -493,6 +520,7 @@ const DeletedRow = forwardRef(function DeletedRow({ mark, title, details, onRest
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
+    </div>
     </motion.div>
   );
 });
@@ -510,18 +538,24 @@ const sentence = (facts) => {
 /** A schedule's first lines, with the hours written as the person reads them. */
 const scheduleWords = (schedule) => schedule.slots.filter(isFilled).slice(0, 3).map((slot) => `${sayMinutes(slot.start)} ${slot.text.trim()}`).join(" · ") || "Empty schedule";
 
-const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, onRestore, onDelete }, ref) {
+const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, choose, onRestore, onDelete }, ref) {
   const words = useSearchedWords();
   const schedule = activeSchedule(record);
   const found = words && !(record.title || "").toLowerCase().includes(words.toLowerCase())
     ? pieceOf(record.content_text, words) || pieceOf(scheduleSearchText(schedule), words)
     : "";
-  const preview = found || (schedule ? scheduleWords(schedule) : firstLine(record.content_text));
+  const name = noteName(record);
+  // With no title its first line is its name, so the next one is the preview.
+  const opening = record.title?.trim() || schedule ? firstLine(record.content_text) : firstLine(String(record.content_text || "").trim().split("\n").slice(1).join("\n"));
+  const preview = found || (schedule ? scheduleWords(schedule) : opening);
   return (
     <DeletedRow
       ref={ref}
-      mark={<NotebookPen className="h-5 w-5 text-ink-600 dark:text-ink-300" aria-hidden="true" />}
-      title={<p className={titleLook}><Found text={record.title || "Untitled"} /></p>}
+      id={`note:${record.id}`}
+      name={name}
+      choose={choose}
+      mark={<NotebookPen className="h-5 w-5 text-ink-600 dark:text-ink-300" />}
+      title={<p className={titleLook}><Found text={name} /></p>}
       details={
         <>
           {preview && <p className={cn(said, "truncate")}><Found text={preview} /></p>}
@@ -535,8 +569,11 @@ const DeletedNoteCard = forwardRef(function DeletedNoteCard({ record, onRestore,
   );
 });
 
-const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMap, onRestore, onDelete }, ref) {
-  const priority = priorityMap[record.priority_id];
+const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMap, choose, onRestore, onDelete }, ref) {
+  // The everyday priority has no flag, and neither has a plain one long gone.
+  const known = priorityMap[record.priority_id];
+  const gone = record.priority_color && record.priority_color !== "slate" ? { color: record.priority_color } : undefined;
+  const priority = !known ? gone : record.priority_id === everydayPriorityId(Object.values(priorityMap)) ? undefined : known;
   const isDone = record.was_completed;
   const steps = record.subtasks?.length || 0;
   const words = useSearchedWords();
@@ -548,17 +585,12 @@ const DeletedTaskCard = forwardRef(function DeletedTaskCard({ record, priorityMa
   return (
     <DeletedRow
       ref={ref}
-      mark={
-        <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border-2", isDone ? "border-sun-400 bg-sun-400 text-ink-900" : "border-ink-500 dark:border-ink-300")}>
-          {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
-        </span>
-      }
+      id={`task:${record.id}`}
+      name={record.title || "Untitled"}
+      choose={choose}
       title={
         <p className={titleLook}>
-          <FlaggedTitle
-            title={record.title || ""}
-            priority={(priority || record.priority_color) && { name: priority?.name, color: priority?.color || record.priority_color || "slate" }}
-          />
+          <FlaggedTitle title={record.title || ""} priority={priority} />
         </p>
       }
       details={

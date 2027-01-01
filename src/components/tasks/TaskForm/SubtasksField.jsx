@@ -141,6 +141,7 @@ export default function SubtasksField({
         <Input
           placeholder="Add a subtask"
           aria-label="New subtask"
+          dir="auto"
           value={text}
           enterKeyHint="done"
           onPaste={onPaste}

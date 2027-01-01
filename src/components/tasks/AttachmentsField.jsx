@@ -45,7 +45,7 @@ import { removeFileLater, useHiddenFiles } from "@/lib/attachment-removal";
 import { holdTab } from "@/lib/upload-guard";
 import { showDeleteToast } from "./DeleteToast.jsx";
 import { cn } from "@/lib/utils";
-import AttachmentChip from "./AttachmentChip.jsx";
+import AttachmentChip, { mediaKind } from "./AttachmentChip.jsx";
 import AttachmentLightbox from "./AttachmentLightbox.jsx";
 
 // SI units (10^6) to match the backend cap so error messages line up.
@@ -106,6 +106,26 @@ export function sortPickedFiles(files, existingCount) {
   return { accepted, problems };
 }
 
+/** How long a file already there stays lit, in milliseconds. */
+const LIT_FOR = 1600;
+
+/**
+ * Which picked files are already on the task, by name and size.
+ * @param {File[]} files
+ * @param {{ key: string, name: string, size: number }[]} here
+ * @returns {{ fresh: File[], again: File[], keys: string[] }}
+ */
+export function alreadyHere(files, here) {
+  const fresh = [];
+  const again = [];
+  const keys = [];
+  for (const file of files) {
+    const twin = here.find((other) => other.name === file.name && other.size === file.size);
+    if (twin) { again.push(file); keys.push(twin.key); } else fresh.push(file);
+  }
+  return { fresh, again, keys };
+}
+
 /** What a browser calls a picture that came off the clipboard with no name of its own. */
 const NAMELESS = /^image\.(png|jpe?g|gif|webp)$/i;
 
@@ -155,6 +175,15 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
   const [dragOver, setDragOver] = useState(false);
   const [previewing, setPreviewing] = useState(null);
   const [topLevelError, setTopLevelError] = useState("");
+  // Files picked that are there already, until the next pick or "Add anyway".
+  const [again, setAgain] = useState(/** @type {File[]} */ ([]));
+  const [lit, setLit] = useState(/** @type {string[]} */ ([]));
+  useEffect(() => {
+    if (!lit.length) return undefined;
+    rootRef.current?.querySelector("[data-lit]")?.scrollIntoView?.({ block: "nearest" });
+    const timer = setTimeout(() => setLit([]), LIT_FOR);
+    return () => clearTimeout(timer);
+  }, [lit]);
 
   // Files queued in IndexedDB while offline, for THIS task. The replay
   // driver (useAttachmentQueue, mounted in Layout) uploads them on
@@ -260,9 +289,10 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
     }
   };
 
-  const handleFiles = (files) => {
+  const handleFiles = (files, { anyway = false } = {}) => {
     setTopLevelError("");
-    const fileList = Array.from(files || []);
+    setAgain([]);
+    let fileList = Array.from(files || []);
     if (!fileList.length) return;
 
     // A task that doesn't exist on the server yet can't take files while
@@ -271,6 +301,17 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
     if (!online && (!taskId || String(taskId).startsWith("offline_"))) {
       setTopLevelError("You're offline. Save this task, then add its files once you're back online.");
       return;
+    }
+
+    if (!anyway) {
+      const found = alreadyHere(fileList, [
+        ...serverAttachments.map((a) => ({ key: a.id, name: a.filename, size: a.size_bytes })),
+        ...(pendingFiles || []).map((p) => ({ key: p.tempId, name: p.file.name, size: p.file.size })),
+        ...offlineQueued.map((item) => ({ key: item.id, name: item.filename, size: attachmentQueue.toFile(item).size })),
+      ]);
+      fileList = found.fresh;
+      setAgain(found.again);
+      setLit(found.keys);
     }
 
     const { accepted, problems } = sortPickedFiles(fileList, totalCount);
@@ -455,6 +496,15 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
         }}
       />
 
+      {again.length > 0 && (
+        <p role="status" className="mt-2 text-xs text-ink-600 dark:text-ink-300">
+          Already here: {again.length === 1 ? `“${again[0].name}”` : `${again.length} files`}.{" "}
+          <button type="button" onClick={() => handleFiles(again, { anyway: true })} className="relative rounded font-semibold text-ink-900 underline underline-offset-2 after:absolute after:-inset-2 dark:text-ink-100">
+            Add anyway
+          </button>
+        </p>
+      )}
+
       {topLevelError && (
         <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{topLevelError}</p>
       )}
@@ -472,13 +522,15 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
             <AttachmentChip
               key={att.id}
               attachment={att}
-              onPreview={(a) => a.is_image && setPreviewing(a)}
+              lit={lit.includes(att.id)}
+              onPreview={(a) => (a.is_image || mediaKind(a)) && setPreviewing(a)}
               onDelete={readOnly ? undefined : () => handleDelete(att)}
             />
           ))}
           {pendingFiles.map(({ tempId, file, status, error, progress }) => (
             <AttachmentChip
               key={tempId}
+              lit={lit.includes(tempId)}
               attachment={null}
               localFile={file}
               // A new task's files wait for Save; nothing is in flight.
@@ -495,6 +547,7 @@ export default function AttachmentsField({ taskId, pendingFiles, setPendingFiles
           {offlineQueued.map((item) => (
             <AttachmentChip
               key={item.id}
+              lit={lit.includes(item.id)}
               attachment={null}
               localFile={attachmentQueue.toFile(item)}
               offlineQueued

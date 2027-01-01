@@ -1,13 +1,16 @@
 // @ts-check
 /**
  * @file Holding a carried card at the left or right edge of Week or Day turns
- * to the week or day on that side, and again for as long as it stays there.
+ * to the week or day on that side, and again for as long as it stays there,
+ * each time after twice as long, so a card left there doesn't run away.
  */
 import { useEffect, useRef, useState } from "react";
 
 export const EDGE_HOLD_MS = 500;
-/** Between one turn and the next, long enough to see where you are. */
-const AGAIN_MS = 900;
+/** Each wait after a turn is twice the one before it, up to this. */
+const LONGEST_MS = 4000;
+/** @param {number} turned  how many turns this hold has made @param {number} first */
+export const turnWait = (turned, first) => Math.min(LONGEST_MS, first * 2 ** turned);
 const EDGE_PX = 32;
 
 /**
@@ -55,9 +58,11 @@ export function useEdgeTurn({ active, area, onTurn }) {
     if (!active || !edge) return undefined;
     /** @type {ReturnType<typeof setTimeout>} */
     let timer;
+    let turned = 0;
     const go = () => {
       turn.current(edge);
-      timer = setTimeout(go, AGAIN_MS);
+      turned += 1;
+      timer = setTimeout(go, turnWait(turned, EDGE_HOLD_MS));
     };
     timer = setTimeout(go, EDGE_HOLD_MS);
     return () => clearTimeout(timer);

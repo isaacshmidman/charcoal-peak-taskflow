@@ -7,7 +7,7 @@
  * is too small to press, the whole month is one button. By keyboard each
  * month is one stop of Tab, and the arrows move about in it.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "date-fns/addDays";
 import { addMonths } from "date-fns/addMonths";
 import { format } from "date-fns/format";
@@ -83,11 +83,19 @@ function Range({ months, ahead, now }) {
 
 /**
  * @param {{ month: Date, today: string, finished: number, planned: number, finishedOn: Set<string>, dueOn: Set<string>,
- *   onDayClick?: (dateStr: string) => void, onMonthClick?: (month: Date) => void }} props
+ *   onDayClick?: (dateStr: string) => void, onMonthClick?: (month: Date) => void, marked?: string, here?: boolean }} props
+ *   marked: the day a search is on. here: this month, which a phone's year opens at
  */
-function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayClick, onMonthClick }) {
+function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayClick, onMonthClick, marked, here }) {
   const phone = useIsMobile();
   const weekStartsOn = useWeekStart();
+  // A phone shows a month or two at a time: open at this one. The first two
+  // are in view under the range as it is.
+  const box = useRef(/** @type {HTMLButtonElement | null} */ (null));
+  const openHere = useRef(phone && here && month.getMonth() > 1);
+  useEffect(() => {
+    if (openHere.current) box.current?.scrollIntoView?.({ block: "start" });
+  }, []);
   const days = useMemo(() => {
     const { start } = weekRange(startOfMonth(month), weekStartsOn);
     // Always 42 cells (6 rows of 7), so every month is the same height.
@@ -141,6 +149,7 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
             done && "bg-[var(--edge-5)] font-medium text-ink-50",
             due && "font-medium text-ink-50 ring-[1.5px] ring-inset ring-ink-300",
             key === today && "bg-sun-400 font-semibold text-ink-900 ring-0",
+            key === marked && "ring-2 ring-sun-400",
           );
           const marks = { "data-today-number": key === today ? "" : undefined, "data-print-mark": done || due ? "" : undefined };
           if (phone) return <span key={key} className={look} {...marks}>{format(day, "d")}</span>;
@@ -172,10 +181,11 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
   if (phone) {
     return (
       <button
+        ref={box}
         type="button"
         onClick={() => onMonthClick?.(month)}
         aria-label={[`Open ${name}`, finished > 0 && `${finished} finished`, planned > 0 && `${planned} planned`].filter(Boolean).join(", ")}
-        className="block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
+        className="block w-full scroll-mt-40 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
       >
         <span className={cn("block", heading)}>{title}</span>
         {grid}
@@ -202,9 +212,9 @@ function MiniMonth({ month, today, finished, planned, finishedOn, dueOn, onDayCl
 }
 
 /**
- * @param {{ anchorDate: Date, tasks: Array<Record<string, any>>, onDayClick?: (dateStr: string) => void, onMonthClick?: (month: Date) => void }} props
+ * @param {{ anchorDate: Date, tasks: Array<Record<string, any>>, onDayClick?: (dateStr: string) => void, onMonthClick?: (month: Date) => void, marked?: string }} props
  */
-export default function YearView({ anchorDate, tasks, onDayClick, onMonthClick }) {
+export default function YearView({ anchorDate, tasks, onDayClick, onMonthClick, marked }) {
   const year = anchorDate.getFullYear();
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => addMonths(startOfYear(new Date(year, 0, 1)), i)), [year]);
   const shape = useMemo(() => yearShape(tasks, year), [tasks, year]);
@@ -240,6 +250,8 @@ export default function YearView({ anchorDate, tasks, onDayClick, onMonthClick }
             dueOn={shape.dueOn}
             onDayClick={onDayClick}
             onMonthClick={onMonthClick}
+            marked={marked}
+            here={i === now}
           />
         ))}
       </div>

@@ -13,6 +13,8 @@ async function openConnectedApps(page) {
   await page.goto("/Settings");
   await page.getByText("Connected apps").click();
   await expect(page.getByRole("heading", { name: "AI apps", exact: true })).toBeVisible();
+  // Making a token is folded away until asked for.
+  await page.getByRole("button", { name: "Set up an app yourself" }).click();
 }
 
 test("making a token shows it once with setup lines, then the connection can be allowed changes and disconnected", async ({ page }) => {

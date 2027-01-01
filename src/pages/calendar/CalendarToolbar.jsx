@@ -17,15 +17,16 @@ import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeade
 import { cn } from "@/lib/utils";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import CalendarVisibilityDropdown from "@/components/calendar/CalendarVisibilityDropdown";
+import { turnWait } from "./useEdgeTurn";
 
 const VIEWS = ["day", "week", "month", "year"];
-/** How long a carried task is held over an arrow before the page turns, and between turns. */
+/** How long a carried task is held over an arrow before the page turns. */
 export const TURN_AFTER_MS = 700;
 
 /**
  * The back or forward arrow. A task held over it turns the page under the
- * pointer, again and again for as long as it stays, so it can be set down
- * in another month.
+ * pointer, and again for as long as it stays, each time after twice as long,
+ * so it can be set down in another month.
  */
 function TurnArrow({ label, onTurn, children }) {
   const { setNodeRef, isOver } = useDroppable({ id: `turn-${label}`, data: { kind: "turn" } });
@@ -33,8 +34,15 @@ function TurnArrow({ label, onTurn, children }) {
   turn.current = onTurn;
   useEffect(() => {
     if (!isOver) return undefined;
-    const timer = setInterval(() => turn.current(), TURN_AFTER_MS);
-    return () => clearInterval(timer);
+    let turned = 0;
+    let timer;
+    const go = () => {
+      turn.current();
+      turned += 1;
+      timer = setTimeout(go, turnWait(turned, TURN_AFTER_MS));
+    };
+    timer = setTimeout(go, TURN_AFTER_MS);
+    return () => clearTimeout(timer);
   }, [isOver]);
   return (
     <Button
@@ -61,6 +69,10 @@ export default function CalendarToolbar({
   reconnect,
   scopedCount,
   scopedEvents = 0,
+  // What the count is of: "in December", "today".
+  scopedWhen,
+  // "1 of 4" and its arrows while searching.
+  matches = null,
   search,
   setSearch,
   showSearch,
@@ -73,6 +85,8 @@ export default function CalendarToolbar({
   tags,
   hiddenTags,
   onHiddenTagsChange,
+  hideUntagged,
+  onHideUntaggedChange,
   // Finished things are hidden.
   hideDone,
   // No calendar is connected: the Shown panel leads to connecting one.
@@ -86,18 +100,36 @@ export default function CalendarToolbar({
   onNext,
   onToday,
 }) {
-  const hiddenCount = calendarsList.filter((calendar) => hiddenCalendars.has(calendar.key)).length;
-  const hiddenTagCount = tags.filter((tag) => hiddenTags.has(tag)).length;
+  // What is hidden, by name, so a missing task explains itself.
+  const hidden = [
+    ...calendarsList.filter((calendar) => hiddenCalendars.has(calendar.key)).map((calendar) => calendar.label),
+    ...tags.filter((tag) => hiddenTags.has(tag)).map((tag) => `“${tag}”`),
+    ...(hideUntagged ? ["everything with no tag"] : []),
+  ];
+  let named = "";
+  if (hidden.length === 1) named = `${hidden[0]} is hidden`;
+  else if (hidden.length === 2) named = `${hidden[0]} and ${hidden[1]} are hidden`;
+  else if (hidden.length) named = `${hidden.length} things are hidden`;
+  const showAll = () => {
+    onHiddenCalendarsChange(new Set());
+    onHiddenTagsChange(new Set());
+    onHideUntaggedChange(false);
+  };
+  const counted = [
+    `${scopedCount} task${scopedCount !== 1 ? "s" : ""}`,
+    scopedEvents > 0 && `${scopedEvents} event${scopedEvents !== 1 ? "s" : ""}`,
+  ].filter(Boolean).join(", ");
+  const said = [`${counted} ${scopedWhen}`, named && `${named[0].toUpperCase()}${named.slice(1)}`, hideDone && view !== "year" && "finished hidden"].filter(Boolean).join(", ");
   return (
     <PageHeader
       title="Calendar"
-      sub={[
-        `${scopedCount} task${scopedCount !== 1 ? "s" : ""}`,
-        scopedEvents > 0 && `${scopedEvents} event${scopedEvents !== 1 ? "s" : ""}`,
-        hiddenCount > 0 && `${hiddenCount} calendar${hiddenCount !== 1 ? "s" : ""} hidden`,
-        hiddenTagCount > 0 && `${hiddenTagCount} tag${hiddenTagCount !== 1 ? "s" : ""} hidden`,
-        hideDone && view !== "year" && "finished hidden",
-      ].filter(Boolean).join(", ")}
+      sub={named ? (
+        // Wraps rather than cuts off: what is hidden has to be read.
+        <span className="flex flex-wrap items-baseline gap-x-2 whitespace-normal">
+          <span>{said}</span>
+          <button type="button" onClick={showAll} className="shrink-0 rounded font-semibold underline underline-offset-2">Show</button>
+        </span>
+      ) : said}
       below={
         // Where you are and how you're looking at it. Left, in the order
         // every calendar uses: Today, back and forward, then the range
@@ -170,6 +202,7 @@ export default function CalendarToolbar({
             </div>
           </div>
         </div>
+        {matches}
         </>
       }
     >
@@ -181,6 +214,8 @@ export default function CalendarToolbar({
         tags={tags}
         hiddenTags={hiddenTags}
         onHiddenTagsChange={onHiddenTagsChange}
+        hideUntagged={hideUntagged}
+        onHideUntaggedChange={onHideUntaggedChange}
         view={view}
         connect={connect}
       />

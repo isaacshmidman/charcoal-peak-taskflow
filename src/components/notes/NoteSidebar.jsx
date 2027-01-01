@@ -1,15 +1,17 @@
 // @ts-nocheck
 /**
  * @file The left page of the journal: what is in it. Each page has its
- * stamp, its name as it was written, and how it begins; pinned ones come
- * first, under their own heading. While searching, a row shows the words
+ * stamp, its name (its first words, when it has no title) and how it begins,
+ * under headings that fold away: pinned ones first, then by when they were
+ * last written. The keys that go down a list of tasks go down this one too
+ * (lib/row-keys.js). While searching, a row shows the words
  * around what was found, marked. A row's menu (its dots, or a right-press)
  * pins, chooses or deletes it; holding or Shift-pressing chooses, as with
  * tasks. The list ends by saying how many there are. Pure presentation:
  * ordering, filtering and selection all live in pages/Notes.jsx.
  */
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { CalendarClock, Check, ListChecks, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { CalendarClock, Check, ListChecks, MoreHorizontal, Pin, PinOff, Trash2, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -18,7 +20,11 @@ import { useHold } from "@/hooks/useHold";
 import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
 import { cn } from "@/lib/utils";
 import { activeSchedule } from "@/lib/schedule";
-import { NOTE_SHOWS, foundAround, previewOf } from "@/lib/note-list";
+import { NOTE_SHOWS, foundAround, previewOf, tagShown } from "@/lib/note-list";
+import { noteName } from "@/lib/note-name";
+import { CHOOSE_EVENT, keepMark } from "@/lib/row-keys";
+import { isMacLike } from "@/lib/shortcuts";
+import ListHeading from "@/components/tasks/ListHeading";
 import { NoteRowsPlaceholder } from "@/components/ui/placeholders";
 import { toDateStr } from "@/lib/dates";
 import Stamp from "./journal/Stamp";
@@ -37,7 +43,7 @@ function Marked({ text, search }) {
  * hooks can't live in a loop — and because the swipe is the SAME hook
  * the task cards use, so the feel and the red reveal match exactly.
  */
-function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onChoose, onDeleteChosen, choosing, chosen }) {
+function NoteRow({ note, active, metres, search, shown, onSelect, onDelete, onPin, onChoose, onDeleteChosen, choosing, chosen }) {
   // One function for the row's life, so a drag isn't dropped when the list
   // is drawn again under it.
   const latest = useRef(() => {});
@@ -46,12 +52,31 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
   const { ref, swipeX, swiping, willDelete, didSwipeRef } = useSwipeToDelete({ onDelete: remove, enabled: !choosing });
   const hold = useHold(onChoose && !choosing ? () => { if (!didSwipeRef.current) onChoose(note); } : null);
   const menu = usePointMenu();
-  const name = note.title?.trim() || "this note";
+  const title = noteName(note, "");
+  const name = title || "this note";
+  // Shift X, on the row the keyboard has marked.
+  const item = useRef(null);
+  const choose = useRef(() => {});
+  choose.current = () => onChoose?.(note);
+  useEffect(() => {
+    const row = item.current;
+    const pick = () => choose.current();
+    row?.addEventListener(CHOOSE_EVENT, pick);
+    return () => row?.removeEventListener(CHOOSE_EVENT, pick);
+  }, []);
+  const place = useCallback((row) => { item.current = row; keepMark(row); }, []);
   const begun = useMemo(() => new Date(note.created_date || note.updated_date || Date.now()), [note.created_date, note.updated_date]);
   const preview = foundAround(note, search || "") || previewOf(note);
 
   return (
-    <li className="group relative border-b border-border-hairline">
+    <li
+      ref={place}
+      // A list that is put away takes no keys.
+      data-row-id={shown ? note.id : undefined}
+      // "." asks the row itself for its menu; a right-press is the button's.
+      onContextMenu={(e) => { if (e.target === e.currentTarget) menu.onContextMenu(e); }}
+      className="group relative border-b border-border-hairline [&[data-marked]>button:first-of-type]:bg-[var(--selected)]"
+    >
       {/* Red reveal behind the row, same treatment as a task card. */}
       {swiping && Math.abs(swipeX) > 20 && (
         <div
@@ -84,8 +109,12 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
         aria-pressed={choosing ? chosen : undefined}
         data-testid={`note-row-${note.id}`}
         data-active={active ? "true" : undefined}
+        data-row-title
         onKeyDown={(e) => {
           if (e.key !== "Delete" && e.key !== "Backspace") return;
+          // A marked row is left to the list's keys, which go on to the next.
+          const listKey = e.key === "Delete" || isMacLike();
+          if (listKey && !choosing && e.currentTarget.closest("[data-marked]")) return;
           e.preventDefault();
           if (chosen) onDeleteChosen?.();
           else remove();
@@ -127,10 +156,10 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
             className={cn(
               "by-hand block truncate text-[19px] leading-[1.45]",
               active && "sm:font-bold",
-              note.title?.trim() ? "text-ink-900 dark:text-ink-100" : "text-ink-400"
+              title ? "text-ink-900 dark:text-ink-100" : "text-ink-400"
             )}
           >
-            {note.title?.trim() ? <Marked text={note.title.trim()} search={search} /> : "New note"}
+            {title ? <Marked text={title} search={search} /> : "New note"}
           </span>
           {(preview || activeSchedule(note)) && (
             <span className="flex items-center gap-1 truncate text-[13px] leading-snug text-ink-500 dark:text-ink-400">
@@ -165,6 +194,7 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
             aria-label={`Delete ${name}`}
             title="Delete"
             data-testid={`delete-note-${note.id}`}
+            data-row-delete
             onClick={remove}
             className={cn(corner, "bottom-1 hover:text-red-600 dark:hover:text-red-400")}
           >
@@ -172,7 +202,7 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
           </button>
         </>
       )}
-      <PointMenu menu={menu} label={note.title?.trim() || "New note"}>
+      <PointMenu menu={menu} label={title || "New note"}>
         <DropdownMenuItem onSelect={() => onSelect(note.id)}>Open</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onPin(note)} className="gap-2">
           {note.pinned ? <PinOff className="h-4 w-4" aria-hidden="true" /> : <Pin className="h-4 w-4" aria-hidden="true" />}
@@ -196,8 +226,6 @@ function NoteRow({ note, active, metres, search, onSelect, onDelete, onPin, onCh
 const corner =
   "absolute right-1 z-20 hidden h-8 w-8 items-center justify-center rounded-full bg-surface-card text-ink-500 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 [@media(hover:hover)]:flex";
 
-const heading = "px-2 pb-1 pt-2 text-[11px] font-medium text-ink-500 dark:text-ink-400";
-
 export default function NoteSidebar({
   notes = [],
   activeId,
@@ -213,6 +241,9 @@ export default function NoteSidebar({
   onWrite,
   show = "all",
   onShowAll,
+  sections,
+  folded,
+  onFold,
 }) {
   // A phone puts the list away while a note is open, and the browser forgets
   // how far down it was: it is remembered here.
@@ -222,10 +253,8 @@ export default function NoteSidebar({
     if (shown && scroller.current) scroller.current.scrollTop = at.current;
   }, [shown]);
 
-  const pinned = notes.filter((note) => note.pinned);
-  const others = notes.filter((note) => !note.pinned);
   const list = (some, label) => (
-    <ul className="border-t border-border-hairline" aria-label={label}>
+    <ul className="border-t border-border-hairline" aria-label={label || undefined}>
       {some.map((note) => (
         <NoteRow
           key={note.id}
@@ -233,6 +262,7 @@ export default function NoteSidebar({
           active={note.id === activeId}
           metres={metresOn?.(toDateStr(new Date(note.created_date || 0)))}
           search={search}
+          shown={shown}
           onSelect={onSelect}
           onDelete={onDelete}
           onPin={onPin}
@@ -243,7 +273,10 @@ export default function NoteSidebar({
     </ul>
   );
 
-  const filter = NOTE_SHOWS.find((one) => one.id === show && one.id !== "all");
+  const tag = tagShown(show);
+  const filter = tag
+    ? { empty: "No notes have this tag." }
+    : NOTE_SHOWS.find((one) => one.id === show && one.id !== "all");
 
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
@@ -252,9 +285,23 @@ export default function NoteSidebar({
         onScroll={(e) => { if (shown) at.current = e.currentTarget.scrollTop; }}
         data-testid="note-list"
         // While choosing, the bar stands over the foot of the list.
-        className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-[var(--page-pad)] pt-1", picked?.active ? "pb-44" : "pb-24 sm:pb-8")}
+        className={cn("journal-list min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-[var(--page-pad)] pt-1", picked?.active ? "pb-44" : "pb-24 sm:pb-8")}
       >
-        {filter && (
+        {tag ? (
+          // The tag is the list's heading: pressing it away shows every note.
+          <h2 className="px-1 pb-1" data-testid="note-showing">
+            <button
+              type="button"
+              onClick={onShowAll}
+              aria-label={`Only notes tagged ${tag}. Show all notes`}
+              title="Show all notes"
+              className="flex min-h-9 max-w-full items-center gap-1.5 rounded-lg bg-ink-900/5 px-2.5 text-[15px] font-semibold text-ink-900 hover:bg-ink-900/10 dark:bg-white/10 dark:text-ink-100 dark:hover:bg-white/15 [@media(pointer:coarse)]:min-h-11"
+            >
+              <span className="truncate">{tag}</span>
+              <X aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-500 dark:text-ink-400" />
+            </button>
+          </h2>
+        ) : filter && (
           <p className="flex items-center justify-between gap-2 px-2 pb-1 text-[13px] text-ink-500 dark:text-ink-400" data-testid="note-showing">
             <span className="truncate">{filter.banner}</span>
             <button type="button" onClick={onShowAll} className="min-h-8 shrink-0 font-semibold underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">
@@ -275,21 +322,18 @@ export default function NoteSidebar({
               </Button>
             )}
           </div>
-        ) : pinned.length === 0 ? (
-          list(others)
-        ) : show === "pinned" ? (
-          list(pinned, "Pinned")
         ) : (
-          <>
-            <h2 className={heading}>Pinned</h2>
-            {list(pinned, "Pinned")}
-            {others.length > 0 && (
-              <>
-                <h2 className={cn(heading, "pt-4")}>Others</h2>
-                {list(others, "Others")}
-              </>
-            )}
-          </>
+          (sections || [{ key: "", label: "", notes }]).map(({ key, label, notes: under }) => {
+            if (!label) return <div key="all">{list(under)}</div>;
+            // A search looks inside the folded ones too.
+            const closed = !search && !!folded?.has(key);
+            return (
+              <div key={key}>
+                <ListHeading label={label} count={under.length} folded={closed} onFold={() => onFold?.(key)} />
+                {!closed && list(under, label)}
+              </div>
+            );
+          })
         )}
         {!isLoading && notes.length > 0 && (
           <p className="pt-4 text-center text-[13px] text-ink-500 dark:text-ink-400" data-testid="note-total">

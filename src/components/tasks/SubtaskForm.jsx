@@ -163,6 +163,7 @@ export default function SubtaskForm({ open, onOpenChange, task, parentId, onSubm
         <EditorLoadBoundary
           fallback={
             <Textarea
+              dir="auto"
               placeholder="Add details (optional)"
               defaultValue={form.description || ""}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value, description_json: "" }))}

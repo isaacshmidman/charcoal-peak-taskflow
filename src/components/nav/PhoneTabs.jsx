@@ -4,7 +4,8 @@
  * every icon. The first three places in the person's order get a tab,
  * adding sits in the middle under the thumb, and More holds the rest:
  * search, the other places, tags, Recently deleted and Settings, as a
- * small landscape standing on the bar. The place you're already on goes to
+ * small landscape standing on the bar. While you are in one of the other
+ * places, More wears that place's sign and name. The place you're already on goes to
  * the top of its page; pressed again there, it opens that page's search.
  *
  * The bar is 73px tall (8 + 44 + 20 + the hairline). Pages that fill the
@@ -13,9 +14,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, LayoutGrid, ListPlus, Map as MapIcon, MountainSnow, NotebookPen, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, Gift, LayoutGrid, ListPlus, Map as MapIcon, MountainSnow, NotebookPen, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { settingsPath } from "@/lib/settings-sections";
+import { useUnreadNews } from "@/lib/whats-new";
 import { openNewTask } from "@/lib/task-window";
 import { toTop } from "@/lib/to-top";
 import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
@@ -45,9 +47,14 @@ const moreCount = "text-sm font-normal tabular-nums opacity-70";
 /** How long a finger rests on + before it offers the choice. */
 const HOLD_MS = 450;
 
-/** + in the middle of the bar. Held, it offers a task or a note. */
+/**
+ * + in the middle of the bar. Held, it offers a task or a note just above the
+ * thumb: slide up to one and let go, or lift and press it.
+ */
 function AddButton({ onAdd, addLabel, onAddNote }) {
   const [choosing, setChoosing] = useState(false);
+  // The choice under the finger that is still down.
+  const [over, setOver] = useState("");
   const timer = useRef(0);
   const held = useRef(false);
   const button = useRef(null);
@@ -56,11 +63,19 @@ function AddButton({ onAdd, addLabel, onAddNote }) {
   useEffect(() => letGo, []);
   const press = () => {
     held.current = false;
+    setOver("");
     letGo();
     if (!isViewShown("/Notes")) return;
     timer.current = window.setTimeout(() => { held.current = true; setChoosing(true); }, HOLD_MS);
   };
-  const choose = (make) => { setChoosing(false); make(); };
+  const choose = (make) => { setChoosing(false); setOver(""); make(); };
+  // Nearest the thumb is what + does most.
+  const choices = [
+    { id: "note", label: "New note", Icon: NotebookPen, make: onAddNote },
+    { id: "task", label: "New task", Icon: ListPlus, make: () => openNewTask() },
+  ];
+  /** A finger stays with what it first touched, so where it is now is looked up. */
+  const choiceAt = (e) => document.elementFromPoint?.(e.clientX, e.clientY)?.closest("[data-add-choice]")?.getAttribute("data-add-choice") || "";
   return (
     <Popover open={choosing} onOpenChange={setChoosing}>
       <PopoverAnchor asChild>
@@ -68,34 +83,44 @@ function AddButton({ onAdd, addLabel, onAddNote }) {
           ref={button}
           type="button"
           onPointerDown={press}
-          onPointerUp={letGo}
-          onPointerLeave={letGo}
+          onPointerMove={(e) => { if (held.current) setOver(choiceAt(e)); }}
+          onPointerUp={(e) => {
+            letGo();
+            if (!held.current) return;
+            const chosen = choices.find((each) => each.id === choiceAt(e));
+            if (chosen) choose(chosen.make);
+          }}
+          onPointerLeave={() => { if (!held.current) letGo(); }}
           onPointerCancel={letGo}
           onContextMenu={(e) => e.preventDefault()}
           // The lift of the finger that held it isn't a press.
           onClick={() => { if (held.current) held.current = false; else onAdd(); }}
           aria-label={addLabel}
-          className="mx-auto flex h-11 w-11 select-none items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform [-webkit-touch-callout:none] active:scale-95"
+          className="mx-auto flex h-11 w-11 select-none items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-none transition-transform [-webkit-touch-callout:none] active:scale-95"
         >
           <Plus className="h-5 w-5" />
         </button>
       </PopoverAnchor>
       <PopoverContent
         side="top"
-        sideOffset={12}
-        className="w-48 p-1.5"
+        sideOffset={8}
+        className="w-52 p-1.5"
         onOpenAutoFocus={(e) => e.preventDefault()}
         // The finger lifting from + isn't a press somewhere else.
         onInteractOutside={(e) => { if (button.current?.contains(e.target)) e.preventDefault(); }}
       >
-        <button type="button" onClick={() => choose(() => openNewTask())} className={cn(moreRow, "w-full text-left")}>
-          <ListPlus className="h-5 w-5 opacity-80" />
-          New task
-        </button>
-        <button type="button" onClick={() => choose(onAddNote)} className={cn(moreRow, "w-full text-left")}>
-          <NotebookPen className="h-5 w-5 opacity-80" />
-          New note
-        </button>
+        {choices.map(({ id, label, Icon, make }) => (
+          <button
+            key={id}
+            type="button"
+            data-add-choice={id}
+            onClick={() => choose(make)}
+            className={cn(moreRow, "h-12 w-full select-none text-left", over === id && moreOn)}
+          >
+            <Icon className="h-5 w-5 opacity-80" />
+            {label}
+          </button>
+        ))}
       </PopoverContent>
     </Popover>
   );
@@ -178,6 +203,7 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
   const { pathname, search } = useLocation();
   const tag = useTagFilter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const news = useUnreadNews();
 
   // Going anywhere closes More, and so does Back.
   useEffect(() => { setMoreOpen(false); }, [pathname, search]);
@@ -205,6 +231,9 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
   const others = items.slice(TABS);
   const onTaskPage = TASK_VIEWS.some((view) => view.path === pathname);
   const inMore = !tabs.some((item) => item.path === current);
+  // In a place that lives under More, the button says which.
+  const here = others.find((item) => item.path === current);
+  const MoreIcon = here?.icon || Ellipsis;
 
   const renderTab = (item) => {
     const active = current === item.path;
@@ -238,9 +267,10 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
         {gap(1 - right.length)}
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
           <PopoverTrigger asChild>
-            <button type="button" aria-label="More" className={cn(tab, inMore || moreOpen ? tabOn : tabOff)}>
-              <Ellipsis className="h-5 w-5" />
-              <span>More</span>
+            <button type="button" aria-label={`${here ? `${here.label}, and more` : "More"}${news ? ", there's news" : ""}`} className={cn(tab, "relative", inMore || moreOpen ? tabOn : tabOff)}>
+              <MoreIcon className="h-5 w-5" />
+              <span className="max-w-full truncate">{here?.label || "More"}</span>
+              {news && <span aria-hidden="true" data-testid="news-dot" className="absolute right-[calc(50%-1rem)] top-1 h-2 w-2 rounded-full bg-sun-400" />}
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -321,6 +351,13 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
                 <Settings className="h-5 w-5 opacity-80" />
                 Settings
               </Link>
+              {news && (
+                <Link to={settingsPath("whats-new")} className={moreRow}>
+                  <Gift className="h-5 w-5 opacity-80" />
+                  What's new
+                  <span aria-hidden="true" className="ml-auto h-2 w-2 rounded-full bg-sun-500" />
+                </Link>
+              )}
               <Link to={settingsPath("appearance", { part: "places" })} className={moreRow}>
                 <LayoutGrid className="h-5 w-5 opacity-80" />
                 Change what's on this bar

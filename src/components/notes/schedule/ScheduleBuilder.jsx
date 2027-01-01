@@ -2,7 +2,7 @@
 /**
  * @file A note as a schedule: the day in slots, each with a start, an end
  * and what's happening then. Shown in place of the note's text while the
- * note's Schedule switch is on (the text is kept, untouched).
+ * note's clock is pressed (the text is kept, untouched).
  *
  * A schedule can run past midnight, or over several days (up to two
  * weeks): each day after the first has its own heading, the times just keep
@@ -93,7 +93,7 @@ export default function ScheduleBuilder({ schedule, editor, noteHasText, justBeg
     <div className="px-2 pb-8 pt-1 sm:px-3" data-testid="schedule-builder">
       {noteHasText && justBegun && (
         <div role="status" className="mb-2 flex flex-wrap items-center gap-x-3 rounded-lg bg-selected px-3 py-2 text-sm text-ink-700 dark:text-ink-200">
-          <p>This note’s text is kept. Turn Schedule off to see it.</p>
+          <p>This note’s text is kept. Press the clock to see it.</p>
           {onShowText && (
             <button type="button" onClick={onShowText} className="min-h-8 font-semibold underline underline-offset-4 [@media(pointer:coarse)]:min-h-10">
               Show it now
@@ -151,7 +151,7 @@ export default function ScheduleBuilder({ schedule, editor, noteHasText, justBeg
       )}
       {noteHasText && !justBegun && (
         <p className="px-2 pt-4 text-xs text-ink-400 dark:text-ink-500">
-          This note’s text is kept. Turn Schedule off to see it.
+          This note’s text is kept. Press the clock to see it.
         </p>
       )}
     </div>

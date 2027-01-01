@@ -4,7 +4,8 @@
  * and the one before, Enter opens it (its title is a button), x ticks it and
  * Shift+X picks it. The row moved to is marked, a quiet fill (data-marked);
  * once one is, the up and down arrows move the mark too, and until then they
- * scroll. d opens its date and Delete deletes it. Called by the one keyboard
+ * scroll. With a row marked, Home and End go to the first and the last, and
+ * "." opens its menu. d opens its date and Delete deletes it. Called by the one keyboard
  * listener (hooks/useGlobalShortcuts.js); a page without rows is left alone.
  */
 import { isMacLike } from "@/lib/shortcuts";
@@ -75,7 +76,8 @@ export function rowKey(key) {
   const arrow = key === "ArrowUp" || key === "ArrowDown";
   // A Mac's Delete key is what others call Backspace.
   const drop = key === "Delete" || (key === "Backspace" && isMacLike());
-  if (!["j", "k", "x", "d"].includes(lower) && !arrow && !drop) return false;
+  const end = key === "Home" || key === "End";
+  if (!["j", "k", "x", "d", "."].includes(lower) && !arrow && !end && !drop) return false;
   // A menu or a list of choices has these keys for itself.
   if (document.activeElement?.closest("[role='menu'], [role='listbox']")) return false;
   const rows = /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-row-id]")])
@@ -85,9 +87,16 @@ export function rowKey(key) {
   if (lower === "j" || lower === "k") return to(lower === "j" ? 1 : -1);
   if (at < 0) return false;
   const row = rows[at];
-  if (arrow) {
+  // These have their own work until a row is marked: the page scrolls.
+  if (arrow || end || lower === ".") {
     if (!row.hasAttribute("data-marked")) return false;
-    return to(key === "ArrowDown" ? 1 : -1);
+    if (arrow) return to(key === "ArrowDown" ? 1 : -1);
+    if (end) return goTo(rows[key === "Home" ? 0 : rows.length - 1]);
+    // While choosing there is no menu, as with a right-press.
+    if (row.querySelector("[data-row-title][aria-pressed]")) return false;
+    // As the Menu key asks, so the row opens its own beside itself.
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    return true;
   }
   if (lower === "x") {
     if (key === "X") row.dispatchEvent(new CustomEvent(CHOOSE_EVENT));

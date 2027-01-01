@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
 import { AnimatedSearchInput } from "./animated-search-input";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
 
@@ -60,5 +61,19 @@ describe("the \"/\" key", () => {
     render(<AnimatedSearchInput open={false} value="" onChange={() => {}} onClose={() => {}} />);
     emitShortcut(SHORTCUT_EVENTS.search);
     expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  });
+});
+
+describe("a phone's Cancel", () => {
+  it("is left to close the box itself, so nothing moves before its press lands", () => {
+    const closed = vi.fn();
+    render(
+      <>
+        <AnimatedSearchInput open value="" onChange={() => {}} onClose={closed} />
+        <button type="button" data-search-cancel>Cancel</button>
+      </>,
+    );
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cancel" }));
+    expect(closed).not.toHaveBeenCalled();
   });
 });

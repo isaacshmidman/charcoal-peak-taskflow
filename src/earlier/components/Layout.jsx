@@ -15,6 +15,7 @@ import { useAttachmentQueue } from "@/hooks/useAttachmentQueue";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import DeleteToast from "@/components/tasks/DeleteToast";
+import GoneLink from "@/components/GoneLink";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { PagePlaceholder } from "@/components/ui/placeholders";
 import ShortcutsHelp from "@/components/ShortcutsHelp";
@@ -108,6 +109,8 @@ export default function Layout() {
       </main>
 
       <DeleteToast />
+      {/* The shared task window asks it when a task has gone. */}
+      <GoneLink />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>

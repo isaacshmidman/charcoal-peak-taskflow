@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * @file Every section of Settings that has an address of its own,
- * `/Settings?section=<id>`, with the plain words people type when they are
- * looking for it (the big search reads them).
+ * `/Settings?section=<id>`, and every single setting, each by the name it
+ * has on screen with the plain words people type for it. Settings' search
+ * and the big search both read this one list.
  */
 
 /** @type {{ id: string, label: string, words: string[] }[]} */
@@ -55,7 +56,7 @@ export const SETTINGS_ITEMS = [
   look("Move less", "set-motion", "motion animation animations still calm reduce movement dizzy"),
   look("Numbers in the bar", "set-numbers", "counts badges count today tasks navigation"),
   look("Get around by", "set-around", "mountain links navigation menu 3d"),
-  look("Start page", "set-start", "home opens first launch default"),
+  look("Start page", "set-start", "home opens open first launch default page"),
   look("Tasks opens as", "set-tasks-view", "list board completed default view", "set-opens"),
   look("Calendar opens as", "set-calendar-view", "day week month year default view", "set-opens"),
   look("Places and views", "places", "hide show pages order navigation tabs remove turn off board completed"),
@@ -81,9 +82,9 @@ export const SETTINGS_ITEMS = [
   arriving("Snooze button", "set-snooze", "later notification"),
   arriving("Mark done button", "set-done-button", "finish complete notification"),
   calendars("Connect Google or Apple Calendar", "calendar-integrations", "icloud sync disconnect default calendar"),
-  calendars("Calendar order", "set-calendar-order", "hide calendar sort", "calendar-integrations"),
+  calendars("Calendar order", "set-calendar-order", "hide calendar sort calendars", "calendar-integrations"),
   apps("AI apps", "set-ai", "claude chatgpt gemini connected disconnect allow changes"),
-  apps("Connect an app with a token", "set-token", "siri shortcuts mcp api cursor scripts"),
+  apps("Set up an app yourself", "set-token", "connect token siri shortcuts mcp api cursor scripts"),
   apps("Recent changes by AI apps", "set-ai-changes", "undo history log"),
   on("files")("Find a file", "set-files", "attachments search download photos"),
   on("files")("Storage", "set-storage", "space room used full attachments"),

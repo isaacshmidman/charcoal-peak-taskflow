@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { onGoneLink } from "@/lib/gone-link";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -90,13 +91,13 @@ describe("the calendar's address", () => {
     expect(range()).toBe("Dec 14 – Dec 20, 2026");
   });
 
-  it("says a linked task is gone, with the way to Recently deleted", async () => {
+  it("hands a linked task that is gone to the app, which says where it went", async () => {
+    const gone = vi.fn();
+    const stop = onGoneLink(gone);
     visit("/Calendar?task=nope");
-    await waitFor(() => expect(showDeleteToast).toHaveBeenCalled());
-    const [toast] = vi.mocked(showDeleteToast).mock.calls[0];
-    expect(toast.label).toBe("That task isn’t here any more");
-    expect(toast.action.label).toBe("Recently deleted");
+    await waitFor(() => expect(gone).toHaveBeenCalledWith({ kind: "task", id: "nope" }));
     expect(where.search).toBe("");
+    stop();
   });
 
   it("opens a linked task once, then forgets the link", async () => {
@@ -141,7 +142,7 @@ describe("on the calendar", () => {
     press("Shown on the calendar");
     fireEvent.click(await screen.findByRole("checkbox", { name: "Only my tasks" }));
     expect(screen.queryByTitle("Review")).toBeNull();
-    expect(screen.getByText("1 task, 1 calendar hidden")).toBeTruthy();
+    expect(screen.getByText("1 task in December, Work is hidden")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Only my tasks" }));
     expect(screen.getByTitle("Review")).toBeTruthy();
   });
@@ -161,7 +162,7 @@ describe("on the calendar", () => {
     visit("/Calendar?view=month");
     await screen.findByTitle("Paint");
     expect(screen.queryByTitle("Standup")).toBeNull();
-    expect(screen.getByText("1 task, 1 tag hidden, finished hidden")).toBeTruthy();
+    expect(screen.getByText("1 task in December, “work” is hidden, finished hidden")).toBeTruthy();
   });
 
   it("leads to connecting a calendar from what is shown", async () => {

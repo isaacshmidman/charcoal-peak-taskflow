@@ -24,12 +24,27 @@ import ExpeditionNews from "./expedition/ExpeditionNews";
 import CampHours from "./CampHours";
 import FinishBurst from "./FinishBurst";
 import OnTheClock from "./OnTheClock";
+import PutDown from "./PutDown";
 
 const Climb = createContext(null);
 const TICK = "[role=checkbox], input[type=checkbox]";
 /** The tick box that was pressed, where it is now (it may be gone a moment later). */
 const tickBox = (from) => from?.closest?.(TICK)?.getBoundingClientRect() || null;
 const NONE = [];
+/** A DOMRect keeps its numbers where spreading it would lose them. */
+const plain = ({ left, right, top, height }) => ({ left, right, top, height });
+/**
+ * The end of the row that was pressed, where the date is: what a phone has
+ * room to write the metres over. Null when the press was on no task's row.
+ */
+const rowEnd = (from) => {
+  const row = from?.closest?.("[data-row-id], [data-testid^='compact-task-']");
+  if (!row) return null;
+  const date = row.querySelector("[data-row-date]")?.getBoundingClientRect();
+  if (date?.width) return { right: date.right, middle: date.top + date.height / 2, width: date.width };
+  const line = (row.querySelector(TICK) || row).getBoundingClientRect();
+  return { right: row.getBoundingClientRect().right - 8, middle: line.top + line.height / 2, width: 0 };
+};
 
 /** @returns {{ route: import("@/lib/climb/metres").Route, ready: boolean, shown: boolean, tasks: any[], priorities: any[], hidden: Set<string>, todayStart: Date }} */
 export const useClimb = () => useContext(Climb);
@@ -69,12 +84,12 @@ export function ClimbProvider({ children }) {
   // Where the last press was, so the metres can come up beside it.
   const press = useRef({ box: null, at: 0 });
   useEffect(() => {
-    const onPointer = (e) => { press.current = { box: tickBox(e.target) || { left: e.clientX, right: e.clientX, top: e.clientY, height: 0 }, at: Date.now() }; };
+    const onPointer = (e) => { press.current = { box: { ...plain(tickBox(e.target) || { left: e.clientX, right: e.clientX, top: e.clientY, height: 0 }), end: rowEnd(e.target) }, at: Date.now() }; };
     const onKey = () => {
       // A key ticks the row the keyboard is on, so its box is where to look.
       const on = document.activeElement;
       const box = tickBox(on) || tickBox(on?.querySelector?.(TICK)) || (on !== document.body && on?.getBoundingClientRect?.());
-      press.current = { box: box || press.current.box, at: Date.now() };
+      press.current = { box: box ? { ...plain(box), end: rowEnd(on) } : press.current.box, at: Date.now() };
     };
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey, true);
@@ -110,6 +125,7 @@ export function ClimbProvider({ children }) {
     <Climb.Provider value={value}>
       {children}
       <OnTheClock />
+      <PutDown tasks={tasks} />
       <CampHours />
       {shown && <ExpeditionNews justPressed={justPressed} />}
       {shown && <FinishBurst burst={burst} onGone={() => setBurst(null)} />}

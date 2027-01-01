@@ -46,3 +46,39 @@ it("with more than ten late, says so kindly and starts with none ticked", () => 
   fireEvent.click(screen.getByTestId("overdue-move-today"));
   expect(onMoveToToday).toHaveBeenCalledWith(["t2"]);
 });
+
+const late = (n) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, due_date: "2026-01-05" }));
+
+function Dialog({ count, onMove, onOpenChange }) {
+  const [tasks, setTasks] = useState(() => late(count));
+  return (
+    <OverdueDialog
+      open
+      onOpenChange={onOpenChange}
+      overdueTasks={tasks}
+      onMoveToToday={() => {}}
+      onMove={(task, day) => { onMove(task.id, day); setTasks((was) => was.filter((each) => each.id !== task.id)); }}
+    />
+  );
+}
+
+describe("Still with you, one at a time", () => {
+  it("sends one off with its own choice, and closes after the last", () => {
+    const onMove = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<Dialog count={2} onMove={onMove} onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "No date: Task 0" }));
+    expect(onMove).toHaveBeenLastCalledWith("t0", "");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Today: Task 1" }));
+    expect(onMove.mock.calls[1][0]).toBe("t1");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("doesn't tick the rest when sending some off takes the count under the limit", () => {
+    render(<Dialog count={11} onMove={() => {}} onOpenChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow: Task 0" }));
+    expect(screen.getByTestId("overdue-move-today").textContent).toBe("Bring to today");
+    expect(screen.getByTestId("overdue-move-today").hasAttribute("disabled")).toBe(true);
+  });
+});

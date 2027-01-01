@@ -31,10 +31,14 @@ const EMPTY = { title: "", tags: [], priority_id: "" };
  *   actions: any,                 // useTaskActions()
  *   priorities?: any[],
  *   tags?: string[],              // worn by everything added here (a tag's page)
+ *   onAdded?: (id: string) => void,  // to light it where it lands
+ *   day?: string,                 // the day of what names none (a hill's)
+ *   onClose?: () => void,         // given, the line is open from the start and its opener is elsewhere
+ *   onMore?: (seed: object) => void,  // "More": the whole form, with what is typed
  * }} props
  */
-export default function QuickLine({ actions, priorities = [], tags = [] }) {
-  const [open, setOpen] = useState(false);
+export default function QuickLine({ actions, priorities = [], tags = [], onAdded, day, onClose, onMore }) {
+  const [open, setOpen] = useState(!!onClose);
   const [form, setForm] = useState(EMPTY);
   // The title whose last words the person asked to keep as words.
   const [asWords, setAsWords] = useState("");
@@ -47,14 +51,24 @@ export default function QuickLine({ actions, priorities = [], tags = [] }) {
   });
 
   const heard = asWords && form.title.startsWith(asWords) ? null : parseWhen(form.title, new Date());
-  const close = () => { setForm(EMPTY); setAsWords(""); setOpen(false); };
+  const close = () => { setForm(EMPTY); setAsWords(""); if (onClose) onClose(); else setOpen(false); };
+  const more = () => {
+    onMore?.({
+      title: heard ? heard.title : form.title.trim(),
+      due_date: heard?.date || day,
+      ...(heard?.time && { task_time: heard.time, task_end_time: endFor(heard.time) }),
+      ...((tags.length || form.tags.length) && { tags: [...new Set([...tags, ...form.tags])] }),
+      ...(form.priority_id && { priority_id: form.priority_id }),
+    });
+    close();
+  };
 
   const add = () => {
     let title = form.title.trim();
     if (!title) return;
     // A token with no space after it counts too.
     const last = completedTokenAt(title, title.length, GRAMMAR, priorities);
-    const more = last?.fields || {};
+    const typed = last?.fields || {};
     if (last) title = title.slice(0, last.start).trim();
     const when = asWords && title.startsWith(asWords) ? null : parseWhen(title, new Date());
     if (when) title = when.title;
@@ -62,9 +76,9 @@ export default function QuickLine({ actions, priorities = [], tags = [] }) {
     if (!title) return;
 
     const known = savedTags.map((tag) => tag.name);
-    const worn = [...new Set([...tags, ...form.tags, ...(more.tags || []).map((name) => sameTag(name, [...form.tags, ...known]))])];
+    const worn = [...new Set([...tags, ...form.tags, ...(typed.tags || []).map((name) => sameTag(name, [...form.tags, ...known]))])];
     const time = when?.time || "";
-    let due = when?.date || toDateStr(new Date());
+    let due = when?.date || day || toDateStr(new Date());
     // Every weekday doesn't start on a weekend.
     if (when?.repeat) while ([0, 6].includes(fromDateStr(due).getDay())) due = toDateStr(addDays(fromDateStr(due), 1));
     // The one in the middle is the usual priority, as in the form.
@@ -73,14 +87,15 @@ export default function QuickLine({ actions, priorities = [], tags = [] }) {
     setAsWords("");
 
     const making = actions.createTask({
-      title, description: "", priority_id: more.priority_id || form.priority_id || usual, status: "todo", task_type: when?.repeat ? "recurring" : "one_time",
+      title, description: "", priority_id: typed.priority_id || form.priority_id || usual, status: "todo", task_type: when?.repeat ? "recurring" : "one_time",
       recurrence: when?.repeat || "none", due_date: due, task_time: time, task_end_time: time ? endFor(time) : "", tags: worn, reminder: "",
     });
     keepTags(worn);
     // Where it went, when it isn't on this page.
-    const elsewhere = pathname === "/Today" && due > toDateStr(new Date()) ? ` to ${sayDay(due)}` : "";
+    const elsewhere = (pathname === "/Today" && due > toDateStr(new Date())) || (day && due !== day) ? ` to ${sayDay(due)}` : "";
     making.then((made) => {
       if (!made?.id) return;
+      onAdded?.(made.id);
       showDeleteToast({
         label: `Added “${truncateToastTitle(title)}”${elsewhere}`,
         undone: `“${truncateToastTitle(title)}” taken away again`,
@@ -149,6 +164,12 @@ export default function QuickLine({ actions, priorities = [], tags = [] }) {
           </>
         ) : (
           <span>Enter to add. #tag, !priority and a day work.</span>
+        )}
+        {onMore && (
+          // Pressing it must not close an empty line before it is heard.
+          <button type="button" className="ml-auto min-h-7 rounded px-1 font-medium text-ink-900 underline underline-offset-2 dark:text-ink-50" title="The whole form, with this in it" onMouseDown={(e) => e.preventDefault()} onClick={more}>
+            More
+          </button>
         )}
       </p>
     </div>

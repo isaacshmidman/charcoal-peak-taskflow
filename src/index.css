@@ -807,3 +807,68 @@ html[data-motion="less"] .animate-spin {
     flex: 1 1 100% !important;
   }
 }
+
+/* ── The map on paper ─────────────────────────────────────────────
+   With the map open, printing prints the map and nothing behind it,
+   as big as the page allows (lib/print-map.js measures it). The selectors
+   outrank the rules for the pages and the calendar underneath. */
+@media print {
+  html body:has(.map-holder) {
+    background: #fff !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  html body:has(.map-holder) > :not(.map-holder):not(#_) {
+    display: none !important;
+  }
+
+  html body > .map-holder:not(#_) {
+    position: static !important;
+    display: block !important;
+    width: calc(var(--map-sheet-w, 100%) * var(--map-zoom, 1));
+    height: calc(var(--map-sheet-h, 100%) * var(--map-zoom, 1));
+    margin: 0 auto;
+    padding: 0 !important;
+    overflow: hidden;
+    transform: none !important;
+  }
+
+  .map-holder * {
+    animation: none !important;
+    transition: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .map-holder .map-frame {
+    position: static;
+    width: var(--map-frame-w);
+    height: var(--map-frame-h);
+  }
+
+  .map-holder .map-scroll {
+    position: static;
+    visibility: visible !important;
+    width: var(--map-sheet-w);
+    height: var(--map-sheet-h);
+    overflow: hidden;
+    box-shadow: none;
+    zoom: var(--map-zoom, 1);
+  }
+
+  .map-holder :is(.map-strips, .map-cover, .map-shadows, .map-lamp, .map-close, .map-climbing, .map-ring, .map-letter, .map-pinch) {
+    display: none !important;
+  }
+}
+
+/* Titles, details and parts take their direction from their own words, in
+   forms and in every list: Hebrew or Arabic reads from the right, and in
+   English nothing changes. Blocks only, so a title split into spans (a
+   highlight, a flag after the last word) still reads as one line. */
+@layer base {
+  :where(h1, h2, h3, h4, p, li, div, button, a, td, textarea, span.block, .truncate, [class*="line-clamp"]) {
+    unicode-bidi: plaintext;
+  }
+}

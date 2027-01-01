@@ -16,16 +16,19 @@
  * state is DERIVED from live task state (see richtext/taskLink.js) — the
  * note stores only a task id, so the two can never drift.
  *
- * The list can be sorted, narrowed to pinned or scheduled notes, and notes
- * in it chosen to tag, pin or delete together, with one Undo. The open note
- * keeps its place in the list until it is left. A link from one note to
- * another opens here, and Back returns.
+ * The list can be sorted, narrowed to pinned or scheduled notes or to one
+ * tag's, its headings folded, and notes in it chosen to tag, pin or delete
+ * together, with one Undo. The open note keeps its place in the list until it
+ * is left. A link from one note to another opens here, and Back returns. A
+ * note opened from a search is lit where the words are. A full note is gone
+ * on with in a new one that links back to it.
  *
  * Data: ["notes"] query + useOfflineEntityMutation("Note") — offline
  * cache/queue/replay ride the entity registry, no bespoke code here.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { ArrowUpDown, NotebookPen, Pin, PinOff, Tag, Trash2 } from "lucide-react";
 import PageHeader, { headerIconButton, PageSearch } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -52,6 +55,7 @@ import { useTaskActions } from "@/hooks/useTaskActions";
 import { useChoosing } from "@/hooks/useChoosing";
 import { useKeepTags } from "@/hooks/useKeepTags";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
+import { sayGone } from "@/lib/gone-link";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import ChooseBar from "@/components/tasks/ChooseBar";
 import ChooseTag from "@/components/tasks/ChooseTag";
@@ -60,13 +64,16 @@ import TwoPane from "@/components/ui/two-pane";
 import TaskForm from "@/components/tasks/TaskForm";
 import NoteSidebar from "@/components/notes/NoteSidebar";
 import NoteCanvas from "@/components/notes/NoteCanvas";
-import { NOTE_ORDERS, NOTE_SHOWS, noteMatches, noteShown, orderNotes, useNoteOrder } from "@/lib/note-list";
-import { relinkNote } from "@/lib/note-links";
+import { NOTE_ORDERS, NOTE_SHOWS, noteMatches, noteSections, noteShown, noteTags, orderNotes, readFoldedNotes, showTag, tagShown, useNoteOrder, writeFoldedNotes } from "@/lib/note-list";
+import { goingOnFrom, relinkNote } from "@/lib/note-links";
+import { noteName } from "@/lib/note-name";
+import { sameWords, sendDrafts, wordsOfNote } from "@/lib/note-drafts";
 import { madeBlank, notBlank } from "@/lib/blank-notes";
-import { sendDrafts } from "@/lib/note-drafts";
 import { relinkTask } from "@/lib/note-task-links";
 import { awaitingFirstAnswer } from "@/lib/loading";
 import { newPage, pageOf } from "@/lib/climb/log";
+import { useWeekStart } from "@/lib/device-prefs";
+import { useTodayStart } from "@/hooks/useTodayStart";
 import { climbedDays } from "@/lib/climb/metres";
 import Desk, { OnTheEdge } from "@/components/notes/journal/Desk";
 import Sketch from "@/components/notes/journal/Sketch";
@@ -172,16 +179,36 @@ export default function Notes() {
     () => orderNotes(notes.filter((n) => noteShown(n, show) && noteMatches(n, search)), order, held),
     [notes, show, search, order, held]
   );
-  const picked = useChoosing(sortedNotes);
+  const today = useTodayStart();
+  const weekStartsOn = useWeekStart();
+  const sections = useMemo(
+    () => noteSections(sortedNotes, { order, show, today, weekStartsOn, held }),
+    [sortedNotes, order, show, today, weekStartsOn, held]
+  );
+  const [foldedHeads, setFoldedHeads] = useState(readFoldedNotes);
+  const setHeadFolded = (keys, closed) => setFoldedHeads((was) => {
+    const next = new Set(was);
+    keys.forEach((key) => (closed ? next.add(key) : next.delete(key)));
+    writeFoldedNotes(next);
+    return next;
+  });
+  /** The rows there are to see: what a Shift-press and "all" mean. A search looks inside the folded ones. */
+  const inSight = useMemo(
+    () => sections.flatMap((section) => (!search && foldedHeads.has(section.key) ? [] : section.notes)),
+    [sections, search, foldedHeads]
+  );
+  const picked = useChoosing(inSight);
+  const tags = useMemo(() => noteTags(notes), [notes]);
 
   const ready = !isLoading && !notesQuery.isFetching;
-  const { openNote, open, close, follow } = useOpenNote({ notes, fallback: sortedNotes[0], ready, roomy });
+  const { openNote, open, close, follow } = useOpenNote({ notes, fallback: inSight[0] || sortedNotes[0], ready, roomy });
   const openNoteId = openNote?.id ?? null;
   // Left (another note, or the list), it takes its place by what it is now.
   if (openNote ? held?.id !== openNote.id : held) {
     // A note made offline that gets its real id is still the one being written.
     const synced = held?.id.startsWith("offline_") && openNote?.created_date === held.created_date;
-    setHeld(!openNote ? null : synced ? { ...held, id: openNote.id } : { id: openNote.id, title: openNote.title, updated_date: openNote.updated_date, created_date: openNote.created_date });
+    const { id, title, content_text, schedule_json, updated_date, created_date } = openNote || {};
+    setHeld(!openNote ? null : synced ? { ...held, id } : { id, title, content_text, schedule_json, updated_date, created_date });
   }
   // What comes later (a saved copy, an Undo) must use the address as it is then.
   const openRef = useRef(open);
@@ -224,6 +251,19 @@ export default function Notes() {
     return to >= 0 && to < from ? "back" : "on";
   };
 
+  // A note opened from a search, on this page or over any (the search over
+  // everything sends its words along), is lit where they are found.
+  const [found, setFound] = useState(null);
+  const lights = useRef(0);
+  const light = (id, words) => setFound({ id, words, turn: ++lights.current });
+  const { state: sent } = useLocation();
+  const heard = useRef(null);
+  useEffect(() => {
+    if (!sent?.find || !openNoteId || heard.current === sent.at) return;
+    heard.current = sent.at;
+    light(openNoteId, sent.find);
+  }, [sent, openNoteId]);
+
   const saveNote = useCallback((id, data) => noteMutation.update(id, data), [noteMutation]);
 
   // A blank note is created at once: pressing New note gives you a blank
@@ -234,12 +274,14 @@ export default function Notes() {
     if (!created?.id) return;
     // A new page has nothing to be shown by, and must not go missing.
     setShow("all");
+    setHeadFolded(["Today", "Others"], false);
     if (!page?.title) madeBlank(created.id);
     openRef.current(created.id);
   };
 
   const selectNote = (id) => {
     if (id !== openNoteId) lift(wayTo(id));
+    if (search.trim()) light(id, search);
     open(id);
   };
   const showList = () => { lift("back"); close(); };
@@ -257,6 +299,38 @@ export default function Notes() {
     lift("on");
     openRef.current(copy.id);
     showDeleteToast({ label: "Copy made", undone: "The copy is gone", onUndo: async () => { openRef.current(from); await noteMutation.remove(copy.id); } });
+  };
+
+  // The new note a full one is gone on with takes the caret once it is there.
+  const writeOnRef = useRef(null);
+  /** A full note is gone on with in a new one, which links back to it. */
+  const goOn = async (full) => {
+    const from = openNote;
+    // `full` is its words as they read now, whether or not they are saved yet.
+    const title = full.title.trim();
+    const words = goingOnFrom(from, noteName(full, "the note before"));
+    const made = { title: title ? `${title} (continued)` : "", ...words, schedule_json: "", tags: from.tags || [], priority_id: from.priority_id || "" };
+    const next = await noteMutation.create(made);
+    if (!next?.id) return;
+    setShow("all");
+    setHeadFolded(["Today", "Others"], false);
+    lift("on");
+    writeOnRef.current = next.id;
+    openRef.current(next.id);
+    showDeleteToast({
+      label: "New note begun",
+      undone: "The new note is gone",
+      onUndo: async () => {
+        openRef.current(from.id);
+        const now = (queryClient.getQueryData(["notes"]) || []).find((n) => n.id === next.id);
+        if (!now) return;
+        const draft = openIdRef.current === next.id ? takeDraftRef.current?.() : null;
+        const asItReads = { ...now, ...draft };
+        // Untouched, it simply goes. Written in, a copy is kept in Recently deleted.
+        if (sameWords(asItReads, wordsOfNote(made))) await noteMutation.remove(next.id);
+        else await throwAway(asItReads);
+      },
+    });
   };
 
   /** Today's page: opened if it is begun, and begun if it isn't, with what has been climbed so far on it. */
@@ -363,7 +437,7 @@ export default function Notes() {
   /** Go where a link in the words leads. */
   const followLink = (id) => {
     if (!notes.some((n) => n.id === id)) {
-      showDeleteToast({ label: "That note isn't here any more. Look in Recently deleted.", hideUndo: true });
+      sayGone("note", id);
       return;
     }
     if (id !== openNoteId) lift(wayTo(id));
@@ -475,7 +549,7 @@ export default function Notes() {
               {show !== "all" && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-sun-500" />}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-[12rem]">
+          <DropdownMenuContent align="end" className="max-h-[min(32rem,var(--radix-dropdown-menu-content-available-height))] min-w-[12rem] overflow-y-auto">
             <DropdownMenuLabel>Sort by</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={order} onValueChange={setOrder}>
               {NOTE_ORDERS.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id}>{o.label}</DropdownMenuRadioItem>)}
@@ -484,6 +558,10 @@ export default function Notes() {
             <DropdownMenuLabel>Show</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={show} onValueChange={setShow}>
               {NOTE_SHOWS.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id}>{o.label}</DropdownMenuRadioItem>)}
+              {(tags.length > 0 || tagShown(show)) && <DropdownMenuLabel>Tagged</DropdownMenuLabel>}
+              {[...new Set([...tags, ...(tagShown(show) ? [tagShown(show)] : [])])].map((tag) => (
+                <DropdownMenuRadioItem key={tag} value={showTag(tag)}><span className="max-w-[14rem] truncate">{tag}</span></DropdownMenuRadioItem>
+              ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -542,6 +620,9 @@ export default function Notes() {
                 onWrite={() => newNote()}
                 show={show}
                 onShowAll={() => setShow("all")}
+                sections={sections}
+                folded={foldedHeads}
+                onFold={(key) => setHeadFolded([key], !foldedHeads.has(key))}
                 search={search}
                 isLoading={awaitingFirstAnswer(notesQuery)}
                 metresOn={metresOn}
@@ -570,10 +651,19 @@ export default function Notes() {
                 onInsertTask={handleInsertTask}
                 onFollow={followLink}
                 onRemoveTag={(tag) => removeTag(openNote, tag)}
-                onEditorReady={(editor) => { editorRef.current = editor; }}
+                onEditorReady={(editor) => {
+                  editorRef.current = editor;
+                  if (writeOnRef.current !== openNote.id) return;
+                  writeOnRef.current = null;
+                  editor.commands.focus("end");
+                }}
                 scrollRef={scrollRef}
                 takeDraftRef={takeDraftRef}
                 metresOn={metresOn}
+                notes={notes}
+                find={found?.id === openNote.id ? found : null}
+                onFound={() => setFound(null)}
+                onGoOn={goOn}
               />
             ) : (
               <section className="journal-dots flex flex-1 flex-col items-center justify-center gap-5 p-6 pb-24 text-center">

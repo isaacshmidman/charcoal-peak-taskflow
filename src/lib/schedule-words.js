@@ -5,8 +5,9 @@
  * shared with the server and always write AM and PM, so what is shown goes
  * through here. Nothing here is ever saved.
  */
-import { sayMinutes, sayTime } from "@/lib/clock";
-import { dayOf, dayOfEnd, isFilled } from "@/lib/schedule";
+import { format } from "date-fns/format";
+import { sayMinutes, sayShort, sayTime } from "@/lib/clock";
+import { DAY, dayOf, dayOfEnd, isFilled } from "@/lib/schedule";
 
 /**
  * "7:00 AM – 8:00 AM", as formatRange writes it.
@@ -35,6 +36,33 @@ export function sayPreview(schedule) {
   const filled = schedule.slots.filter(isFilled);
   if (!filled.length) return "Empty schedule";
   return filled.slice(0, 3).map((slot) => `${sayMinutes(slot.start)} ${slot.text.trim()}`).join(" · ");
+}
+
+/**
+ * When a schedule is, in a few words: "Mon, 9 to 11 AM". From the first thing
+ * written in it to the last, or the whole of its hours while it is empty. The
+ * day is said only when one is set.
+ * @param {import("@/lib/schedule").Schedule} schedule
+ */
+export function sayWhen(schedule) {
+  const filled = schedule.slots.filter(isFilled);
+  const slots = filled.length ? filled : schedule.slots;
+  const [start, end] = [slots[0].start, slots[slots.length - 1].end];
+  const [first, last] = [dayOf(start), dayOfEnd(end)];
+  const dayName = (/** @type {number} */ day) => {
+    if (!schedule.date) return last ? `Day ${day + 1}` : "";
+    const [y, m, d] = schedule.date.split("-").map(Number);
+    return format(new Date(y, m - 1, d + day), "EEE");
+  };
+  if (first !== last) return `${dayName(first)} ${sayShort(start)} to ${dayName(last)} ${sayShort(end)}`;
+  const day = dayName(first);
+  if (start % DAY === 0 && end - start === DAY) return day ? `${day}, all day` : "All day";
+  let from = sayShort(start);
+  const to = sayShort(end);
+  // "9 to 11 AM": said once when both ends share it.
+  const half = /\s(AM|PM)$/.exec(to)?.[0];
+  if (half && from.endsWith(half)) from = from.slice(0, -half.length);
+  return `${day ? `${day}, ` : ""}${from} to ${to}`;
 }
 
 /** A sentence from the shared rules, its times written the person's way. @param {string} sentence */

@@ -1,16 +1,18 @@
 // @ts-nocheck
 /**
  * @file Appearance's small choices about reading, lists, sound and
- * movement, kept on this device (lib/device-prefs.js).
+ * movement, kept on this device (lib/device-prefs.js). DefaultsSection puts
+ * them into its groups.
  */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { is24Hour } from "@/lib/clock";
 import { usePref, writePref } from "@/lib/device-prefs";
 import { playDone } from "@/lib/done-feel";
 import Switch from "./SettingsToggle";
-import { SettingRow, SettingsSection } from "./parts";
+import { changeAppearance } from "./appearanceReset";
+import { SettingRow } from "./parts";
 
-const CHOICES = [
+export const CHOICES = [
   { id: "set-text-size", pref: "textSize", label: "Text size", options: [["normal", "Normal"], ["large", "Large"], ["larger", "Larger"]] },
   { id: "set-rows", pref: "rows", label: "Rows", hint: "Close fits more on the screen", options: [["roomy", "Roomy"], ["close", "Close"]] },
   // Until one is chosen the clock is the device's own, and the box shows which that is.
@@ -26,12 +28,12 @@ const SWITCHES = {
   barNumbers: { id: "set-numbers", label: "Numbers in the bar", hint: "How many are waiting, beside Today and Tasks", on: "on", off: "off" },
 };
 
-function Choice({ id, pref, label, hint, options, shown }) {
+export function Choice({ id, pref, label, hint, options, shown }) {
   const stored = usePref(pref);
   const value = shown ? shown() : stored;
   return (
     <SettingRow id={id} label={label} hint={hint}>
-      <Select value={value} onValueChange={(next) => { if (next) writePref(pref, next); }}>
+      <Select value={value} onValueChange={(next) => { if (next) changeAppearance(label, () => writePref(pref, next)); }}>
         <SelectTrigger className="w-36" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
@@ -43,36 +45,16 @@ function Choice({ id, pref, label, hint, options, shown }) {
   );
 }
 
-function Toggle({ pref }) {
+export function Toggle({ pref }) {
   const { id, label, hint, on, off, turnedOn } = SWITCHES[pref];
   const checked = usePref(pref) === on;
   return (
     <SettingRow id={id} label={label} hint={hint}>
       <Switch
         checked={checked}
-        onChange={(next) => { writePref(pref, next ? on : off); if (next) turnedOn?.(); }}
+        onChange={(next) => { changeAppearance(label, () => writePref(pref, next ? on : off)); if (next) turnedOn?.(); }}
         label={label}
       />
     </SettingRow>
-  );
-}
-
-export default function ReadingSection() {
-  return (
-    <>
-      <SettingsSection label="Reading and lists">
-        <div className="ds-list">
-          {CHOICES.map((choice) => <Choice key={choice.pref} {...choice} />)}
-          <Toggle pref="singleKeys" />
-        </div>
-      </SettingsSection>
-      <SettingsSection label="Sound and movement">
-        <div className="ds-list">
-          <Toggle pref="doneSound" />
-          <Toggle pref="motion" />
-          <Toggle pref="barNumbers" />
-        </div>
-      </SettingsSection>
-    </>
   );
 }

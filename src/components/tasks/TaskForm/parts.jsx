@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { quickDays } from "@/lib/quick-days";
 import { cn } from "@/lib/utils";
+import { inTitle } from "./keep-caret.js";
 
 /** How far a pull has to go to close, and how quick a shorter one has to be (px per ms). */
 const PULL_CLOSES = 90;
@@ -170,7 +171,7 @@ export function Field({ label, hint, className, children, ...props }) {
 
 /** The big, boxless title at the top of a form. */
 export const formTitleClass =
-  "py-1 text-[1.65rem] font-semibold leading-8 tracking-[-0.03em] placeholder:font-medium placeholder:text-ink-300 dark:placeholder:text-ink-600";
+  "py-1 text-[1.65rem] font-semibold leading-8 tracking-[-0.03em] placeholder:font-medium placeholder:text-ink-300 max-[389px]:placeholder:text-[1.3rem] dark:placeholder:text-ink-600";
 
 /** "Mon, Nov 9" — with the year only when it isn't this one. */
 export function friendlyDate(dateStr) {
@@ -190,19 +191,52 @@ export function friendlyDate(dateStr) {
  *   onChange: (next: string) => void,    // "" when cleared
  *   clearLabel?: string,                 // omit to offer no way to clear
  *   shortcuts?: boolean,                 // the quick days (lib/quick-days)
+ *   lead?: { label: string, date: string }[],  // jumps above the month
  *   clearTestid?: string,
  *   align?: "start" | "center" | "end",
  *   children: import("react").ReactNode,
  * }} props
  */
-export function DatePopover({ value, onChange, clearLabel, shortcuts = true, clearTestid, align = "start", children }) {
+export function DatePopover({ value, onChange, clearLabel, shortcuts = true, lead = [], clearTestid, align = "start", children }) {
   const [open, setOpen] = useState(false);
   const pick = (next) => { onChange(next); setOpen(false); };
   const quick = quickDays();
+  // Opened while typing the title: the caret goes back there afterwards.
+  const typing = useRef(/** @type {Element | null} */ (null));
+  const change = (next) => {
+    if (next) typing.current = inTitle() ? document.activeElement : null;
+    setOpen(next);
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={change}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align={align} onClick={(e) => e.stopPropagation()}>
+      <PopoverContent
+        className="w-auto p-0"
+        align={align}
+        onClick={(e) => e.stopPropagation()}
+        onCloseAutoFocus={(e) => {
+          if (!typing.current?.isConnected) return;
+          e.preventDefault();
+          /** @type {HTMLElement} */ (typing.current).focus();
+        }}
+      >
+        {lead.length > 0 && (
+          <div className="grid grid-cols-2 gap-1 border-b border-border-hairline p-2">
+            {lead.map((day) => (
+              <Button
+                key={day.label}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={cn("h-auto flex-col gap-0 px-2 py-1 text-xs", value === day.date && "bg-selected")}
+                onClick={() => pick(day.date)}
+              >
+                <span>{day.label}</span>{" "}
+                <span className="text-[11px] font-normal text-ink-500 dark:text-ink-400">{format(fromDateStr(day.date), "EEE, MMM d")}</span>
+              </Button>
+            ))}
+          </div>
+        )}
         <Calendar
           mode="single"
           selected={value ? fromDateStr(value) : undefined}
@@ -262,9 +296,10 @@ export function DatePopover({ value, onChange, clearLabel, shortcuts = true, cle
  *   testid?: string,
  *   clearTestid?: string,
  *   className?: string,
+ *   note?: string,                       // quietly at the button's far end
  * }} props
  */
-export function DateField({ value, onChange, placeholder = "No date", clearLabel, shortcuts = true, testid, clearTestid, className }) {
+export function DateField({ value, onChange, placeholder = "No date", clearLabel, shortcuts = true, testid, clearTestid, className, note = "" }) {
   return (
     <DatePopover value={value} onChange={onChange} clearLabel={clearLabel} shortcuts={shortcuts} clearTestid={clearTestid}>
       <Button
@@ -279,6 +314,7 @@ export function DateField({ value, onChange, placeholder = "No date", clearLabel
       >
         <CalendarIcon className="h-4 w-4 shrink-0 text-ink-400 dark:text-ink-500" />
         <span className="truncate">{value ? friendlyDate(value) : placeholder}</span>
+        {note && <span className="ml-auto shrink-0 pl-1 text-[11px] text-ink-400 dark:text-ink-500">{note}</span>}
       </Button>
     </DatePopover>
   );

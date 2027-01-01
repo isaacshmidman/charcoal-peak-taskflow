@@ -9,7 +9,9 @@
 // uses the automatic runtime and doesn't need it).
 import React from "react";
 
-export default function TagsRow({ tags }) {
+export default function TagsRow({ tags: all, hide = "" }) {
+  // On one tag's page, every row wearing it would say it again.
+  const tags = hide ? all?.filter((tag) => tag.toLowerCase() !== hide.toLowerCase()) : all;
   if (!tags?.length) return null;
   return (
     <div className="hidden sm:flex min-w-0 items-center gap-2" title={tags.length > 2 ? tags.join(", ") : undefined}>

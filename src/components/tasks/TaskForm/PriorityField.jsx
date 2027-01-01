@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import Flag from "@/components/tasks/Flag";
 import { hexToRgba } from "@/lib/colors";
 import { Field } from "./parts.jsx";
+import { keepCaret } from "./keep-caret.js";
+import { pickClass } from "./pick-class.js";
 
 /** The last row of the list: not a priority. */
 const EDIT = "edit-priorities";
@@ -21,6 +23,7 @@ export default function PriorityField({
   sourceColorHex,
   sourceProvider,
   onEdit,
+  chips = false,   // a phone's new task: flags to press, and the keyboard stays
 }) {
   if (isExternal) {
     return (
@@ -34,6 +37,26 @@ export default function PriorityField({
             style={sourceColorHex ? { backgroundColor: sourceColorHex, borderColor: hexToRgba(sourceColorHex, 0.6) || undefined } : undefined}
           />
           <span className="truncate">{sourceCalendarName}</span>
+        </div>
+      </Field>
+    );
+  }
+
+  if (chips) {
+    return (
+      <Field label="Priority">
+        <div className="flex min-h-9 flex-wrap items-center gap-1" data-testid="task-form-priority" onMouseDown={keepCaret}>
+          {priorities.map((p) => (
+            <button key={p.id} type="button" aria-pressed={form.priority_id === p.id} className={cn(pickClass, "gap-1 px-2")} onClick={() => setForm((f) => ({ ...f, priority_id: p.id }))}>
+              <Flag silent priority={p} />
+              <span dir="auto">{p.name}</span>
+            </button>
+          ))}
+          {onEdit && (
+            <button type="button" aria-label="Edit priorities" className="min-h-9 px-0.5 text-xs font-medium text-ink-500 underline underline-offset-2 dark:text-ink-400" onClick={onEdit}>
+              Edit
+            </button>
+          )}
         </div>
       </Field>
     );

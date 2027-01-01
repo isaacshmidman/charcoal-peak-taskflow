@@ -66,6 +66,14 @@ export default function DayArc({ rows, onOpen, height, floor, names = false, bod
     return { row, x, y, underSun, finished: Boolean(row.done || (row.isEvent && over)) };
   });
   const label = names ? { width: 134, height: 60 } : { width: 64, height: 15 };
+  /** Points close in time lie partly on one another: a press takes the nearest. */
+  const press = (event, row) => {
+    const box = ref.current?.getBoundingClientRect();
+    // From a name, or from the keyboard, it is that one.
+    if (!box || !event.detail || event.target.closest('[data-testid="arc-name"]')) return onOpen(row.task);
+    const far = (point) => Math.hypot(point.x - (event.clientX - box.left), point.y - (event.clientY - box.top));
+    return onOpen(points.reduce((best, point) => (far(point) < far(best) ? point : best)).row.task);
+  };
   const places = placeLabels(points.map(({ x, y, underSun }) => ({ x, y, drop: underSun ? body * 0.62 : undefined })), { width, label, lead: names ? 6 : null, over: names ? 18 : 10 });
   // "Drag the sun" goes over it, where no name has to be read through.
   const clearOver = !places.some((box) => box && box.right > sunX - 50 && box.left < sunX + 50 && box.bottom > sunY - body / 2 - 26 && box.top < sunY - body / 2);
@@ -110,7 +118,7 @@ export default function DayArc({ rows, onOpen, height, floor, names = false, bod
               <button
                 key={row.id}
                 type="button"
-                onClick={() => onOpen(row.task)}
+                onClick={(event) => press(event, row)}
                 title={shown ? `${fullClock(row.start)} ${row.title}` : undefined}
                 aria-label={`${fullClock(row.start)}, ${row.title}${row.done ? ", done" : ""}`}
                 data-testid={`arc-${row.id}`}

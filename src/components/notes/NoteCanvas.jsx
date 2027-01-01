@@ -18,15 +18,17 @@
  * The editor comes with the page, not after it, so a note opens with its
  * words already as they'll look. In the words, "/" on an empty line offers
  * things to put there and "[[" links to another note (richtext/suggest.js).
+ * At its foot, the notes that link to this one. Opened from a search, it is
+ * scrolled to the words and they are lit a moment (richtext/foundWords.js).
  *
- * The Schedule switch in the header turns the note into a schedule
- * builder (schedule/ScheduleBuilder.jsx): the day in slots, in place of
- * the text. Switching it off shows the text again, untouched, and keeps
- * the schedule for next time.
+ * The small clock among the note's signs turns it into a schedule builder
+ * (schedule/ScheduleBuilder.jsx): the day in slots, in place of the text,
+ * and beside the clock, when it is. Switching it off shows the text again,
+ * untouched, and keeps the schedule for next time.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
-import { ArrowLeft, Copy, Heading2, List, ListChecks, Maximize2, Minimize2, Minus, Pin, Quote, SquareCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, Clock, Copy, Heading2, List, ListChecks, Maximize2, Minimize2, Minus, Pin, Quote, SquareCheck, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,12 +39,15 @@ import SuggestMenu from "@/components/tasks/richtext/SuggestMenu";
 import { Suggest } from "@/components/tasks/richtext/suggest";
 import { noteLinkClicks } from "@/components/tasks/richtext/noteLinkClicks";
 import { useMedia } from "@/hooks/useMedia";
-import { noteHref, noteIdOf } from "@/lib/note-links";
+import { linkingTo, noteHref, noteIdOf } from "@/lib/note-links";
+import { noteName } from "@/lib/note-name";
+import { sayWhen } from "@/lib/schedule-words";
+import { FOUND_MS, FoundWords, lightFound, soughtFor } from "@/components/tasks/richtext/foundWords";
+import NavTip from "@/components/nav/NavTip";
 import { useNoteForm } from "@/hooks/useNoteForm";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { notBlank } from "@/lib/blank-notes";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
-import SettingsToggle from "@/components/settings/SettingsToggle";
 import { activeSchedule, parseSchedule, scheduleFromDefaults } from "@/lib/schedule";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -79,7 +84,8 @@ const BLOCKS = [
   { id: "line", label: "Line", also: "divider rule separator", icon: Minus, run: (editor) => editor.chain().focus().setHorizontalRule().run() },
 ];
 
-const titleOf = (note) => note.title?.trim() || note.content_text?.trim().split("\n")[0].slice(0, 60) || "";
+/** A note's name, or "" when it has no words at all. */
+const titleOf = (note) => noteName(note, "");
 
 const SAVING = { saving: "Saving…", saved: "Saved", kept: "Kept on this device", failed: "Couldn't save that change" };
 
@@ -106,6 +112,10 @@ export default function NoteCanvas({
   onFollow,
   onInsertTask,
   onRemoveTag,
+  notes = [],
+  find,
+  onFound,
+  onGoOn,
 }) {
   // The formatting bar is this pane's, along its bottom edge — so the
   // editor hands its focus state up instead of docking a bar of its own.
@@ -201,7 +211,7 @@ export default function NoteCanvas({
       return found ? titleOf(found) : "";
     },
   }).current;
-  const [extensions] = useState(() => [Suggest, noteLinkClicks(links.follow)]);
+  const [extensions] = useState(() => [Suggest, noteLinkClicks(links.follow), FoundWords]);
 
   const suggestions = (kind, query) => {
     const q = query.trim().toLowerCase();
@@ -225,6 +235,50 @@ export default function NoteCanvas({
   };
 
   const words = editor && !editor.isDestroyed ? editor.storage.characterCount?.words?.() ?? 0 : 0;
+  const linkedFrom = useMemo(() => linkingTo(notes, note.id), [notes, note.id]);
+
+  // Opened from a search: scroll to the first place the words are, and light
+  // them for a moment. In a schedule they are in the slots' own fields.
+  const unlight = useRef(null);
+  const foundRef = useRef(onFound);
+  foundRef.current = onFound;
+  useEffect(() => {
+    if (!find || (!scheduleOn && (!editor || editor.isDestroyed))) return;
+    // After the page has its size (on a phone it had none while the list showed).
+    const frame = requestAnimationFrame(() => {
+      const page = scrollRef.current;
+      if (!page) return;
+      let top = null;
+      let clear = null;
+      if (scheduleOn) {
+        const fields = [...page.querySelectorAll("input, textarea:not([data-testid='note-title-input'])")];
+        const field = soughtFor(find.words).map((sought) => fields.find((one) => one.value.toLowerCase().includes(sought))).find(Boolean);
+        if (field) {
+          field.classList.add("note-found");
+          top = field.getBoundingClientRect().top;
+          clear = () => field.classList.remove("note-found");
+        }
+      } else if (!editor.isDestroyed) {
+        const lit = lightFound(editor, find.words);
+        if (lit) {
+          top = editor.view.coordsAtPos(lit.at).top;
+          clear = lit.clear;
+        }
+      }
+      if (top !== null) {
+        const box = page.getBoundingClientRect();
+        // Left alone when it is already well in sight.
+        if (top < box.top || top > box.top + box.height * 0.7) page.scrollTop += top - box.top - box.height / 3;
+      }
+      // A second search takes the first one's light.
+      unlight.current?.();
+      const timer = setTimeout(() => clear?.(), FOUND_MS);
+      unlight.current = () => { clearTimeout(timer); clear?.(); };
+      foundRef.current?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [find, editor, scheduleOn, scrollRef]);
+  useEffect(() => () => unlight.current?.(), []);
 
   // The title wraps: it grows a line at a time instead of running off the
   // edge of the pane, which is what a one-line field did to a long one.
@@ -338,10 +392,23 @@ export default function NoteCanvas({
         {scheduleOn && (
           <ScheduleSettings schedule={schedule} editor={scheduleEditor} defaults={scheduleDefaults} saveDefaults={saveScheduleDefaults} />
         )}
-        <label data-print-hide className="flex shrink-0 cursor-pointer items-center gap-2 pl-1 text-xs font-medium text-ink-500 dark:text-ink-400">
-          Schedule
-          <SettingsToggle checked={scheduleOn} onChange={setScheduleOn} label="Schedule builder" />
-        </label>
+        <NavTip label={scheduleOn ? "Back to writing" : "Make it a schedule"} end className="print:hidden">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={scheduleOn}
+            aria-label="Schedule builder"
+            data-testid="note-schedule"
+            onClick={() => setScheduleOn(!scheduleOn)}
+            className={cn(
+              "inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium hover:bg-selected [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-w-10",
+              scheduleOn ? "bg-ink-900/5 px-2 text-ink-900 dark:bg-white/10 dark:text-ink-100" : "text-ink-400 dark:text-ink-500"
+            )}
+          >
+            <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {scheduleOn && <span className="max-w-[7.5rem] truncate sm:max-w-[13rem]" data-testid="note-when">{sayWhen(schedule)}</span>}
+          </button>
+        </NavTip>
       </div>
 
       {/* The note: title and body in one column that scrolls together, like
@@ -368,7 +435,7 @@ export default function NoteCanvas({
               scrollRef.current?.querySelector(".tiptap-prose")?.focus();
               editor?.commands.setTextSelection(0);
             }}
-            className="by-hand mt-4 block w-full resize-none overflow-hidden bg-transparent pt-1 text-[1.9rem] font-bold leading-[1.2] text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-300 dark:text-ink-100 dark:placeholder:text-ink-600 sm:text-[2.2rem]"
+            className="by-hand mt-1 block w-full sm:mt-4 resize-none overflow-hidden bg-transparent pt-1 text-[1.9rem] font-bold leading-[1.2] text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-300 dark:text-ink-100 dark:placeholder:text-ink-600 sm:text-[2.2rem]"
           />
 
           {note.tags?.length > 0 && (
@@ -430,6 +497,24 @@ export default function NoteCanvas({
               </EditorLoadBoundary>
             )}
           </div>
+          {linkedFrom.length > 0 && (
+            <nav aria-label="Linked from" className="mt-8 border-t border-border-hairline pt-3" data-testid="note-linked-from">
+              <h2 className="text-[11px] font-medium text-ink-500 dark:text-ink-400">Linked from</h2>
+              <ul className="mt-1">
+                {linkedFrom.map((other) => (
+                  <li key={other.id}>
+                    <button
+                      type="button"
+                      onClick={() => onFollow?.(other.id)}
+                      className="by-hand -mx-1 block min-h-8 max-w-full truncate rounded px-1 text-left text-[19px] text-ink-700 underline-offset-4 hover:underline dark:text-ink-200 [@media(pointer:coarse)]:min-h-11"
+                    >
+                      {noteName(other)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
           <Sketch of={note.id} className="ml-auto mt-auto h-[5.6rem] shrink-0 translate-y-1 pt-3 text-ink-500 opacity-55 dark:text-ink-400" />
         </div>
       </div>
@@ -448,7 +533,10 @@ export default function NoteCanvas({
         >
           {words >= NOTE_WORD_LIMIT && (
             <p role="status" data-testid="note-full" className="px-3 pt-1.5 text-xs text-sun-700 dark:text-sun-300">
-              This note is full: it holds {NOTE_WORD_LIMIT.toLocaleString()} words. Carry on in a new one.
+              This note is full.{" "}
+              <button type="button" onClick={() => onGoOn?.(form)} className="min-h-6 font-semibold underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">
+                Go on in a new one
+              </button>
             </p>
           )}
           <Toolbar
@@ -468,7 +556,7 @@ export default function NoteCanvas({
           <AlertDialogHeader>
             <AlertDialogTitle>One schedule at a time on Basic</AlertDialogTitle>
             <AlertDialogDescription>
-              {limitNote?.title?.trim() ? `“${limitNote.title.trim()}”` : "Another note"} is showing as a schedule. Switch it off
+              {limitNote && titleOf(limitNote) ? `“${titleOf(limitNote)}”` : "Another note"} is showing as a schedule. Switch it off
               first, or get Zephyrly Plus for as many as you like.
             </AlertDialogDescription>
           </AlertDialogHeader>

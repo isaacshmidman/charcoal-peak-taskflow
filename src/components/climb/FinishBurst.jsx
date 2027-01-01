@@ -1,7 +1,8 @@
 // @ts-nocheck
 /**
  * @file "+60 m", floating up small beside whatever was just ticked, over its
- * own row only. And when that was the last thing on today's mountain, a
+ * own row only. On a phone it stands at the row's end, over the date, which
+ * is done with, so the title can be read. And when that was the last thing on today's mountain, a
  * banner from the top of it with a way to go and see the view. (On the
  * climb's own page the mountain does the celebrating.)
  */
@@ -17,14 +18,21 @@ const COLOURS = ["#ffc02e", "#e2521f", "#ffffff", "#4f9bd9", "#6cc28a"];
 
 /** About as wide as the metres are drawn, with their gap. */
 const ROOM = 62;
+/** Narrower than this is a phone, as the stylesheet's sm: has it. */
+const PHONE = 640;
 
 /**
  * Beside the box and level with its middle: before it, where the words aren't,
- * and after it where there is no room (a phone's narrow edge).
- * @param {{ left: number, right: number, top: number, height: number } | null} box
+ * and after it where there is no room. On a phone there are words on both
+ * sides of the box, so it goes to the end of the row (`end`), and as wide as
+ * the date it covers.
+ * @param {{ left: number, right: number, top: number, height: number, end?: { right: number, middle: number, width: number } | null } | null} box
  */
 export function beside(box) {
   if (!box) return { left: window.innerWidth / 2, top: window.innerHeight / 2 };
+  if (box.end && window.innerWidth < PHONE) {
+    return { right: Math.max(4, window.innerWidth - box.end.right), top: Math.max(8, box.end.middle - 9), minWidth: box.end.width, justifyContent: "center" };
+  }
   const top = Math.max(8, box.top + box.height / 2 - 9);
   if (box.left >= ROOM) return { right: window.innerWidth - box.left + 6, top };
   return { left: Math.max(8, Math.min(window.innerWidth - 72, box.right + 6)), top };
@@ -74,7 +82,8 @@ export default function FinishBurst({ burst, onGone }) {
             className="pointer-events-none fixed z-[70] flex h-[18px] items-center whitespace-nowrap rounded-full bg-sun-400 px-2 text-xs font-bold tabular-nums text-ink-950"
             style={beside(burst.box)}
             initial={still ? { opacity: 0 } : { opacity: 0, y: 4 }}
-            animate={still ? { opacity: 1 } : { opacity: 1, y: -5 }}
+            // Over the date it settles on it, or the date would show under it.
+            animate={still ? { opacity: 1 } : { opacity: 1, y: burst.box?.end && window.innerWidth < PHONE ? 0 : -5 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.28, ease: "easeOut" }}
           >

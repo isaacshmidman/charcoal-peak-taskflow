@@ -10,10 +10,11 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * @param {{ label: string, keys?: string, end?: boolean, className?: string, children: import("react").ReactNode }} props
- *   `end`: lined up with the right edge, for what stands at the screen's edge
+ * @param {{ label: string, keys?: string, end?: boolean, side?: "below" | "left", className?: string, children: import("react").ReactNode }} props
+ *   `end`: lined up with the right edge, for what stands at the screen's edge.
+ *   `side="left"`: beside the button, for one in a row that clips what hangs below
  */
-export default function NavTip({ label, keys, end = false, className, children }) {
+export default function NavTip({ label, keys, end = false, side = "below", className, children }) {
   const [pressed, setPressed] = useState(false);
   return (
     <span
@@ -28,10 +29,10 @@ export default function NavTip({ label, keys, end = false, className, children }
         aria-hidden="true"
         data-testid="nav-tip"
         className={cn(
-          "pointer-events-none invisible absolute transition-[opacity,visibility] duration-100 top-full z-50 mt-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink-900 px-2 py-1 text-xs font-medium text-white opacity-0 dark:border dark:border-night-line-bold dark:bg-night-high",
+          "pointer-events-none invisible absolute transition-[opacity,visibility] duration-100 z-50 flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink-900 px-2 py-1 text-xs font-medium text-white opacity-0 dark:border dark:border-night-line-bold dark:bg-night-high",
           "group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:[transition-delay:333ms] group-has-[:focus-visible]/tip:visible group-has-[:focus-visible]/tip:opacity-100 group-has-[:focus-visible]/tip:[transition-delay:333ms]",
           "group-has-[[data-state=open]]/tip:hidden [@media(hover:none)]:hidden",
-          end ? "right-0" : "left-1/2 -translate-x-1/2",
+          side === "left" ? "right-full top-1/2 mr-1.5 -translate-y-1/2" : cn("top-full mt-1.5", end ? "right-0" : "left-1/2 -translate-x-1/2"),
         )}
       >
         {label}

@@ -6,10 +6,11 @@
  * a time; one set down on it loses its time. No trees grow on it: it stands
  * in front of the hours, and they would grow over what is written there.
  */
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
+import { ChipPress } from "./ChipActions";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import { COLLAPSED_ALLDAY_VISIBLE, canCollapseAllDay } from "@/lib/allday-collapse";
 import { smoothRidge } from "@/lib/sky";
@@ -24,14 +25,16 @@ const BARE = 26;
 /** Above the highest ridge. */
 const AIR = 8;
 
-const shownOf = (count, collapsed) => (collapsed && canCollapseAllDay(count) ? COLLAPSED_ALLDAY_VISIBLE + 1 : count);
+/** A day is folded when asked to be, unless what a search is on is in the fold. */
+const isFolded = (tasks, collapsed, found) => collapsed && canCollapseAllDay(tasks.length) && !tasks.slice(COLLAPSED_ALLDAY_VISIBLE).some((task) => task.id === found);
 
 function DayGround({ dateStr, tasks, height, priorities, onTaskClick, onToggleDone, collapsed, onExpand, onCreate }) {
   const { setNodeRef, isOver } = useDroppable({ id: `allday-${dateStr}`, data: { kind: "allday", dateStr } });
   const { handlers: createHandlers } = useEmptySlotClick({ onCreate });
   // Collapsing one row costs almost as much as it saves, so a day that
   // small just shows everything (lib/allday-collapse).
-  const visible = collapsed && canCollapseAllDay(tasks.length) ? tasks.slice(0, COLLAPSED_ALLDAY_VISIBLE) : tasks;
+  const found = useContext(ChipPress)?.found;
+  const visible = isFolded(tasks, collapsed, found) ? tasks.slice(0, COLLAPSED_ALLDAY_VISIBLE) : tasks;
   const hidden = tasks.length - visible.length;
   return (
     <div className="relative flex min-w-0 flex-1 items-end">
@@ -39,7 +42,7 @@ function DayGround({ dateStr, tasks, height, priorities, onTaskClick, onToggleDo
         ref={setNodeRef}
         {...createHandlers}
         data-testid={`calendar-allday-${dateStr}`}
-        className={cn("pointer-events-auto w-full space-y-0.5 px-0.5 sm:px-1", isOver && "rounded-t-xl bg-sun-400/25")}
+        className={cn("pointer-events-auto w-full space-y-0.5 px-0.5 sm:px-1", isOver && "rounded-t-xl bg-sun-400/25 ring-2 ring-inset ring-ink-50")}
         style={{ height, paddingTop: LEAD }}
       >
         {visible.map((task) => (
@@ -68,10 +71,15 @@ function DayGround({ dateStr, tasks, height, priorities, onTaskClick, onToggleDo
  * @param {{
  *   days: Array<{ dateStr: string, tasks: any[] }>, collapsed: boolean, onCollapsed: (collapsed: boolean) => void,
  *   onCreate?: (dateStr: string) => void, priorities: any[], onTaskClick: any, onToggleDone: any,
- * }} props
+ *   foot?: import("react").ReactNode,
+ * }} props   foot: what stands under the ground (today's "Still with you")
  */
-export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card }) {
-  const heights = days.map(({ tasks }) => (tasks.length ? LEAD + shownOf(tasks.length, collapsed) * ROW + FOOT : BARE));
+export default function Ground({ days, collapsed, onCollapsed, onCreate, foot = null, ...card }) {
+  const found = useContext(ChipPress)?.found;
+  const heights = days.map(({ tasks }) => {
+    const rows = isFolded(tasks, collapsed, found) ? COLLAPSED_ALLDAY_VISIBLE + 1 : tasks.length;
+    return tasks.length ? LEAD + rows * ROW + FOOT : BARE;
+  });
   const top = Math.max(...heights) + AIR;
   const key = heights.join();
   const { hill, rim } = useMemo(() => {
@@ -128,6 +136,7 @@ export default function Ground({ days, collapsed, onCollapsed, onCreate, ...card
         ))}
       </div>
       </div>
+      {foot && <div className="pointer-events-auto bg-[var(--hill-4)] px-[var(--gutter)] pb-1">{foot}</div>}
     </div>
   );
 }

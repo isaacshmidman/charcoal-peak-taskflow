@@ -6,15 +6,15 @@
  *
  * Four parts: the connections (allow changes, disconnect; one that ended
  * by itself says why), how to connect an app that signs in (Claude,
- * ChatGPT, Gemini), making a token for an app set up by hand (shown once,
- * with setup lines for each app), and what AI apps changed recently, each
- * with Undo.
+ * ChatGPT, Gemini), making a token for an app set up by hand (folded until
+ * asked for; shown once, with setup lines for each app), and what AI apps
+ * changed recently, each with Undo.
  *
  * Online only. Granting or changing access is never queued.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Check, Copy } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Check, ChevronDown, Copy } from "lucide-react";
 import { settingsHint, settingsLabel, settingsTag } from "./parts";
 import { apiClient } from "@/api/apiClient";
 import { sayDateTime } from "@/lib/clock";
@@ -220,7 +220,7 @@ function NewToken({ created, onDone }) {
               onClick={() => setApp(s.id)}
               className={
                 s.id === chosen.id
-                  ? "rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
+                  ? "rounded-full border border-chosen bg-chosen px-2.5 py-1 text-xs font-medium text-chosen-foreground"
                   : "rounded-full border border-border-strong px-2.5 py-1 text-xs text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100"
               }
             >
@@ -390,7 +390,7 @@ function SignInApps({ mcpUrl }) {
             onClick={() => setApp(a.id)}
             className={
               a.id === chosen.id
-                ? "rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
+                ? "rounded-full border border-chosen bg-chosen px-2.5 py-1 text-xs font-medium text-chosen-foreground"
                 : "rounded-full border border-border-strong px-2.5 py-1 text-xs text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100"
             }
           >
@@ -473,6 +473,10 @@ export default function ConnectedAppsSection() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [created, setCreated] = useState(null);
+  // The by-hand way is folded away; open when the search came for it.
+  const asked = useSearchParams()[0].get("part") === "set-token";
+  const [byHand, setByHand] = useState(asked);
+  useEffect(() => { if (asked) setByHand(true); }, [asked]);
   // AI apps are Plus (the server enforces it; this only says so).
   const { isBasic } = useBilling();
 
@@ -539,33 +543,52 @@ export default function ConnectedAppsSection() {
       </div>
 
       <div id="set-token" className="space-y-3">
-        <h2 className={settingsLabel}>Connect an app with a token</h2>
-        <p className={cn(settingsHint, "!mt-1.5")}>
-          For apps you set up yourself, and Siri through Shortcuts.
-        </p>
         {isBasic ? (
           <PlusPrompt feature="Connecting AI apps" detail="Claude, ChatGPT, Gemini, local models and Siri." />
-        ) : created ? (
-          <NewToken created={created} onDone={() => setCreated(null)} />
         ) : (
-          <form onSubmit={create} className="space-y-3">
-            <Input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Name it, e.g. Claude Code"
-              maxLength={100}
-              aria-label="Token name"
-              data-testid="ai-token-label"
-            />
-            <label className="flex items-center gap-2.5 text-sm text-ink-700 dark:text-ink-200">
-              <Checkbox checked={allowChanges} onCheckedChange={setAllowChanges} aria-label="Allow changes to tasks" data-testid="ai-token-allow-changes" />
-              Allow changes to tasks
-            </label>
-            <Button type="submit" className="w-full" disabled={!online || creating || !label.trim()} data-testid="ai-token-create">
-              {creating ? "Making the token…" : "Create token"}
-            </Button>
-            {createError && <p className="text-xs text-red-600 dark:text-red-400">{createError}</p>}
-          </form>
+          <>
+            <div className="ds-list">
+              <button
+                type="button"
+                aria-expanded={byHand}
+                onClick={() => setByHand((was) => !was)}
+                className="flex min-h-[3.25rem] w-full items-center justify-between gap-4 bg-surface-card px-4 py-2.5 text-left text-sm font-medium text-ink-900 dark:text-ink-100"
+              >
+                Set up an app yourself
+                <ChevronDown aria-hidden="true" className={cn("h-4 w-4 shrink-0 text-ink-500 dark:text-ink-400", byHand && "rotate-180")} />
+              </button>
+            </div>
+            {/* A token just made stays in sight: it is shown only once. */}
+            {(byHand || created) && (
+              <>
+                <p className={settingsHint}>
+                  With a token you make here: for apps you set up yourself, and Siri through Shortcuts.
+                </p>
+                {created ? (
+                  <NewToken created={created} onDone={() => setCreated(null)} />
+                ) : (
+                  <form onSubmit={create} className="space-y-3">
+                    <Input
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                      placeholder="Name it, e.g. Claude Code"
+                      maxLength={100}
+                      aria-label="Token name"
+                      data-testid="ai-token-label"
+                    />
+                    <label className="flex items-center gap-2.5 text-sm text-ink-700 dark:text-ink-200">
+                      <Checkbox checked={allowChanges} onCheckedChange={setAllowChanges} aria-label="Allow changes to tasks" data-testid="ai-token-allow-changes" />
+                      Allow changes to tasks
+                    </label>
+                    <Button type="submit" className="w-full" disabled={!online || creating || !label.trim()} data-testid="ai-token-create">
+                      {creating ? "Making the token…" : "Create token"}
+                    </Button>
+                    {createError && <p className="text-xs text-red-600 dark:text-red-400">{createError}</p>}
+                  </form>
+                )}
+              </>
+            )}
+          </>
         )}
       </div>
 

@@ -7,9 +7,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
-import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { onTaskRequest } from "@/lib/task-window";
+import { sayGone } from "@/lib/gone-link";
 
 const NO_TASKS = [];
 
@@ -33,7 +33,7 @@ export default function TaskWindow() {
       if (task) ui.edit(task);
       // Not in the list yet: wait for the one on its way.
       else if (!data || isFetching) return;
-      else showDeleteToast({ label: "That task isn't here any more" });
+      else sayGone("task", request.id);
     }
     setRequest(null);
     // Asked once per request; `ui` is new on every draw.

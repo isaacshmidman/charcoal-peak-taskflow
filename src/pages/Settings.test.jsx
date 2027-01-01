@@ -3,14 +3,16 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 
 // Only the addresses are under test: every page inside Settings is a stand-in.
+const screenIs = vi.hoisted(() => ({ wide: false }));
 const stand = vi.hoisted(() => (name) => () => ({ default: () => name + " page" }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { email: "a@b.co" }, logout: vi.fn(), appPublicSettings: { support_email: "help@example.com" } }) }));
 vi.mock("@/hooks/useBilling", () => ({ useBilling: () => ({ isPlus: false }) }));
-vi.mock("@/hooks/useWide", () => ({ useWide: () => false }));
+vi.mock("@/hooks/useWide", () => ({ useWide: () => screenIs.wide }));
 vi.mock("@/components/PageHeader", () => ({ default: ({ title, back, backLabel }) => <header><h1>{title}</h1>{back && <button onClick={back}>{backLabel}</button>}</header> }));
 vi.mock("@/components/company/Company", () => ({ default: () => null }));
 vi.mock("@/components/sky/Scene", () => ({ Journey: () => null, Ridge: () => null }));
-vi.mock("@/components/sky/Picture", () => ({ default: () => null }));
+vi.mock("@/components/sky/Picture", () => ({ default: ({ children }) => <aside>{children}</aside> }));
+vi.mock("@/components/settings/ThemeCards", stand("theme cards"));
 vi.mock("@/components/settings/QuickThemeToggle", stand("theme toggle"));
 vi.mock("@/components/settings/QuickNotificationsToggle", stand("notifications toggle"));
 vi.mock("@/components/settings/PrioritiesSection", stand("priorities"));
@@ -53,5 +55,23 @@ describe("Settings addresses", () => {
     expect(screen.getByRole("link", { name: "Help" }).getAttribute("href")).toBe("mailto:help@example.com");
     await back();
     expect(address()).toBe("/Today");
+  });
+});
+
+describe("Settings on a wide screen", () => {
+  it("keeps the search over the list, and a section needs no back arrow", async () => {
+    screenIs.wide = true;
+    window.scrollTo = vi.fn();
+    await open("/Settings?section=tasks");
+    expect(screen.queryByRole("button", { name: "Back to Settings" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search settings" }), { target: { value: "clock" } });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /^Clock/ }));
+    await settle();
+    expect(address()).toBe("/Settings?section=appearance&part=set-clock&q=clock");
+    screen.getByRole("button", { name: /^Clock/ });
+    await back();
+    expect(window.location.pathname + window.location.search).toMatch(/^\/Settings(\?q=clock)?$/);
+    screenIs.wide = false;
   });
 });

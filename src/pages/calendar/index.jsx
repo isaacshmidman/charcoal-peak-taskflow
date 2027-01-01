@@ -11,13 +11,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { useDeleteWithUndo, formatDeleteLabel } from "@/hooks/useDeleteWithUndo";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { sayGone } from "@/lib/gone-link";
 import { copyFields, describeMove, friendlyDate, moveChanges, nudgePatch, quoted } from "@/lib/calendar-move";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { DndContext, DragOverlay, pointerWithin } from "@dnd-kit/core";
@@ -43,7 +44,11 @@ import WeekView from "@/components/calendar/WeekView";
 import YearView from "@/components/calendar/YearView";
 import MiniMiniTaskCard from "@/components/calendar/MiniMiniTaskCard";
 import MonthPicker from "@/components/calendar/MonthPicker";
-import { ChipActions, ChosenBlock } from "@/components/calendar/ChipActions";
+import { ChipActions, ChipPress, ChosenBlock } from "@/components/calendar/ChipActions";
+import ChipCard from "@/components/calendar/ChipCard";
+import QuickLine from "@/components/tasks/QuickLine";
+import RowMenu from "@/components/tasks/TaskCard/RowMenu";
+import { useRowMenu } from "@/components/tasks/TaskCard/useRowMenu";
 import { refuseMove } from "@/components/calendar/refuseMove";
 import { zoomHours } from "@/components/calendar/hours";
 import { useMedia } from "@/hooks/useMedia";
@@ -52,7 +57,8 @@ import { minutesToTaskTime, nextQuarterHour } from "@/lib/sort-helpers";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { readPref, usePref, useWeekStart } from "@/lib/device-prefs";
 import { sayMinutes } from "@/lib/clock";
-import { weekRange } from "@/lib/week";
+import { isShownDay, shownDays, stepShownDays, weekRange } from "@/lib/week";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { timedOnDay } from "@/lib/calendar-layout";
 import { isReadOnlyTask } from "@/lib/task-filters";
 import { integrationNotices, providerLabel } from "@/lib/integrationNotices";
@@ -66,14 +72,15 @@ import CalendarToolbar from "./CalendarToolbar.jsx";
 import { useCalendarFilters } from "./useCalendarFilters.js";
 import { useCalendarDnd } from "./useCalendarDnd.js";
 import { useEdgeTurn } from "./useEdgeTurn.js";
+import SearchMatches, { useSearchMatches } from "./SearchMatches.jsx";
 import "./print.css";
 
 const VIEWS = ["day", "week", "month", "year"];
 const TIMEZONE_KEY = "calendar_timezone";
 const HIDDEN_TAGS_KEY = "calendar_hidden_tags";
+const HIDE_UNTAGGED_KEY = "calendar_hide_untagged";
 /** How many days of a week a phone held upright has room to read. */
 const PHONE_DAYS = 3;
-const GONE = "That task isn’t here any more";
 
 /** A day from the address, or null when it isn't a real one. */
 function parseDay(value) {
@@ -113,7 +120,6 @@ function newPlace(timezone) {
 }
 
 export default function Calendar() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const online = useOnlineStatus();
   const todayStart = useTodayStart();
@@ -171,12 +177,32 @@ export default function Calendar() {
       localStorage.setItem(HIDDEN_TAGS_KEY, JSON.stringify([...next]));
     } catch { /* storage refused: they stay hidden until the page closes */ }
   };
+  // Set by "Only" on a tag, which the untagged are not.
+  const [hideUntagged, setHideUntagged] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE_UNTAGGED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const handleHideUntaggedChange = (next) => {
+    setHideUntagged(next);
+    try {
+      if (next) localStorage.setItem(HIDE_UNTAGGED_KEY, "1");
+      else localStorage.removeItem(HIDE_UNTAGGED_KEY);
+    } catch { /* storage refused: it holds until the page closes */ }
+  };
   // The year's peaks are made of what was finished, so there it always counts.
   const hideDone = usePref("calendarDone") === "hidden";
   // Hours are written by this choice (lib/clock.js); redraw when it changes.
   usePref("clock");
   const phoneUpright = useMedia("(max-width: 639px) and (orientation: portrait)");
   const weekDays = phoneUpright ? PHONE_DAYS : 7;
+  const weekendPref = usePref("weekends") === "shown";
+  const phone = useIsMobile();
+  // The weekend a search has gone to is shown while it is there.
+  const [foundWeekend, setFoundWeekend] = useState("");
+  const weekends = weekendPref || Boolean(search.trim() && foundWeekend === toDateStr(anchorDate));
 
   const { createTask, updateTask, deleteTask, skipRecurringTask } = useOfflineMutation();
   const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
@@ -215,12 +241,7 @@ export default function Calendar() {
         setFormDefaultTimeStart(null);
         setShowForm(true);
       } else {
-        showDeleteToast({
-          label: GONE,
-          action: { label: "Recently deleted", run: () => navigate("/RecentlyDeleted") },
-          hideUndo: true,
-          duration: 8000,
-        });
+        sayGone("task", linked);
       }
       setParams((current) => {
         const next = new URLSearchParams(current);
@@ -239,7 +260,7 @@ export default function Calendar() {
       if (!gone && !isError && (find(data) || navigator.onLine)) settle(find(data));
     });
     return () => { gone = true; };
-  }, [linked, tasks, refetchTasks, navigate, setParams]);
+  }, [linked, tasks, refetchTasks, setParams]);
 
   const subtaskMap = useMemo(() => {
     const map = {};
@@ -330,7 +351,7 @@ export default function Calendar() {
     scopedEvents,
   } = useCalendarFilters({
     tasks, view, anchorDate, search, sorts, priorityOrderMap, weekStartsOn,
-    hiddenTags, hideDone: hideDone && view !== "year", weekDays, mergeSame: true,
+    hiddenTags, hideDone: hideDone && view !== "year", weekDays, mergeSame: true, weekends, hideUntagged,
   });
 
   // The tags on anything, and any still hidden, so it can be brought back.
@@ -369,12 +390,17 @@ export default function Calendar() {
   }, [timezone]);
 
   // A whole week, or the few days from the one looked at that a phone shows.
+  // `days` are the ones on screen; `week` is the stretch that counts as here.
   const week = weekDays < 7
-    ? { start: anchorDate, end: addDays(anchorDate, weekDays - 1) }
+    ? { start: anchorDate, end: shownDays(anchorDate, weekDays, weekends).at(-1) }
     : weekRange(anchorDate, weekStartsOn);
+  const days = weekDays < 7
+    ? shownDays(anchorDate, weekDays, weekends)
+    : Array.from({ length: 7 }, (_, i) => addDays(week.start, i)).filter((day) => isShownDay(day, weekends));
+  const stepDays = (by) => stepShownDays(days[0], by, weekends);
   const step = (dir) => {
     if (view === "week" && weekDays < 7) {
-      show(view, addDays(anchorDate, dir * weekDays));
+      show(view, stepDays(dir * weekDays));
       return;
     }
     const by = { day: addDays, week: addWeeks, month: addMonths, year: addYears }[view];
@@ -410,14 +436,14 @@ export default function Calendar() {
       return;
     }
     const column = (bodyRef.current?.clientWidth || window.innerWidth) / weekDays;
-    show(view, addDays(anchorDate, dir * Math.min(weekDays, Math.max(1, Math.round(distance / column)))));
+    show(view, stepDays(dir * Math.min(weekDays, Math.max(1, Math.round(distance / column)))));
   });
   const hours = view === "day" || view === "week";
   const edge = useEdgeTurn({
     active: Boolean(activeTask) && hours,
     area: () => bodyRef.current?.firstElementChild,
     // A week turns by a week, or by a day where only a few are on show.
-    onTurn: (dir) => (view === "week" && weekDays < 7 ? show(view, addDays(anchorDate, dir)) : step(dir)),
+    onTurn: (dir) => (view === "week" && weekDays < 7 ? show(view, stepDays(dir)) : step(dir)),
   });
 
   // + and - make the hours taller or shorter.
@@ -436,12 +462,24 @@ export default function Calendar() {
 
   const rangeText = () => {
     if (view === "day") return format(anchorDate, isSameYear(anchorDate, todayStart) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy");
-    if (view === "week") return `${format(week.start, "MMM d")} – ${format(week.end, "MMM d, yyyy")}`;
+    if (view === "week") return `${format(days[0], "MMM d")} – ${format(days.at(-1), "MMM d, yyyy")}`;
     return format(anchorDate, "yyyy");
   };
   const rangeLabel = view === "month"
     ? <MonthPicker value={anchorDate} onPick={(month) => show("month", month)} />
     : <span className="truncate" data-testid="calendar-range">{rangeText()}</span>;
+
+  // What the header's count is of.
+  const otherYear = isSameYear(anchorDate, todayStart) ? "" : `, ${format(anchorDate, "yyyy")}`;
+  const scopedWhen = () => {
+    if (view === "day") return isSameDay(anchorDate, todayStart) ? "today" : `on ${format(anchorDate, "EEE, MMM d")}${otherYear}`;
+    if (view === "week") {
+      if (weekDays < 7) return `in these ${weekDays} days`;
+      return todayInView ? "this week" : "that week";
+    }
+    if (view === "month") return `in ${format(anchorDate, "MMMM")}${otherYear.replace(",", "")}`;
+    return `in ${format(anchorDate, "yyyy")}`;
+  };
 
   const integrationsConnected = useIntegrationsConnected();
   const { integrations, sync, syncing, refetch: refetchIntegrations } = useIntegrations();
@@ -527,9 +565,11 @@ export default function Calendar() {
     if (view === "day") {
       defaultDate = anchorDate;
     } else if (view === "week") {
-      defaultDate = todayInView ? today : week.start;
+      defaultDate = todayInView && isShownDay(today, weekends) ? today : days[0];
     } else if (view === "month") {
-      defaultDate = todayInView ? today : startOfMonth(anchorDate);
+      // A phone has a chosen day, listed under the month.
+      if (phone) defaultDate = anchorDate;
+      else defaultDate = todayInView ? today : startOfMonth(anchorDate);
     } else {
       defaultDate = todayInView ? today : startOfYear(anchorDate);
     }
@@ -543,6 +583,57 @@ export default function Calendar() {
     }
     setShowForm(true);
   };
+
+  // The small card a mouse press shows, and the right-press menu. One of
+  // each for the page: a view draws hundreds of chips.
+  const [peeked, setPeeked] = useState(null);
+  const rowMenu = useRowMenu({ held: true });
+  const [menuTask, setMenuTask] = useState(null);
+  const live = (drawn) => {
+    const kept = tasks.find((task) => task.id === drawn?.id);
+    return kept ? { ...drawn, ...kept } : null;
+  };
+  const shut = () => setPeeked(null);
+  const chipPress = useRef(null);
+  chipPress.current = {
+    peek: (task, element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      setPeeked({ id: task.id, task, box: { left, top, width, height } });
+    },
+    menu: (task, event) => {
+      shut();
+      setMenuTask(task);
+      rowMenu.onContextMenu(event);
+    },
+  };
+  // Looking elsewhere, or picking something up, puts the card away.
+  useEffect(() => { setPeeked(null); }, [view, dayParam, activeTask]);
+
+  const openMatch = (task) => {
+    const date = fromDateStr(task.due_date);
+    setFoundWeekend(task.due_date && !isShownDay(date, false) ? task.due_date : "");
+    show(view, date);
+    // Once the view has drawn it and settled where its hours start.
+    setTimeout(() => {
+      const mark = bodyRef.current?.querySelector("[data-found]");
+      mark?.scrollIntoView?.({ block: view === "day" || view === "week" ? "center" : "nearest", inline: "nearest" });
+    }, 120);
+  };
+  const found = useSearchMatches({
+    search,
+    tasks: filteredTasks,
+    from: view === "day" ? anchorDate : view === "week" ? days[0] : view === "month" ? startOfMonth(anchorDate) : startOfYear(anchorDate),
+    onGo: openMatch,
+  });
+  const foundId = found.current?.id ?? null;
+  const press = useMemo(() => ({
+    peek: (task, element) => chipPress.current.peek(task, element),
+    menu: (task, event) => chipPress.current.menu(task, event),
+    shut: () => setPeeked(null),
+    found: foundId,
+  }), [foundId]);
+
+  const addLine = (day) => <QuickLine key={day} day={day} priorities={priorities} actions={{ createTask, deleteTask }} />;
 
   // Only once the answer is in, and only when nothing at all is on the day.
   const free = useMemo(() => {
@@ -580,6 +671,10 @@ export default function Calendar() {
         reconnect={reconnect}
         scopedCount={scopedCount}
         scopedEvents={scopedEvents}
+        scopedWhen={scopedWhen()}
+        matches={<SearchMatches found={found} onOpen={handleTaskClick} />}
+        hideUntagged={hideUntagged}
+        onHideUntaggedChange={handleHideUntaggedChange}
         search={search}
         setSearch={setSearch}
         showSearch={showSearch}
@@ -612,6 +707,7 @@ export default function Calendar() {
           all-day strip, makes it all-day; on a month cell, moves the date. */}
       <ChipActions.Provider value={nudge}>
       <ChosenBlock.Provider value={choice}>
+      <ChipPress.Provider value={press}>
       <div ref={bodyRef} {...swipe} className="relative flex flex-1 flex-col [touch-action:pan-y_pinch-zoom]">
         {view === "day" && (
           <DayView
@@ -628,6 +724,7 @@ export default function Calendar() {
             ready={tasksLoaded}
             carrying={Boolean(activeTask)}
             free={free}
+            addLine={addLine(toDateStr(anchorDate))}
           />
         )}
         {view === "week" && (
@@ -644,6 +741,7 @@ export default function Calendar() {
             onResizeEnd={handleResizeEnd}
             onResizeStart={handleResizeStart}
             count={weekDays}
+            weekends={weekends}
             ready={tasksLoaded}
             carrying={Boolean(activeTask)}
           />
@@ -658,6 +756,8 @@ export default function Calendar() {
             onDayEmptyClick={openDay}
             onOpenDay={openDay}
             onNewOn={(dateStr) => openNewTaskAt(dateStr, null)}
+            onChoose={(dateStr) => show("month", fromDateStr(dateStr))}
+            listFoot={addLine(toDateStr(anchorDate))}
           />
         )}
         {view === "year" && (
@@ -666,6 +766,7 @@ export default function Calendar() {
             tasks={filteredTasks}
             onDayClick={openDay}
             onMonthClick={(month) => show("month", month, { push: true })}
+            marked={found.current?.due_date}
           />
         )}
         {/* The edge a carried card is held at lights up before the page turns. */}
@@ -677,6 +778,7 @@ export default function Calendar() {
           />
         )}
       </div>
+      </ChipPress.Provider>
       </ChosenBlock.Provider>
       </ChipActions.Provider>
 
@@ -689,7 +791,8 @@ export default function Calendar() {
         <DragOverlay>
           {activeTask ? (
             <div
-              className="relative ring-2 ring-ink-900 dark:ring-ink-100 bg-surface-card shadow-lg rounded-md transition-[width] duration-150 ease-out origin-center"
+              // A little see-through, so what it is held over can be seen.
+              className="relative ring-2 ring-ink-900 dark:ring-ink-100 bg-surface-card opacity-80 shadow-lg rounded-md transition-[width] duration-150 ease-out origin-center"
               style={overlayWidth ? { width: overlayWidth } : undefined}
             >
               {copying && (
@@ -719,6 +822,21 @@ export default function Calendar() {
         document.body
         )}
       </DndContext>
+
+      <ChipCard
+        at={peeked && live(peeked.task) ? { task: live(peeked.task), box: peeked.box } : null}
+        onClose={shut}
+        onOpen={handleTaskClick}
+      />
+      {rowMenu.used && menuTask && (
+        <RowMenu
+          menu={rowMenu.menu}
+          task={live(menuTask) || menuTask}
+          done={(live(menuTask) || menuTask).status === "done"}
+          onOpen={handleTaskClick}
+          onToggle={() => handleToggleDone(live(menuTask) || menuTask)}
+        />
+      )}
 
       {/* Under the calendar, out of the way: the time zone, and — until a
           calendar is connected — where to connect one. That used to sit in

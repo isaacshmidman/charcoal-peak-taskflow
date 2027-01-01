@@ -47,7 +47,9 @@ import { useBackCloses } from "@/hooks/useBackCloses";
 import { useScrollMemory } from "@/hooks/useScrollMemory";
 import { useTagFilter } from "@/hooks/useTagFilter";
 import { noteTagOpened } from "@/lib/tag-order";
-import { TASK_VIEWS } from "@/lib/navigation";
+import { rememberTasksView, TASK_VIEWS } from "@/lib/navigation";
+import { markNewsSeen } from "@/lib/whats-new";
+import GoneLink from "@/components/GoneLink";
 import GoStrip from "@/components/nav/GoStrip";
 import { travel, wayFrom } from "@/lib/travel";
 
@@ -81,6 +83,10 @@ export default function Layout() {
   // A place opens at its top; going back comes to where it was left.
   useScrollMemory();
   useCampSeen(pathname, search);
+  // What's new has been looked at, however it was come to.
+  useEffect(() => {
+    if (pathname === "/Settings" && new URLSearchParams(search).get("section") === "whats-new") markNewsSeen();
+  }, [pathname, search]);
   // And the land slides past on the way there (lib/travel.js).
   const cameFrom = useRef(null);
   useLayoutEffect(() => {
@@ -88,6 +94,9 @@ export default function Layout() {
     cameFrom.current = pathname;
   }, [pathname]);
   const { items, defaultNav, tagsTo, showTags, way } = useNavItems();
+  // "Tasks" leads back to the list or the board, whichever this was. After
+  // useNavItems, so the links hear of it on the first page too.
+  useEffect(() => rememberTasksView(pathname), [pathname]);
   const mountain = way === "mountain";
   const counts = useNavCounts();
   const online = useOnlineStatus();
@@ -216,6 +225,7 @@ export default function Layout() {
       </AnimatePresence>
       {map && <Suspense fallback={null}><TrailMap onClose={foldMap} /></Suspense>}
       <DeleteToast />
+      <ErrorBoundary quiet resetKey={pathname}><GoneLink /></ErrorBoundary>
       <ErrorBoundary quiet resetKey={pathname}>
         <Suspense fallback={null}><TaskWindow /></Suspense>
       </ErrorBoundary>

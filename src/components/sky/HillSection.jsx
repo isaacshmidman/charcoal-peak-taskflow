@@ -58,7 +58,7 @@ const HillSection = forwardRef(function HillSection(
         homeSize={phone ? 0.95 : 1.25}
       />
       {doing && <Company doing={doing} on={on} seed={seed} height={height} width={phone ? 520 : 1440} spot={spot} size={phone ? 0.66 : 0.86} />}
-      <div className="lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-x-8">
+      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-8">
         <header className={cn("flex items-start justify-between gap-3 pb-1.5 lg:block", stickyName && "lg:sticky lg:top-[var(--stick-top,0px)] lg:self-start lg:pt-1")}>
           <div className={cn("min-w-0", beside && "flex items-start gap-2.5")}>
             <div className="min-w-0">

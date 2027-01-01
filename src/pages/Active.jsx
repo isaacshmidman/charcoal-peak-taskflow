@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback, useLayoutEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
@@ -7,38 +7,39 @@ import { useGrowingList } from "@/hooks/useGrowingList";
 import { useTaskActions } from "@/hooks/useTaskActions";
 import { useChoosing } from "@/hooks/useChoosing";
 import ChooseBar from "@/components/tasks/ChooseBar";
-import { useHeld } from "@/lib/held-rows";
+import { heldRow, useHeld } from "@/lib/held-rows";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { usePageSearch } from "@/hooks/usePageSearch";
 import { nothingMatches, searchLine, searchTasks, wasClose } from "@/lib/search-tasks";
 import { SearchEverything, SearchWords } from "@/components/search/Found";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
-import { Plus } from "lucide-react";
 import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
-import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
-import ExpeditionDoor from "@/components/climb/expedition/ExpeditionDoor";
 import { useTagFilter } from "@/hooks/useTagFilter";
 import { hasTag, isOverdue } from "@/lib/task-views";
 import { finishedThisWeek } from "@/lib/home-blocks";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import TrailPicture, { TrailBand } from "@/components/sky/TrailPicture";
 import EmptyScene from "@/components/sky/EmptyScene";
-import { compareTasks } from "@/lib/task-sort";
+import { compareTasks, orderWords } from "@/lib/task-sort";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
-import { TagMenu, CopyAsText } from "@/components/tasks/TagPageExtras";
+import { TagNotes, useTagMenu } from "@/components/tasks/TagPageExtras";
 import ListHeading from "@/components/tasks/ListHeading";
 import ListMenu from "@/components/tasks/ListMenu";
 import QuickLine from "@/components/tasks/QuickLine";
 import { headingKind, readFolded, sectionsOf, writeFolded } from "@/lib/task-headings";
 import { useWeekStart } from "@/lib/device-prefs";
 import { settingsPath } from "@/lib/settings-sections";
+import { taskPagePath } from "@/hooks/useTagFilter";
+import { useLightAdded } from "@/hooks/useLightAdded";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { isViewShown, placePath } from "@/lib/navigation";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
@@ -46,6 +47,9 @@ import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
 
 /** One empty list, the same one every time, so nothing downstream sees "new tasks" on each draw. */
 const NO_TASKS = [];
+
+/** By day, then what matters most. */
+const USUAL_ORDER = ["date_asc", "priority_asc"];
 
 export default function Active() {
   const navigate = useNavigate();
@@ -68,15 +72,21 @@ export default function Active() {
     try {
       const saved = localStorage.getItem("sorts_active");
       const parsed = saved ? JSON.parse(saved).filter(Boolean) : null;
-      return parsed?.length ? parsed : ["date_asc", "priority_asc"];
+      return parsed?.length ? parsed : USUAL_ORDER;
     } catch {
-      return ["date_asc", "priority_asc"];
+      return USUAL_ORDER;
     }
   });
 
   const handleSortsChange = (newSorts) => {
     setSorts(newSorts);
     localStorage.setItem("sorts_active", JSON.stringify(newSorts));
+  };
+  const ordered = orderWords(sorts, USUAL_ORDER);
+  const usualOrder = () => {
+    const was = sorts;
+    handleSortsChange(USUAL_ORDER);
+    showDeleteToast({ label: "Back to the usual order", onUndo: () => handleSortsChange(was) });
   };
 
   const actions = useTaskActions();
@@ -111,6 +121,7 @@ export default function Active() {
       return { id };
     }
     const created = await createTask(data);
+    formMade.current = created?.id ?? null;
     for (let i = 0; i < subtaskTitles.length; i++) {
       await createTask({ title: subtaskTitles[i], status: "todo", task_type: "one_time", parent_id: created.id, order: i });
     }
@@ -178,25 +189,38 @@ export default function Active() {
   const todayStart = useTodayStart();
   const kind = headingKind(sorts);
   const [folded, setFolded] = useState(readFolded);
-  const fold = (key) => setFolded((was) => {
+  const fold = useCallback((key) => setFolded((was) => {
     const next = new Set(was);
     if (!next.delete(key)) next.add(key);
     writeFolded(next);
     return next;
-  });
+  }), []);
+  const sections = useMemo(
+    () => (kind ? sectionsOf(activeTasks, kind, { today: todayStart, weekStartsOn: weekStart, priorities }) : []),
+    [activeTasks, kind, todayStart, weekStart, priorities],
+  );
   /** Headings and rows, in the order they are drawn. A search looks inside the folded ones too. */
   const items = useMemo(() => {
     if (!kind) return activeTasks.map((task) => ({ task }));
-    return sectionsOf(activeTasks, kind, { today: todayStart, weekStartsOn: weekStart, priorities }).flatMap((section) => {
+    return sections.flatMap((section) => {
       const closed = !search && folded.has(section.key);
       return [{ section, closed }, ...(closed ? [] : section.tasks.map((task) => ({ task })))];
     });
-  }, [activeTasks, kind, todayStart, weekStart, priorities, folded, search]);
+  }, [activeTasks, kind, sections, folded, search]);
   /** The rows there are to see: what "All" and a Shift-press mean. */
   const inSight = useMemo(() => items.flatMap((item) => (item.task ? [item.task] : [])), [items]);
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(items);
   const picked = useChoosing(inSight);
+  // One just added is lit where it lands; a folded heading over it opens.
+  const drawn = useMemo(() => items.map((item) => item.task), [items]);
+  const openOver = useCallback((id) => {
+    const over = sections.find((section) => section.tasks.some((task) => task.id === id));
+    if (over && folded.has(over.key)) fold(over.key);
+  }, [sections, folded, fold]);
+  const added = useLightAdded(drawn, list.reach, openOver);
+  /** The task the form made, to be lit once the form is out of the way. */
+  const formMade = useRef(null);
   /** The day a heading's plus was pressed for ("" is none), or null. */
   const [newDay, setNewDay] = useState(null);
   // Everything open that a hidden calendar keeps off this page.
@@ -205,28 +229,80 @@ export default function Active() {
     [topLevelTasks, hiddenCalendars, tag],
   );
 
+  // What is said is counted from the tasks as saved, so it changes at the
+  // tick, with the count in the bar.
+  const saved = tasksQuery.data || NO_TASKS;
+  const wearing = saved.filter((t) => !t.parent_id && !hiddenCalendars.has(calendarKeyForTask(t)) && (!tag || hasTag(t, tag)));
+  const openCount = search.trim() ? activeTasks.filter((t) => !heldRow(t.id)).length : wearing.filter((t) => t.status !== "done").length;
+  const finished = wearing.filter((t) => t.status === "done").length;
+  const tagMenu = useTagMenu(tag);
+  const back = () => {
+    // The first page of a visit has nothing behind it.
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(placePath("/Active"));
+  };
+
+  // The headings stop under the page's top, however tall it is.
+  const page = useRef(null);
+  useLayoutEffect(() => {
+    const head = page.current?.querySelector(".ds-page-head");
+    if (!head || typeof ResizeObserver === "undefined") return undefined;
+    const size = new ResizeObserver(() => page.current?.style.setProperty("--stick-top", `calc(var(--header-height) + ${head.offsetHeight}px)`));
+    size.observe(head);
+    return () => size.disconnect();
+  }, []);
+
   // The picture beside the list: the way up, and how much is behind you.
   const doneThisWeek = useMemo(() => finishedThisWeek(tasks, todayStart, hiddenCalendars).length, [tasks, todayStart, hiddenCalendars]);
 
   let row = -1;
   return (
-    <div className={cn("space-y-5", picked.active && "pb-52 sm:pb-24")}>
+    <div ref={page} className={cn("space-y-5", picked.active && "pb-52 sm:pb-24")}>
       {/* Header */}
       <PageHeader
         title={tag || "Tasks"}
         sub={isLoading ? NO_COUNT_YET
-          : search.trim() ? searchLine({ words: search, found: activeTasks.length, all: open.length, close: wasClose(activeTasks, tasks, search) })
-          : <>{activeTasks.length} task{activeTasks.length !== 1 ? "s" : ""}{tag ? " with this tag" : ""}</>}
-        back={tag ? () => navigate("/Active") : undefined}
-        backLabel="All tasks"
-        titleAfter={tag ? <TagMenu key={tag} tag={tag} /> : undefined}
+          : (
+            <>
+              {search.trim() ? searchLine({ words: search, found: openCount, all: open.length, close: wasClose(activeTasks, tasks, search) })
+                : !tag ? <>{openCount} task{openCount !== 1 ? "s" : ""}</>
+                  : (
+                    <>
+                      {openCount} open
+                      {finished > 0 && (
+                        <>, {isViewShown("/Completed") ? <Link to={taskPagePath("/Completed", tag)} className="rounded underline underline-offset-2 hover:text-ink-900 dark:hover:text-ink-50">{finished} done</Link> : `${finished} done`}</>
+                      )}
+                    </>
+                  )}
+              {ordered && !search.trim() && (
+                <>
+                  {" · "}
+                  <button type="button" className="rounded underline underline-offset-2 hover:text-ink-900 dark:hover:text-ink-50" aria-label={`Sorted ${ordered}. Back to the usual order`} title="Back to the usual order" onClick={usualOrder}>
+                    {ordered}
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        back={tag ? back : undefined}
+        backLabel="Back"
         band={isLoading || activeTasks.length ? <TrailBand /> : undefined}
-        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" />{tag && <ExpeditionDoor tag={tag} />}{tag && <CopyAsText tasks={activeTasks} />}</div>}
+        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" /></div>}
       >
         <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search tasks" />
-        <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="active" />
-        <ListMenu onChoose={picked.start} empty={!inSight.length} />
+        <ListMenu
+          tasks={activeTasks}
+          empty={!inSight.length}
+          onChoose={picked.start}
+          sorts={sorts}
+          usual={USUAL_ORDER}
+          onSortsChange={handleSortsChange}
+          page="active"
+          lead={tagMenu.lead}
+          tail={tagMenu.tail}
+        />
       </PageHeader>
+      {tagMenu.dialog}
 
       {/* Active tasks */}
       {isLoading ? (
@@ -252,8 +328,9 @@ export default function Active() {
           </EmptyScene>
         )
       ) : (
-        <div className={cn("ds-list max-lg:!mt-0 max-lg:!border-t-0", kind && "!border-t-0")}>
-          <SearchWords words={search}><RowPresence mode="popLayout">
+        // Clipped, not hidden, under headings: hidden would stop them staying at the top.
+        <div className={cn("ds-list max-lg:!mt-0 max-lg:!border-t-0", kind && "!overflow-clip !border-t-0 [&_[data-row-id]]:scroll-mt-[calc(var(--stick-top,var(--header-height))+2.5rem)]")}>
+          <SearchWords words={search}><RowPresence>
             {list.shown.map(({ section, closed, task }) => {
               if (section) {
                 const { key, label, day, tasks: under } = section;
@@ -261,9 +338,11 @@ export default function Active() {
                   <ListHeading
                     key={`heading-${key}`}
                     label={label}
-                    count={under.length}
+                    // A just-ticked row is still there, and no longer counted.
+                    count={under.filter((each) => !heldRow(each.id)).length}
                     folded={closed}
-                    onFold={() => fold(key)}
+                    // While searching, all are open, and stay as they were left.
+                    onFold={search ? undefined : () => fold(key)}
                     onAdd={day === undefined ? undefined : () => { setNewDay(day); setEditingTask(null); setShowForm(true); }}
                     addLabel={day ? `Add a task for ${label.toLowerCase()}` : "Add a task with no date"}
                   />
@@ -287,6 +366,9 @@ export default function Active() {
                   hideMenu
                   {...picked.rowProps(task)}
                   trail={row}
+                  // Under Today or Tomorrow the heading says the day (TaskCard leaves only those out).
+                  dayKnown={kind === "date"}
+                  hideTag={tag || undefined}
                 />
               );
             })}
@@ -295,7 +377,9 @@ export default function Active() {
         </div>
       )}
 
-      {!isLoading && !search && !picked.active && <QuickLine actions={actions} priorities={priorities} tags={tag ? [tag] : undefined} />}
+      {!isLoading && !search && !picked.active && <QuickLine actions={actions} priorities={priorities} tags={tag ? [tag] : undefined} onAdded={added} />}
+
+      {tag && !isLoading && !search && !picked.active && <TagNotes key={tag} tag={tag} />}
 
       {hiddenCount > 0 && !isLoading && (
         <p className="text-sm text-ink-500 dark:text-ink-400">
@@ -308,7 +392,14 @@ export default function Active() {
 
       <TaskForm
         open={showForm}
-        onOpenChange={(o) => { setShowForm(o); if (!o) { setEditingTask(null); setNewDay(null); } }}
+        onOpenChange={(o) => {
+          setShowForm(o);
+          if (o) return;
+          setEditingTask(null);
+          setNewDay(null);
+          added(formMade.current);
+          formMade.current = null;
+        }}
         task={editingTask}
         // A task made on a tag's page wears the tag; one made from a heading has its day.
         initialDraft={tag || newDay !== null ? { ...(tag && { tags: [tag] }), ...(newDay !== null && { due_date: newDay }) } : undefined}

@@ -5,6 +5,9 @@
  * tall enough to hold that: its data may still be arriving, and a long
  * list draws more of itself only as its end comes near
  * (hooks/useGrowingList.js).
+ *
+ * A new day starts at the top: yesterday's places are forgotten, and a
+ * page left open overnight goes to its top when it is next looked at.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
@@ -14,15 +17,38 @@ const KEPT = "zephyrly:scroll";
 const PATIENCE_MS = 5000;
 /** Any of these and the person has taken over. */
 const THEIRS = ["wheel", "touchstart", "pointerdown", "keydown"];
+/** Back sooner than this, someone working past midnight has only glanced away. */
+const AWAY_MS = 60 * 60 * 1000;
+
+const today = () => new Date().toDateString();
 
 /** @returns {Record<string, number>} */
 function read() {
   try {
-    return JSON.parse(window.sessionStorage.getItem(KEPT) || "{}") || {};
+    const kept = JSON.parse(window.sessionStorage.getItem(KEPT) || "{}") || {};
+    return kept.day === today() ? kept.places : {};
   } catch {
     return {};
   }
 }
+
+/** The page and the lists that scroll inside it (a board's column, the notes) go to their top. */
+function toTheTop() {
+  window.scrollTo(0, 0);
+  const lists = new Set(document.querySelectorAll('#page [data-testid="note-list"]'));
+  document.querySelectorAll("#page [data-row-id]").forEach((row) => {
+    for (let el = row.parentElement; el && el.id !== "page"; el = el.parentElement) {
+      if (el.scrollTop > 0) lists.add(el);
+    }
+  });
+  lists.forEach((list) => { list.scrollTop = 0; });
+}
+
+/** Writing something, or with a window open: where they are is where they want to be. */
+const busy = () => {
+  const on = /** @type {HTMLElement | null} */ (document.activeElement);
+  return !!on?.matches("input, textarea, [contenteditable='true']") || !!document.querySelector('[role="dialog"][data-state="open"]');
+};
 
 export function useScrollMemory() {
   const { key, pathname, state } = useLocation();
@@ -42,15 +68,33 @@ export function useScrollMemory() {
     };
     const keep = () => {
       try {
-        window.sessionStorage.setItem(KEPT, JSON.stringify(places.current));
+        window.sessionStorage.setItem(KEPT, JSON.stringify({ day: today(), places: places.current }));
       } catch { /* it lasts until the page is reloaded */ }
     };
+    // When the page was last looked away from, to know a new day's first look.
+    /** @type {{ day: string, at: number } | null} */
+    let left = null;
+    const away = () => { left ||= { day: today(), at: Date.now() }; };
+    const back = () => {
+      const since = left;
+      left = null;
+      if (!since || since.day === today() || Date.now() - since.at < AWAY_MS) return;
+      places.current = {};
+      if (!busy()) toTheTop();
+    };
+    const seen = () => (document.visibilityState === "hidden" ? away() : back());
     window.addEventListener("scroll", note, { passive: true });
     window.addEventListener("pagehide", keep);
+    window.addEventListener("blur", away);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", seen);
     return () => {
       window.history.scrollRestoration = was;
       window.removeEventListener("scroll", note);
       window.removeEventListener("pagehide", keep);
+      window.removeEventListener("blur", away);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", seen);
     };
   }, []);
 

@@ -11,6 +11,7 @@ import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { isOnline } from "@/lib/offlineCache";
 import { isBlankNote } from "@/lib/note-list";
 import { blankIds, notBlank } from "@/lib/blank-notes";
+import { asBorn } from "@/lib/born-tags";
 
 /** @param {string | null} openId @param {boolean} ready  the list is here */
 export function useDiscardBlankNotes(openId, ready) {
@@ -25,12 +26,12 @@ export function useDiscardBlankNotes(openId, ready) {
     if (!blankIds().includes(id)) return;
     const note = /** @type {any[]} */ (queryClient.getQueryData(["notes"]) || []).find((n) => n.id === id);
     notBlank(id);
-    if (!isBlankNote(note)) return;
+    if (!isBlankNote(asBorn(note))) return;
     // It may have been written in from somewhere else since: ask first.
     if (isOnline() && !id.startsWith("offline_")) {
       try {
         const fresh = await apiClient.entities.Note.get(id);
-        if (!isBlankNote(fresh)) return;
+        if (!isBlankNote(asBorn(fresh))) return;
       } catch {
         return;
       }

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "./fetch";
+import { countFetch, fetchesOn, findsFor, isQuick, notToday, sendAway, sentEnough, setNotToday } from "./fetch";
 
 const todayStart = new Date(2026, 11, 16);
 const priorities = [{ id: "high", name: "High", order: 1 }, { id: "low", name: "Low", order: 2 }];
@@ -73,5 +73,19 @@ describe("sent away", () => {
     // A new day starts the count again.
     sendAway("2026-12-17", "a");
     expect(sentEnough("2026-12-17").size).toBe(0);
+  });
+});
+
+describe("what waits on somebody, and how often it has been", () => {
+  it("is never brought, however the tag is typed", () => {
+    expect(order([task("a", { tags: ["Waiting"] }), task("b", { tags: ["home"] })])).toEqual(["b"]);
+  });
+
+  it("counts the fetches of one day", () => {
+    localStorage.clear();
+    countFetch("2026-12-16");
+    countFetch("2026-12-16");
+    expect(fetchesOn("2026-12-16")).toBe(2);
+    expect(fetchesOn("2026-12-17")).toBe(0);
   });
 });

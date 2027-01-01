@@ -40,4 +40,18 @@ describe("the sign-in page", () => {
     fireEvent.click(screen.getByTestId("login-submit"));
     expect(password.type).toBe("password");
   });
+
+  it("keeps a wrong password, selected, so one key replaces it", async () => {
+    server.signIn = vi.fn(async () => { throw new Error("Wrong email or password."); });
+    show();
+    const password = screen.getByTestId("login-password");
+    fireEvent.change(screen.getByTestId("login-email"), { target: { value: "a@b.co" } });
+    fireEvent.change(password, { target: { value: "wrong" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("login-submit")); });
+    screen.getByText("Wrong email or password.");
+    expect(password.value).toBe("wrong");
+    expect(document.activeElement).toBe(password);
+    expect([password.selectionStart, password.selectionEnd]).toEqual([0, 5]);
+    expect(screen.getByTestId("login-submit").disabled).toBe(false);
+  });
 });

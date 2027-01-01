@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import TaskForm from "./index";
@@ -44,6 +44,15 @@ function Page({ task = null, onSubmit, draft = null, parts = [] }) {
 }
 
 const title = () => /** @type {HTMLTextAreaElement} */ (screen.getByTestId("task-form-title"));
+/** What the line under the title says it has read. */
+const understood = () => within(screen.getByTestId("title-understood")).getAllByRole("button")
+  .map((b) => b.querySelector("span[dir]")?.textContent);
+/** "yyyy-MM-dd", `n` days from today. */
+const day = (/** @type {number} */ n) => {
+  const d = new Date(Date.now());
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const type = (/** @type {string} */ text) => fireEvent.change(title(), { target: { value: text, selectionStart: text.length } });
 const press = (/** @type {string} */ testid) => fireEvent.click(screen.getByTestId(testid));
 const wait = (ms = 500) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -52,6 +61,28 @@ beforeEach(() => { toasts.mockClear(); update.mockClear(); asked.mockClear(); cr
 afterEach(() => vi.useRealTimers());
 
 describe("editing a task", () => {
+  it("offers only Close until something is changed", () => {
+    render(<Page task={stored} onSubmit={vi.fn()} />);
+    expect(screen.getByTestId("task-form-close").textContent).toBe("Close");
+    expect(screen.queryByTestId("task-form-submit")).toBeNull();
+    expect(screen.queryByTestId("task-form-cancel")).toBeNull();
+    type("Buy oat milk");
+    expect(screen.getByTestId("task-form-submit").textContent).toBe("Save changes");
+    // Changed back, the buttons stay where they are.
+    type("Buy milk");
+    expect(screen.getByTestId("task-form-cancel")).toBeTruthy();
+  });
+
+  it("never dates a task by its words unasked", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "t1" }));
+    render(<Page task={stored} onSubmit={onSubmit} />);
+    type("Buy milk tomorrow 5pm");
+    await wait();
+    expect(screen.queryByTestId("title-understood")).toBeNull();
+    expect(screen.getByTestId("title-offer")).toBeTruthy();
+    expect(onSubmit.mock.calls.map((c) => c[0])).toEqual([{ title: "Buy milk tomorrow 5pm" }]);
+  });
+
   it("saves a task that has no date, and says so", async () => {
     const onSubmit = vi.fn(async () => ({ id: "t1" }));
     render(<Page task={stored} onSubmit={onSubmit} />);
@@ -106,17 +137,76 @@ describe("a new task", () => {
     await waitFor(() => expect(title().value).toBe("Call mum"));
   });
 
-  it("offers the day in the words and takes it only when asked", async () => {
+  it("reads the day and time as they are typed, and takes the words out only when made", async () => {
     const onSubmit = vi.fn(async () => ({ id: "n1" }));
     render(<Page onSubmit={onSubmit} />);
     type("call mum tomorrow 5pm");
-    expect(screen.getByTestId("title-offer").textContent).toMatch(/at 5:00 PM$/);
+    expect(understood()).toEqual([expect.any(String), "5:00 PM"]);
+    const hills = screen.getByTestId("when-band");
+    expect(within(hills).getByRole("button", { name: /^Tomorrow/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByText("from the title")).toHaveLength(2);
     expect(title().value).toBe("call mum tomorrow 5pm");
-    fireEvent.keyDown(title(), { key: "Tab" });
-    expect(title().value).toBe("call mum");
     press("task-form-submit");
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum", task_time: "5:00PM", task_end_time: "6:00PM" });
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum", due_date: day(1), task_time: "5:00PM", task_end_time: "6:00PM" });
+  });
+
+  it("leaves a day chosen by hand, and the words that named another one", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("call mum tomorrow 5pm");
+    fireEvent.click(within(screen.getByTestId("when-band")).getByRole("button", { name: /^Today/ }));
+    expect(understood()).toEqual(["5:00 PM"]);
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum tomorrow", due_date: day(0), task_time: "5:00PM" });
+  });
+
+  it("turns a pressed piece back into plain words, and doesn't read it again", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("call mum tomorrow");
+    fireEvent.click(within(screen.getByTestId("title-understood")).getByRole("button"));
+    expect(screen.queryByTestId("title-understood")).toBeNull();
+    type("call mum about tomorrow");
+    expect(screen.queryByTestId("title-understood")).toBeNull();
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum about tomorrow", due_date: day(0) });
+  });
+
+  it("puts a pressed tag back where it was, and a space after it doesn't take it again", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("Sweep #yard");
+    type("Sweep #yard ");
+    expect(title().value).toBe("Sweep ");
+    expect(understood()).toEqual(["#yard"]);
+    fireEvent.click(within(screen.getByTestId("title-understood")).getByRole("button"));
+    expect(title().value).toBe("Sweep #yard");
+    type("Sweep #yard ");
+    expect(title().value).toBe("Sweep #yard ");
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "Sweep #yard ", tags: [] });
+  });
+
+  it("keeps what it read while a tag is being typed", () => {
+    render(<Page onSubmit={vi.fn()} />);
+    type("call mum tomorrow 5pm #");
+    expect(understood()).toEqual([expect.any(String), "5:00 PM"]);
+  });
+
+  it("only offers the words' day when the form was opened on a day", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} draft={{ due_date: "2027-03-02" }} />);
+    type("call mum tomorrow");
+    expect(screen.queryByTestId("title-understood")).toBeNull();
+    expect(screen.getByTestId("title-offer")).toBeTruthy();
+    press("title-offer");
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum", due_date: day(1) });
   });
 
   it("Shift Enter creates it and leaves a fresh form with the same day and tags", async () => {
@@ -157,8 +247,9 @@ describe("a finished task", () => {
   it("shows its box ticked, when it was finished and when it was added", () => {
     render(<Page task={done} onSubmit={vi.fn()} />);
     expect(screen.getByRole("checkbox", { name: "Mark not done" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/^Finished Mar 5/)).toBeTruthy();
-    expect(screen.getByText(/^Added Mar 1/)).toBeTruthy();
+    // Both in one line.
+    expect(screen.getByRole("button", { name: /^finished Mar 5/ }).parentElement?.textContent).toMatch(/^Added Mar 1.*, finished Mar 5/);
+    expect(screen.getAllByText(/Added Mar 1/)).toHaveLength(1);
   });
 
   it("its copy starts open and dated today, with its parts", async () => {
@@ -197,12 +288,11 @@ describe("the parts of a new task", () => {
 });
 
 describe("words read from a new task's title", () => {
-  it("offers every weekday, and sets the repeat when taken", async () => {
+  it("reads every weekday, and sets the repeat", async () => {
     const onSubmit = vi.fn(async () => ({ id: "made" }));
     render(<Page onSubmit={onSubmit} />);
     type("Stand up every weekday at 9am");
-    expect(screen.getByTestId("title-offer").textContent).toBe("Every weekday at 9:00 AM");
-    press("title-offer");
+    expect(understood()).toEqual(["9:00 AM", "Every weekday"]);
     press("task-form-submit");
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     const [data] = /** @type {any} */ (onSubmit.mock.calls[0]);

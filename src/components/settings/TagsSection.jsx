@@ -34,6 +34,12 @@ import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
 import { cn } from "@/lib/utils";
 import { SettingsSection, settingsHint } from "./parts";
 
+/** "3 open, 1 note": what wears a tag, leaving out what none do. */
+function tally({ open, done, notes }) {
+  const parts = [open && `${open} open`, done && `${done} finished`, notes && `${notes} note${notes === 1 ? "" : "s"}`];
+  return parts.filter(Boolean).join(", ") || "Not used";
+}
+
 /** More tags than this and a box to narrow them appears. */
 const FILTER_OVER = 12;
 
@@ -86,7 +92,7 @@ function TagRow({ name, count, editing, marked, busy, onEdit, onCancel, onRename
       <Tag className="h-3.5 w-3.5 shrink-0 text-ink-400 dark:text-ink-500" />
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-medium text-ink-900 dark:text-ink-100">{name}</span>
-        <span className="block text-[13px] text-ink-500 dark:text-ink-400">{count.open} open, {count.done} finished</span>
+        <span className="block text-[13px] text-ink-500 dark:text-ink-400">{tally(count)}</span>
       </span>
       <Button aria-label={`Rename tag ${name}`} title="Rename" size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-ink-500 dark:text-ink-400" disabled={busy} onClick={onEdit}>
         <Pencil className="h-3.5 w-3.5" />
@@ -119,9 +125,9 @@ export default function TagsSection() {
 
   const counts = useMemo(() => {
     const byName = new Map();
-    const of = (name) => byName.get(name) || byName.set(name, { open: 0, done: 0 }).get(name);
+    const of = (name) => byName.get(name) || byName.set(name, { open: 0, done: 0, notes: 0 }).get(name);
     for (const tag of savedTags) if (tag.name) of(tag.name);
-    for (const note of notes) for (const name of note.tags || []) of(name);
+    for (const note of notes) for (const name of note.tags || []) of(name).notes += 1;
     for (const task of tasks) for (const name of task.tags || []) of(name)[task.status === "done" ? "done" : "open"] += 1;
     return byName;
   }, [savedTags, tasks, notes]);

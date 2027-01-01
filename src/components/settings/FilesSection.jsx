@@ -28,6 +28,9 @@ import { settingsHint, settingsLabel } from "./parts";
 import { cn } from "@/lib/utils";
 import AttachmentLightbox from "@/components/tasks/AttachmentLightbox.jsx";
 
+/** Said wherever files are listed, or would be. */
+const PRIVATE = "Only you can open these.";
+
 function formatSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1000) return `${bytes} B`;
@@ -142,6 +145,7 @@ export default function FilesSection() {
         <Paperclip className="h-8 w-8 text-ink-400 dark:text-ink-500" />
         <p className="text-base font-medium text-ink-900 dark:text-ink-100">No files yet</p>
         <p className="text-sm text-ink-500 dark:text-ink-400">Open a task and press “Add files”.</p>
+        <p className="text-sm text-ink-500 dark:text-ink-400">{PRIVATE}</p>
       </div>
     );
   }
@@ -165,6 +169,8 @@ export default function FilesSection() {
           />
         ) : null}
       </div>
+
+      <p className={settingsHint}>{PRIVATE}</p>
 
       {error ? (
         <p className="text-xs text-amber-600 dark:text-amber-300">

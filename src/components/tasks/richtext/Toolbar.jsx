@@ -343,9 +343,12 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
   };
   const closeMore = (fn) => pick(setMoreOpen, fn);
 
-  // The counter turns warm and counts down in the last tenth, where asked.
+  // A note's room is large: where asked (`sayLeft`), nothing is counted until
+  // four fifths of it is used, and then it is what is left, warm near the end.
+  // Once full, the note says so itself (notes/NoteCanvas.jsx).
+  const showLeft = sayLeft && words >= wordLimit * 0.8 && words < wordLimit;
   const nearlyFull = sayLeft && words >= wordLimit * 0.9;
-  const counter = (
+  const counter = (!sayLeft || showLeft) && (
     <span
       data-testid="richtext-words"
       data-print-hide
@@ -355,7 +358,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
           : words >= wordLimit ? "text-red-500 dark:text-red-400 font-semibold" : "text-ink-400 dark:text-ink-500"
       )}
     >
-      {nearlyFull ? `${Math.max(0, wordLimit - words).toLocaleString()} words left` : `${words}/${wordLimit}`}
+      {showLeft ? `${Math.max(0, wordLimit - words).toLocaleString()} words left` : `${words}/${wordLimit}`}
     </span>
   );
 
@@ -456,7 +459,7 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
     const heading = "px-1 pb-1 pt-3 text-[11px] font-medium text-ink-500 dark:text-ink-400";
     return (
       <div className="px-2 py-1">
-        {nearlyFull && <p className="text-right">{counter}</p>}
+        {showLeft && <p className="text-right">{counter}</p>}
         <div className="flex items-center justify-between" data-testid="richtext-toolbar-row">
           <Picker big icon={Heading} title="Text style" testid="richtext-style" open={styleOpen} setOpen={setStyleOpen} onOpenChange={anyPickerOpen}>
             {styleMenu}

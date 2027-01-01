@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import NoteSidebar from "./NoteSidebar";
 import { useChoosing } from "@/hooks/useChoosing";
+import { rowKey } from "@/lib/row-keys";
 import { MemoryRouter } from "react-router-dom";
 
 const note = (id, over = {}) => ({ id, title: id, content_text: "", schedule_json: "", tags: [], updated_date: "2026-12-01T00:00:00Z", created_date: "2026-12-01T00:00:00Z", ...over });
@@ -66,5 +67,56 @@ describe("the list of notes", () => {
     expect(screen.queryByTestId("note-total")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Write the first page" }));
     expect(onWrite).toHaveBeenCalledOnce();
+  });
+
+  it("goes down the list by the keys tasks have: j, Shift X, the menu and Delete", () => {
+    vi.useFakeTimers();
+    const onDelete = vi.fn();
+    show({ onDelete });
+    const press = (key) => act(() => { expect(rowKey(key)).toBe(true); });
+    press("j");
+    expect(document.activeElement).toBe(row("one"));
+    press("j");
+    expect(document.activeElement).toBe(row("two"));
+    press("ArrowUp");
+    expect(document.activeElement).toBe(row("one"));
+    press(".");
+    expect(screen.getAllByRole("menuitem")[0].textContent).toBe("Open");
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    act(() => { vi.runAllTimers(); });
+    act(() => { row("two").focus(); });
+    press("j");
+    press("Delete");
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: "three" }));
+    press("X");
+    expect(chosen()).toBe("three");
+    vi.useRealTimers();
+  });
+
+  it("takes no keys while it is put away", () => {
+    show({ shown: false });
+    expect(rowKey("j")).toBe(false);
+  });
+
+  it("stands under headings that fold, and a search looks inside them", () => {
+    const sections = [{ key: "Pinned", label: "Pinned", notes: [some[0]] }, { key: "Today", label: "Today", notes: some.slice(1) }];
+    const onFold = vi.fn();
+    const view = show({ sections, folded: new Set(["Today"]), onFold });
+    expect(screen.queryByTestId("note-row-two")).toBeNull();
+    const heading = screen.getByRole("button", { name: /Today/ });
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(heading);
+    expect(onFold).toHaveBeenCalledWith("Today");
+    view.unmount();
+    show({ sections, folded: new Set(["Today"]), search: "two" });
+    expect(screen.getByTestId("note-row-two")).toBeTruthy();
+  });
+
+  it("names a note without a title by its first words, and a tag shown is pressed away", () => {
+    const onShowAll = vi.fn();
+    show({ notes: [note("x", { title: "", content_text: "Call the hut" })], show: "tag:trip", onShowAll });
+    expect(row("x").textContent).toContain("Call the hut");
+    fireEvent.click(screen.getByRole("button", { name: "Only notes tagged trip. Show all notes" }));
+    expect(onShowAll).toHaveBeenCalled();
   });
 });

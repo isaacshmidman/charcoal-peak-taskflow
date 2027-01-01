@@ -26,6 +26,7 @@
  *     onRetry?: () => void,       — only meaningful when uploadError set
  *     onPreview?: (a: any) => void,
  *     onDelete?: () => void,
+ *     lit?: boolean,              — pointed out: the file just picked again
  *   }} props
  */
 import { useEffect, useState } from "react";
@@ -54,6 +55,9 @@ export function iconForFile(filename, mimeType) {
   return ICON_BY_EXTENSION[ext] || (type.startsWith("text/") ? FileText : FileIcon);
 }
 
+/** "audio" or "video" for what the viewer can play, or null. @param {{ mime_type?: string } | null | undefined} file */
+export const mediaKind = (file) => /** @type {"audio" | "video" | null} */ (/^(audio|video)\//i.exec(file?.mime_type || "")?.[1]?.toLowerCase() || null);
+
 /** "1234567" → "1.2 MB" using SI units (matches the Settings → Storage page). */
 function formatSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
@@ -73,6 +77,7 @@ export default function AttachmentChip({
   onRetry,
   onPreview,
   onDelete,
+  lit,
 }) {
   // For a queued local file (no attachment id yet), make an object URL
   // so we can show a preview before the upload completes.
@@ -123,12 +128,13 @@ export default function AttachmentChip({
   const barWidth = typeof progress === "number" ? `${progress}%` : "15%";
 
   return (
-    <div className={cn(
+    <div data-lit={lit || undefined} className={cn(
       // min-w-0 + w-full so a long unbroken filename truncates inside the
       // chip instead of forcing the chip (and the whole TaskForm dialog)
       // to grow horizontally. relative + overflow-hidden so the progress
       // bar can pin to the bottom edge inside the rounded corners.
       "relative overflow-hidden flex items-center gap-2.5 w-full min-w-0 bg-white dark:bg-night-sunken border border-ink-200 dark:border-night-line-strong rounded-lg px-2.5 py-2 group/att",
+      "transition-colors duration-500 motion-reduce:transition-none data-[lit]:border-ink-900 data-[lit]:bg-selected dark:data-[lit]:border-ink-100",
       uploadError && "border-red-300 dark:border-red-900"
     )}>
       {/* Thumbnail or icon */}
@@ -162,12 +168,12 @@ export default function AttachmentChip({
       {/* Filename + size or status */}
       <div className="flex-1 min-w-0">
         {attachment?.id ? (
-          isImage ? (
+          isImage || mediaKind(attachment) ? (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); if (onPreview) onPreview(attachment); }}
               className="block w-full text-left text-sm font-medium text-ink-900 dark:text-ink-100 hover:underline truncate"
-              title={`Preview ${filename}`}
+              title={`${mediaKind(attachment) ? "Play" : "Preview"} ${filename}`}
             >
               {filename}
             </button>

@@ -4,7 +4,7 @@
  * a new task closed before it was saved (for "Bring it back"), and which
  * copy should open with its title selected.
  */
-/** @typedef {{ form: Record<string, any>, files: any[] }} Draft */
+/** @typedef {{ form: Record<string, any>, files: any[], read?: any }} Draft  `read`: what was understood from its title */
 
 /** @type {{ key: string, draft: Draft } | null} */
 let kept = null;

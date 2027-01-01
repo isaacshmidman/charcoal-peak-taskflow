@@ -272,8 +272,8 @@ test("on a phone, choosing Notes in the nav goes back from a note to the list", 
   await page.getByTestId("note-row-note-1").click();
   await expect(page.getByTestId("note-back")).toBeVisible();
 
-  // Notes is the fourth place, so on a phone it sits under More.
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  // Notes is the fourth place, so on a phone it sits under More, which wears its name.
+  await page.getByRole("button", { name: "Notes, and more", exact: true }).click();
   await page.getByRole("link", { name: "Notes", exact: true }).filter({ visible: true }).click();
   await expect(page.getByTestId("note-row-note-1")).toBeVisible();
   await expect(page.getByTestId("note-back")).toBeHidden();
@@ -368,7 +368,7 @@ test("switching Schedule off shows the note's text again, untouched", async ({ p
   await expect(editorBody(page)).toContainText("Pack the tent");
   const toggle = page.getByRole("switch", { name: "Schedule builder" });
   await toggle.click();
-  await expect(page.getByText("This note’s text is kept. Turn Schedule off to see it.")).toBeVisible();
+  await expect(page.getByText("This note’s text is kept. Press the clock to see it.")).toBeVisible();
   await toggle.click();
   await expect(editorBody(page)).toContainText("Pack the tent");
   await expect(slots(page)).toHaveCount(0);

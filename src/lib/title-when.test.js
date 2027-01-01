@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWhen } from "./title-when";
+import { parseWhen, readWhen } from "./title-when";
 
 // Thursday, Dec 17, 2026.
 const today = new Date(2026, 11, 17, 10, 0);
@@ -61,5 +61,13 @@ describe("every weekday at the end of a title", () => {
     expect(read("every weekday")).toBeNull();
     expect(read("water plants every friday")).toBeNull();
     expect(read("call mum friday")).not.toHaveProperty("repeat");
+  });
+});
+
+describe("the words each part was read from", () => {
+  it("are given in the title's order, so any can be left as words", () => {
+    const parts = readWhen("call mum tomorrow at 5pm", new Date(2026, 11, 16));
+    expect(parts?.title).toBe("call mum");
+    expect(parts?.pieces).toEqual([{ kind: "date", words: "tomorrow" }, { kind: "time", words: "at 5pm" }]);
   });
 });

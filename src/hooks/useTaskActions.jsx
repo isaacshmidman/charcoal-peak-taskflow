@@ -2,7 +2,8 @@
 /**
  * @file Everything a row can do to a task, in one place for every page: tick,
  * untick, move or clear its date, skip a repeat, delete. Each says what it
- * did and offers an Undo that puts back exactly what was there.
+ * did and offers an Undo that puts back exactly what was there, and lights
+ * the row it put back (lib/light-row.js).
  *
  *   const actions = useTaskActions();
  *   actions.toggleDone(task);
@@ -10,6 +11,8 @@
  *   actions.remove(task);        // asks first about a repeating task
  *   actions.addPart(task, title);  // or several titles at once, with Undo
  *   actions.copy(task);          // and .makeOwn(part): a part into a task
+ *   actions.copyText(task);      // its title, day and parts, to the clipboard
+ *   actions.followUp(task);      // the same again, a week from today
  *   actions.many.done(tasks);    // and .date(tasks, day), .remove(tasks),
  *                                // .tag(tasks, name), .later(tasks) (an hour)
  *   actions.setTime(task, day, minutes);
@@ -32,10 +35,20 @@ import { minutesToTaskTime, parseTaskTime } from "@/lib/sort-helpers";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { feelDone } from "@/lib/done-feel";
 import { openTask } from "@/lib/task-window";
+import { lightRow } from "@/lib/light-row";
+import { followUp } from "@/lib/follow-up";
+import { tasksAsText } from "@/lib/tasks-as-text";
 
 const quoted = (task) => `“${truncateToastTitle(task.title || "Untitled")}”`;
 const repeats = (task) => task.task_type === "recurring" && !!task.recurrence && task.recurrence !== "none" && !task.parent_id;
 const counted = (n, word = "task") => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Taken back, the row says where it is. The change is drawn at once, so this doesn't wait for the saving. */
+const lit = (ids, undo) => () => {
+  const undone = undo();
+  lightRow(ids);
+  return undone;
+};
 
 /** An Undo can be asked for twice (the button, then z); it happens once. */
 function once(run) {
@@ -142,17 +155,19 @@ export function useTaskActions({ onRestored } = {}) {
         action = { label: `Finish ${quoted(parent)} too`, run: () => complete(parent) };
       }
     }
-    showDeleteToast({ label, onUndo: undo, onRedo: back?.onRedo, undone: `${quoted(task)} is open again`, action });
+    showDeleteToast({ label, onUndo: lit(task.id, undo), onRedo: back?.onRedo, undone: `${quoted(task)} is open again`, action });
   };
 
   const untick = (row) => {
     const task = now(row);
     const before = { status: task.status, completed_at: task.completed_at || "" };
     updateTask(task.id, { status: "todo", completed_at: "" });
+    const back = turns(() => updateTask(task.id, before), () => updateTask(task.id, { status: "todo", completed_at: "" }));
     showDeleteToast({
       label: `Open again: ${quoted(task)}`,
       undone: `${quoted(task)} is done again`,
-      ...turns(() => updateTask(task.id, before), () => updateTask(task.id, { status: "todo", completed_at: "" })),
+      onUndo: lit(task.id, back.onUndo),
+      onRedo: back.onRedo,
     });
   };
 
@@ -187,10 +202,12 @@ export function useTaskActions({ onRestored } = {}) {
       updateTask(task.id, { due_date: date }),
       ...parts.map((each) => updateTask(each.id, { due_date: each[part] })),
     ]);
+    const back = turns(() => put(was, "was"), () => put(next, "next"));
     showDeleteToast({
       label,
       undone: was ? `${quoted(task)} is back to ${sayDay(was)}` : `${quoted(task)} has no date again`,
-      ...turns(() => put(was, "was"), () => put(next, "next")),
+      onUndo: lit(task.id, back.onUndo),
+      onRedo: back.onRedo,
     });
   };
 
@@ -209,14 +226,14 @@ export function useTaskActions({ onRestored } = {}) {
       showDeleteToast({
         label: `Skipped. ${quoted(task)} is next on ${sayDay(now(task).due_date)}`,
         undone: before.due_date ? `${quoted(task)} is back to ${sayDay(before.due_date)}` : `${quoted(task)} is back as it was`,
-        onUndo: once(() => updateTask(task.id, before)),
+        onUndo: lit(task.id, once(() => updateTask(task.id, before))),
       });
     } else {
       // It was the last one, so skipping took the task away.
       showDeleteToast({
         label: `Skipped the last ${quoted(task)}`,
         undone: `${quoted(task)} is back`,
-        onUndo: once(() => restoreDeletionSnapshot(result, { createTask: restore, permanentlyDelete })),
+        onUndo: once(async () => lightRow(await restoreDeletionSnapshot(result, { createTask: restore, permanentlyDelete }))),
       });
     }
   };
@@ -269,6 +286,19 @@ export function useTaskActions({ onRestored } = {}) {
     });
   };
 
+  /** The title and day, and a line for each part, to paste somewhere else. */
+  const copyText = async (row) => {
+    const task = now(row);
+    const parts = partsOf(task.id).sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    const lines = [tasksAsText([task]), ...parts.map((part) => `- ${part.title}${part.status === "done" ? " (done)" : ""}`)];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      showDeleteToast({ label: "Copied" });
+    } catch {
+      showDeleteToast({ label: "That couldn't be copied" });
+    }
+  };
+
   /** A part becomes a task of its own, with the day it had. */
   const makeOwn = (row) => {
     const part = now(row);
@@ -278,7 +308,7 @@ export function useTaskActions({ onRestored } = {}) {
     showDeleteToast({
       label: `${quoted(part)} is its own task now${part.due_date ? "" : ". It's in Tasks"}`,
       undone: `${quoted(part)} is a subtask again`,
-      onUndo: once(() => updateTask(part.id, { parent_id: part.parent_id })),
+      onUndo: lit(part.parent_id, once(() => updateTask(part.id, { parent_id: part.parent_id }))),
     });
   };
 
@@ -298,7 +328,10 @@ export function useTaskActions({ onRestored } = {}) {
       showDeleteToast({
         label: `${counted(open.length)} done${withParts ? `. ${withParts} had parts still open` : ""}`,
         undone: `${counted(open.length)} open again`,
-        onUndo: once(async () => { for (const undo of undos) await undo(); }),
+        onUndo: once(async () => {
+          lightRow(open.map((task) => task.id));
+          for (const undo of undos) await undo();
+        }),
       });
     },
 
@@ -317,12 +350,14 @@ export function useTaskActions({ onRestored } = {}) {
         ...parts.map((part) => updateTask(part.id, { due_date: part.next })),
       ]);
       move();
+      const back = turns(() => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))), move);
       showDeleteToast({
         label: next
           ? `${counted(moving.length)} moved to ${sayDay(next)}${withThem(parts)}${moving.some(repeats) ? ". Repeats carry on from there" : ""}`
           : `${counted(moving.length)} with no date now, in Tasks`,
         undone: `${counted(moving.length)} back where ${moving.length === 1 ? "it was" : "they were"}`,
-        ...turns(() => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))), move),
+        onUndo: lit(moving.map((task) => task.id), back.onUndo),
+        onRedo: back.onRedo,
       });
     },
 
@@ -350,7 +385,7 @@ export function useTaskActions({ onRestored } = {}) {
       showDeleteToast({
         label: `Tagged ${counted(wearing.length)} “${truncateToastTitle(name)}”`,
         undone: `“${truncateToastTitle(name)}” taken off again`,
-        onUndo: once(() => Promise.all([...before.map(({ id, tags }) => updateTask(id, { tags })), forget()])),
+        onUndo: lit(before.map(({ id }) => id), once(() => Promise.all([...before.map(({ id, tags }) => updateTask(id, { tags })), forget()]))),
       });
     },
 
@@ -382,10 +417,12 @@ export function useTaskActions({ onRestored } = {}) {
     }));
     const move = () => Promise.all(moves.map(({ task, changes }) => updateTask(task.id, changes)));
     move();
+    const back = turns(() => Promise.all(before.map(({ id, was }) => updateTask(id, was))), move);
     showDeleteToast({
       label,
       undone: `${moves.length === 1 ? quoted(moves[0].task) : counted(moves.length)} back where ${moves.length === 1 ? "it was" : "they were"}`,
-      ...turns(() => Promise.all(before.map(({ id, was }) => updateTask(id, was))), move),
+      onUndo: lit(before.map(({ id }) => id), back.onUndo),
+      onRedo: back.onRedo,
     });
   };
 
@@ -421,7 +458,8 @@ export function useTaskActions({ onRestored } = {}) {
 
   return {
     ...mutations,
-    toggleDone, setDone, update, moveDate, setTime, skip, remove, addPart, copy, makeOwn, many, dialogs,
+    toggleDone, setDone, update, moveDate, setTime, skip, remove, addPart, copy, copyText, makeOwn, many, dialogs,
+    followUp: (task) => followUp(now(task), mutations),
     /** Delete without asking about repeats (a subtask, say). */
     deleteWithUndo,
   };

@@ -13,3 +13,13 @@ export const ChipActions = createContext(null);
  * a handle at each end: `{ id, choose(id) }`.
  */
 export const ChosenBlock = createContext({ id: null, choose: () => {} });
+
+/**
+ * What a press on a chip can bring up, and which chip a search is on:
+ * `peek(task, element)` the small card, `shut()` it away, `menu(task, event)`
+ * the right-press menu, `found` the id of the match looked at. Null where a
+ * press only opens the form.
+ */
+export const ChipPress = createContext(
+  /** @type {null | { peek: (task: any, at: Element) => void, shut: () => void, menu: (task: any, event: any) => void, found: string | null }} */ (null),
+);

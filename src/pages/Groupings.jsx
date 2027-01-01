@@ -3,6 +3,9 @@
  * @file The board: tasks standing on the land, by date or by tag. The address
  * says which (`?view=tag`), so Back, a reload and a bookmark keep it, and the
  * board opens the way it was left on this device.
+ *
+ * Several cards can be chosen, as rows of a list are, to act on with the bar
+ * at the foot or to carry together.
  */
 import { useCallback, useState, useMemo, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -37,7 +40,11 @@ import { hasTag, isOverdue } from "@/lib/task-views";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import DateBoard from "@/components/board/DateBoard";
+import { sortTasks } from "@/components/board/useSorted";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { useChoosing } from "@/hooks/useChoosing";
 import TagBoard, { NewTag, NO_TAG } from "@/components/board/TagBoard";
+import { PINS_CHANGED, pinnedFirst, pinnedTags } from "@/lib/tag-order";
 import HillSection from "@/components/sky/HillSection";
 import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
@@ -182,6 +189,8 @@ export default function Groupings() {
   /** A new task, starting with what the place it was asked for says. */
   const addTask = (seed = {}) => ui.openNew({ ...(onlyTag && { tags: [onlyTag] }), ...seed });
   useShortcutEvent(SHORTCUT_EVENTS.newTask, () => addTask());
+  /** What the line on a hill adds with: the same task, worn the same way. */
+  const line = { actions, ...(onlyTag && { tags: [onlyTag] }) };
 
   const handleSortsChange = (newSorts) => {
     setSorts(newSorts);
@@ -225,13 +234,21 @@ export default function Groupings() {
     return { past, yest, tod, tom, next7, future, noDue };
   }, [topLevel]);
 
-  // Tag-based groups: all unique tags from savedTags, sorted A→Z
+  const [pins, setPins] = useState(pinnedTags);
+  useEffect(() => {
+    const read = () => setPins(pinnedTags());
+    window.addEventListener(PINS_CHANGED, read);
+    return () => window.removeEventListener(PINS_CHANGED, read);
+  }, []);
+
+  // Tag-based groups: every tag, pinned ones first and the rest A to Z.
   const tagGroups = useMemo(() => {
     const allTags = savedTags.map(t => t.name).sort((a, b) => a.localeCompare(b));
     // Also pick up tags used in tasks but not yet in savedTags
     const usedTags = new Set();
     tasks.filter(t => !t.parent_id && t.status !== "done").forEach(t => (t.tags || []).forEach(tag => usedTags.add(tag)));
-    const allUniqueTags = [...new Set([...allTags, ...[...usedTags].sort()])].sort((a, b) => a.localeCompare(b));
+    // Those pinned in the # menu stand first here too.
+    const allUniqueTags = pinnedFirst([...new Set([...allTags, ...usedTags])].sort((a, b) => a.localeCompare(b)), pins);
     const mountains = allUniqueTags
       .map(tag => ({
         tag,
@@ -243,7 +260,24 @@ export default function Groupings() {
     const quiet = allUniqueTags.filter((tag) => !usedTags.has(tag));
     if ((mountains.length || quiet.length) && untagged.length) mountains.push({ tag: NO_TAG, tasks: untagged });
     return { mountains, quiet, all: allUniqueTags };
-  }, [savedTags, tasks, topLevel]);
+  }, [savedTags, tasks, topLevel, pins]);
+
+  const sorting = useMemo(() => ({ sorts, priorityOrderMap, calendarIndexByKey }), [sorts, priorityOrderMap, calendarIndexByKey]);
+
+  // The cards as the board draws them, hill by hill or mountain by mountain,
+  // so a Shift-press takes what is between. One with two tags counts once.
+  const inOrder = useMemo(() => {
+    const columns = view === "date"
+      ? ["noDue", "future", "next7", "tom", "tod", "yest", "past"].map((key) => sortTasks(groups[key], sorting))
+      : tagGroups.mountains.map((group) => {
+        const sorted = sortTasks(group.tasks, sorting);
+        return [...sorted.filter(isLate), ...sorted.filter((task) => !isLate(task))];
+      });
+    return [...new Map(columns.flat().map((task) => [task.id, task])).values()];
+  }, [view, groups, tagGroups, sorting, isLate]);
+  const picked = useChoosing(inOrder);
+  /** What goes with a card in the hand: every chosen one, if it is one of them. */
+  const carried = (task) => (picked.chosen.some((each) => each.id === task.id) ? picked.chosen : [task]);
 
   /** The day a task gets when it is set down on each hill. */
   const dayOf = {
@@ -269,7 +303,13 @@ export default function Groupings() {
 
   /** A task set down on another hill takes that hill's date, with a way back. */
   const moveTo = (task, key) => {
-    if (!(key in dayOf) || groups[key].some((t) => t.id === task.id)) return;
+    if (!(key in dayOf)) return;
+    const several = carried(task);
+    if (several.length > 1) {
+      moveSeveral(several.filter((each) => !groups[key].some((t) => t.id === each.id)), key);
+      return;
+    }
+    if (groups[key].some((t) => t.id === task.id)) return;
     // "Later" is no one day, so the day is asked for.
     if (key === "future") {
       setPicking(task);
@@ -281,6 +321,21 @@ export default function Groupings() {
       return;
     }
     actions.moveDate(task, due);
+  };
+
+  /** The chosen ones carried to a hill, with one Undo for them all. */
+  const moveSeveral = (moving, key) => {
+    if (!moving.length) return;
+    if (key === "future") {
+      setPicking({ all: moving, chosen: true });
+      return;
+    }
+    if (!dayOf[key] && moving.some((task) => task.task_type === "recurring")) {
+      showDeleteToast({ label: "A repeating task needs a date.", hideUndo: true });
+      return;
+    }
+    actions.many.date(moving, dayOf[key]);
+    picked.clear();
   };
 
   /** Everything on one hill to tomorrow, or to a day that is asked for. */
@@ -327,19 +382,26 @@ export default function Groupings() {
 
   /** A task set down on another mountain trades one tag for the other. */
   const swapTag = (task, from, to) => {
-    const before = task.tags || [];
-    const kept = before.filter((tag) => tag !== from && tag !== to);
-    actions.updateTask(task.id, { tags: to === NO_TAG ? kept : [...kept, to] });
-    const what = `“${truncateToastTitle(task.title)}”`;
+    const list = carried(task);
+    const moves = list
+      .map((each) => {
+        const before = each.tags || [];
+        const kept = before.filter((tag) => tag !== from && tag !== to);
+        return { id: each.id, before, after: to === NO_TAG ? kept : [...kept, to] };
+      })
+      .filter((move) => move.before.join("\n") !== move.after.join("\n"));
+    if (!moves.length) return;
+    moves.forEach((move) => actions.updateTask(move.id, { tags: move.after }));
+    const what = list.length === 1 ? `“${truncateToastTitle(task.title)}”` : `${moves.length} task${moves.length === 1 ? "" : "s"}`;
     showDeleteToast({
       label: to === NO_TAG ? `Took ${from} off ${what}` : `Moved ${what} to ${to}`,
-      undone: `${what} is back where it was`,
-      onUndo: () => actions.updateTask(task.id, { tags: before }),
+      undone: `${what} ${moves.length === 1 ? "is" : "are"} back where ${moves.length === 1 ? "it was" : "they were"}`,
+      onUndo: () => Promise.all(moves.map((move) => actions.updateTask(move.id, { tags: move.before }))),
     });
+    if (list.length > 1) picked.clear();
   };
 
-  const sorting = useMemo(() => ({ sorts, priorityOrderMap, calendarIndexByKey }), [sorts, priorityOrderMap, calendarIndexByKey]);
-  const cardProps = { priorities, partsOf, onToggleDone: ui.toggleDone, onEdit: ui.edit, onUpdate: ui.update, onDelete: actions.remove };
+  const cardProps = { priorities, partsOf, picked, onToggleDone: ui.toggleDone, onEdit: ui.edit, onUpdate: ui.update, onDelete: actions.remove };
   const words = search.trim();
   const counted = `${topLevel.length} task${topLevel.length !== 1 ? "s" : ""}`;
   const hasLater = groups.future.length + groups.noDue.length > 0;
@@ -414,7 +476,7 @@ export default function Groupings() {
                 <SearchEverything words={search} />
               </div>
             )}
-            <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onMoveAll={moveAll} landed={landed} onBring={bringToToday} onAdd={(due_date) => addTask({ due_date })} onDrag={onDrag} ready={!isLoading} {...cardProps} />
+            <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onMoveAll={moveAll} landed={landed} onBring={bringToToday} onAdd={addTask} line={line} onDrag={onDrag} ready={!isLoading} {...cardProps} />
           </>
         ) : tagGroups.mountains.length > 0 || (!words && tagGroups.quiet.length > 0) ? (
           <TagBoard ref={scrollContainerRef} groups={tagGroups.mountains} quiet={words ? [] : tagGroups.quiet} onNewTag={words ? undefined : newTag} sorting={sorting} isLate={isLate} onSwap={swapTag} onAdd={(tag) => addTask(tag ? { tags: [tag] } : {})} {...cardProps} />
@@ -431,6 +493,7 @@ export default function Groupings() {
         )}
       </SearchWords>
 
+      <ChooseBar picked={picked} actions={actions} />
       {ui.dialogs}
       {actions.dialogs}
 
@@ -439,7 +502,7 @@ export default function Groupings() {
         <DialogContent className="w-auto max-w-[calc(100vw-2rem)]">
           <DialogHeader>
             <DialogTitle>Which day?</DialogTitle>
-            <DialogDescription>{!picking ? "" : picking.all ? `For all ${picking.all.length} in ${picking.name}` : `For “${truncateToastTitle(picking.title)}”`}</DialogDescription>
+            <DialogDescription>{!picking ? "" : picking.chosen ? `For the ${picking.all.length} chosen` : picking.all ? `For all ${picking.all.length} in ${picking.name}` : `For “${truncateToastTitle(picking.title)}”`}</DialogDescription>
           </DialogHeader>
           <Calendar
             mode="single"
@@ -447,6 +510,7 @@ export default function Groupings() {
             disabled={{ before: fromDateStr(picking?.all ? dayOf.tod : dayOf.future) }}
             onSelect={(date) => {
               if (!date) return;
+              if (picking.chosen) picked.clear();
               if (picking.all) actions.many.date(picking.all, toDateStr(date));
               else ui.update(picking, { due_date: toDateStr(date) });
               setPicking(null);

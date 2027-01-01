@@ -18,7 +18,7 @@
  * and view switch). `back` puts a back arrow before the title.
  */
 import { useEffect } from "react";
-import { ChevronLeft, Search, X } from "lucide-react";
+import { ChevronLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AnimatedSearchInput } from "@/components/ui/animated-search-input";
 import { SkyBand } from "@/components/sky/Scenery";
@@ -89,8 +89,9 @@ export function PageSearch({ open, onOpenChange, value, onChange, label = "Searc
       >
         <AnimatedSearchInput open={isOpen} value={value} onChange={onChange} onClose={() => onOpenChange(false)} placeholder={placeholder ?? (label === "Search" ? undefined : label)} />
         {isOpen && (
-          <Button type="button" aria-label="Close search" variant="ghost" size="icon" className={cn(headerIconButton, "shrink-0 sm:hidden")} onClick={close}>
-            <X className="h-4 w-4" />
+          // A word, not a second x beside the one that empties the box.
+          <Button type="button" variant="ghost" data-search-cancel className={cn(headerIconButton, "w-auto shrink-0 px-2 text-[15px] font-medium sm:hidden")} onClick={close}>
+            Cancel
           </Button>
         )}
       </div>

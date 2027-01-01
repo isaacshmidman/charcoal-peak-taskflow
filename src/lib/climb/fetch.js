@@ -3,7 +3,8 @@
  * @file Asking the dog what to do next. It brings back one thing, with one
  * reason, so nobody has to choose from a list: something about to begin
  * first, then what matters most today, what has waited, the rest of today,
- * and then a way to get ahead.
+ * and then a way to get ahead. What is tagged "waiting" waits on somebody
+ * else, so it is never brought.
  */
 import { format } from "date-fns";
 import { calendarKeyForTask } from "@/lib/calendar-order";
@@ -65,6 +66,25 @@ export function sentEnough(day) {
   return new Set(Object.entries(sentAway(day)).filter(([, times]) => times >= ENOUGH).map(([id]) => id));
 }
 
+const FETCHES = "dogFetches";
+/** How often the dog has come back with something on a day, on this device. @param {string} day  yyyy-MM-dd */
+export function fetchesOn(day) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(FETCHES) || "null");
+    return kept?.day === day ? Number(kept.times) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+/** It is back with one. @param {string} day  yyyy-MM-dd */
+export function countFetch(day) {
+  const times = fetchesOn(day) + 1;
+  try { localStorage.setItem(FETCHES, JSON.stringify({ day, times })); } catch { /* it takes the long way again */ }
+}
+
+/** Tagged "waiting", however it is typed: somebody else has the next move. @param {Task} task */
+export const isWaiting = (task) => Array.isArray(task.tags) && task.tags.some((tag) => String(tag).trim().toLowerCase() === "waiting");
+
 /** The longest a quick one may be booked for, in minutes, and the most its notes may say. */
 const QUICK_MINUTES = 15;
 const QUICK_NOTES = 140;
@@ -99,7 +119,7 @@ export function findsFor({ tasks, priorities, hiddenCalendars, todayStart, minut
   const today = toDateStr(todayStart);
 
   const finds = openTasks(tasks, hiddenCalendars)
-    .filter((task) => !(skip?.has(task.id) && String(task.due_date || "") > today) && !hiddenCalendars?.has(calendarKeyForTask(/** @type {any} */ (task))))
+    .filter((task) => !isWaiting(task) && !(skip?.has(task.id) && String(task.due_date || "") > today) && !hiddenCalendars?.has(calendarKeyForTask(/** @type {any} */ (task))))
     .map((task) => {
       const most = Boolean(top) && task.priority_id === top;
       const matters = most && topName ? `, and it's marked ${topName}` : "";

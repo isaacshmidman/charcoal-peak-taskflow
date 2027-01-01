@@ -17,8 +17,11 @@ import { cn } from "@/lib/utils";
 /** How many suggestions show at once; the rest are found by typing. */
 const SHOWN = 8;
 
-/** `lastUsed`: when each tag was last on a task that changed, as ISO stamps. */
-export default function TagsField({ form, setForm, savedTags, lastUsed = {} }) {
+/**
+ * `lastUsed`: when each tag was last on a task that changed, as ISO stamps.
+ * `first`: the tags of an earlier task with nearly these words, offered first.
+ */
+export default function TagsField({ form, setForm, savedTags, lastUsed = {}, first = [] }) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   // Escape hides the list until the next keystroke, without closing the form.
@@ -33,12 +36,13 @@ export default function TagsField({ form, setForm, savedTags, lastUsed = {} }) {
   const tags = form.tags || [];
 
   const typed = text.trim();
+  const rank = (name) => { const at = first.indexOf(name); return at < 0 ? first.length : at; };
   const found = savedTags
     .map((tag) => tag.name)
     .filter((name) => !tags.includes(name))
     .filter((name) => !typed || name.toLowerCase().includes(typed.toLowerCase()))
     // Sorting keeps the saved order (by name) among equals.
-    .sort((a, b) => (lastUsed[b] || "").localeCompare(lastUsed[a] || ""));
+    .sort((a, b) => rank(a) - rank(b) || (lastUsed[b] || "").localeCompare(lastUsed[a] || ""));
   const matches = found.slice(0, SHOWN);
   const more = found.length - matches.length;
   const isNew =
@@ -118,7 +122,7 @@ export default function TagsField({ form, setForm, savedTags, lastUsed = {} }) {
               className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-ink-100 py-0.5 pl-2 pr-1 text-xs font-medium text-ink-800 data-[marked]:ring-2 data-[marked]:ring-ink-900 dark:bg-night-high dark:text-ink-100 dark:data-[marked]:ring-ink-100"
             >
               {/* A tag with no spaces still has to wrap inside the box. */}
-              <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
+              <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
               <button
                 type="button"
                 aria-label={`Remove tag ${tag}`}
@@ -134,6 +138,7 @@ export default function TagsField({ form, setForm, savedTags, lastUsed = {} }) {
             ref={inputRef}
             value={text}
             aria-label="Add a tag"
+            dir="auto"
             placeholder={tags.length ? "" : "Add a tag"}
             autoComplete="off"
             autoCapitalize="none"

@@ -27,6 +27,8 @@ const CHOICES = {
   /** The calendar's week numbers, and the things already finished on it. */
   weekNumbers: ["off", "on"],
   calendarDone: ["shown", "hidden"],
+  /** Saturday and Sunday in the calendar's week. */
+  weekends: ["shown", "hidden"],
   /** How tall an hour is in the calendar's week and day. */
   hourSize: ["normal", "small", "tall", "taller"],
 };

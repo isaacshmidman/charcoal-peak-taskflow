@@ -13,9 +13,10 @@
  * longer fits goes back to the default rather than lingering unused.
  */
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
-import { normalizeNotificationSettings } from "@/lib/notifications";
+import { isPushSupported, normalizeNotificationSettings, subscribeCurrentDevice } from "@/lib/notifications";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { parseTaskTime } from "@/lib/sort-helpers";
 import { sayTime } from "@/lib/clock";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -81,6 +82,39 @@ export function reminderFits(value, isTimed) {
   return isTimed ? value.startsWith("before:") : value.startsWith("at:");
 }
 
+/**
+ * Reminders turned on from where they are wanted: the browser is asked right
+ * here, and `toSettings` is only for when it has said no, or can't at all
+ * (Settings says what to do then). Returns what to say when nothing changed.
+ */
+function useTurnOn(data, settings, toSettings) {
+  const queryClient = useQueryClient();
+  const online = useOnlineStatus();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  const turnOn = async () => {
+    if (!online) { setSaid("You're offline. Turn them on once you're back."); return; }
+    if (!isPushSupported() || Notification.permission === "denied" || !data?.available || !data.vapidPublicKey) { toSettings(); return; }
+    setBusy(true);
+    setSaid("");
+    try {
+      // Asked first, while this still counts as the person's press.
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission === "denied") { toSettings(); return; }
+      if (permission !== "granted") { setSaid("Your browser hasn't allowed them yet."); return; }
+      const subscription = await subscribeCurrentDevice(data.vapidPublicKey);
+      await apiClient.notifications.subscribe(subscription.toJSON ? subscription.toJSON() : subscription);
+      const saved = await apiClient.notifications.updateSettings({ ...settings, enabled: true });
+      queryClient.setQueryData(["notificationSettings"], (old) => ({ ...old, ...saved }));
+    } catch (error) {
+      setSaid(error?.message || "Couldn't turn them on just now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { turnOn, busy, said };
+}
+
 export default function ReminderField({ form, setForm, onTurnOn }) {
   const isTimed = parseTaskTime(form.task_time) != null;
   const value = form.reminder || "";
@@ -98,6 +132,7 @@ export default function ReminderField({ form, setForm, onTurnOn }) {
   const settings = normalizeNotificationSettings(data?.settings || {}, { defaulted: !data?.settings });
   // Only once the server has said so: not while it is still being asked.
   const off = !!data && !settings.enabled;
+  const { turnOn, busy, said } = useTurnOn(data, settings, onTurnOn);
 
   // Radix Select can't use "" as a value.
   const selected = !fits || !value ? "default" : value.startsWith("at:") ? "at" : value;
@@ -119,10 +154,10 @@ export default function ReminderField({ form, setForm, onTurnOn }) {
 
   if (off && onTurnOn) {
     return (
-      <Field label="Reminder" data-testid="task-form-reminder">
+      <Field label="Reminder" data-testid="task-form-reminder" hint={said ? <span role="status">{said}</span> : null}>
         <div className="flex min-h-9 flex-wrap items-center gap-x-3">
           <span className="text-sm text-ink-400 dark:text-ink-500">Off</span>
-          <button type="button" onClick={onTurnOn} className="text-sm font-medium text-ink-800 underline underline-offset-2 dark:text-ink-100">
+          <button type="button" onClick={turnOn} disabled={busy} className="disabled:opacity-60 text-sm font-medium text-ink-800 underline underline-offset-2 dark:text-ink-100">
             Turn on reminders
           </button>
         </div>

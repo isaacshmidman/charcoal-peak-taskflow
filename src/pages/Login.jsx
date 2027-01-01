@@ -55,11 +55,12 @@ export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const wide = useWide();
-  const { loginWithEmailPassword, isAuthenticated, isLoadingAuth, appPublicSettings, checkAppState } = useAuth();
+  const { loginWithEmailPassword, isAuthenticated, appPublicSettings, checkAppState } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
   /** The box the message is about, when it is about one. */
   const [missing, setMissing] = useState(null);
   const emailRef = useRef(null);
@@ -145,6 +146,7 @@ export default function Login() {
       return;
     }
 
+    setBusy(true);
     try {
       await loginWithEmailPassword(email.trim(), password);
       recordLastSignIn("email");
@@ -153,6 +155,11 @@ export default function Login() {
       // The server's words are kept unless they are meant for whoever runs it.
       const said = error.message || "";
       setLoginError(said && !/backend|configur|administrator|environment/i.test(said) ? said : "That didn't work. Please try again.");
+      // What they typed stays, selected: one key replaces it, Enter tries it again.
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -166,6 +173,9 @@ export default function Login() {
     callbackUrl.searchParams.set("next", nextUrl);
     apiClient.auth.loginWithProvider("google", callbackUrl.toString());
   };
+
+  // Already signed in (Back, or a bookmark): on its way, never shown again.
+  if (hasSession) return null;
 
   return (
     <main className="on-sky relative flex min-h-[100dvh] flex-col lg:block lg:pl-[62vw]">
@@ -260,10 +270,10 @@ export default function Login() {
               <button
                 type="submit"
                 data-testid="login-submit"
-                disabled={isLoadingAuth}
+                disabled={busy}
                 className="w-full h-12 rounded-full bg-primary text-primary-foreground text-base font-medium hover:bg-[var(--primary-hover)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center"
               >
-                <span>{isLoadingAuth ? "Signing in..." : "Sign in"}</span>
+                <span>{busy ? "Signing in..." : "Sign in"}</span>
               </button>
             </form>
 

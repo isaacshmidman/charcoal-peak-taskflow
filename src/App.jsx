@@ -1,4 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
+// First, so keys pressed while the rest is still starting are kept.
+import "@/lib/early-keys";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { queryClientInstance } from "@/lib/query-client";

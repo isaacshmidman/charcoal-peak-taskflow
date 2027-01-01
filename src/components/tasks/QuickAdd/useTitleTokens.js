@@ -13,7 +13,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { completedTokenAt, isNumberSign } from "./titleTokens";
 
-export function useTitleTokens({ value, setValue, inputRef, priorities = [], savedTags = [], grammar, onApply }) {
+export function useTitleTokens({ value, setValue, inputRef, priorities = [], savedTags = [], grammar, onApply, refused = [] }) {
   const [caret, setCaret] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -42,6 +42,8 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
 
   const items = useMemo(() => {
     if (!active || dismissed) return [];
+    // Words the person turned back into plain words aren't offered again.
+    if (refused.includes(value.slice(active.start, caret).toLowerCase())) return [];
     const q = active.query.toLowerCase();
     if (active.sigil === "!") {
       return priorities
@@ -60,7 +62,7 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
       found.push({ key: "new-tag", label: active.query, sigil: "#", create: true });
     }
     return found;
-  }, [active, dismissed, priorities, savedTags, value, caret]);
+  }, [active, dismissed, priorities, savedTags, value, caret, refused]);
 
   const open = items.length > 0;
 
@@ -73,8 +75,8 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
     if (activeIndex !== 0) setActiveIndex(0);
   }
 
-  /** Strip [start, caret) from the title and apply `fields`. */
-  const stripAndApply = (start, end, fields) => {
+  /** Strip [start, caret) from the title and apply `fields`. `word`: what stood there. */
+  const stripAndApply = (start, end, fields, word) => {
     const before = value.slice(0, start);
     const after = value.slice(end);
     const next = (before + after).replace(/\s{2,}/g, " ");
@@ -82,7 +84,7 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
     setValue(next);
     setCaret(before.length);
     setDismissed(false);
-    onApply(fields);
+    onApply(fields, { word, at: before.length });
   };
 
   // Accept a #/! item from the dropdown → strip the token, set the field.
@@ -91,7 +93,8 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
     stripAndApply(
       active.start,
       caret,
-      item.sigil === "!" ? { priority_id: item.key } : { tags: [item.label] }
+      item.sigil === "!" ? { priority_id: item.key } : { tags: [item.label] },
+      /\s/.test(item.label) ? `${item.sigil}"${item.label}"` : `${item.sigil}${item.label}`
     );
     setActiveIndex(0);
   };
@@ -111,14 +114,15 @@ export function useTitleTokens({ value, setValue, inputRef, priorities = [], sav
     if (typedTerminator) {
       // The #/! token whose end sits just before the space we just typed.
       const tok = completedTokenAt(nextVal, nextCaret - 1, grammar, priorities);
-      if (tok && (end !== "," || tok.fields.tags)) {
+      const word = tok ? nextVal.slice(tok.start, tok.end) : "";
+      if (tok && (end !== "," || tok.fields.tags) && !refused.includes(word.toLowerCase())) {
         const before = nextVal.slice(0, tok.start);
         const after = nextVal.slice(nextCaret); // past the terminator space
         const stripped = (before + after).replace(/\s{2,}/g, " ");
         pendingCaretRef.current = before.length;
         setValue(stripped);
         setCaret(before.length);
-        onApply(tok.fields);
+        onApply(tok.fields, { word, at: before.length });
         return;
       }
     }

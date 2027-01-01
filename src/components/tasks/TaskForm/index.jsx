@@ -10,6 +10,9 @@
  * often, remind me, how important, then the extras. A new task on a phone
  * starts short: title, days, tags and priority, with the rest under "More".
  *
+ * A new task reads its day and time from the title as it is typed
+ * (./useTitleReading.js); an existing one only offers them.
+ *
  * Nothing typed is lost by a wrong press. A new task closed before it was
  * saved can be brought back; an existing one saves as it is edited, and
  * Cancel puts back what it was when the form opened.
@@ -37,12 +40,16 @@ import { endFor } from "@/lib/task-length";
 import { parseWhen } from "@/lib/title-when";
 import { keepDraft, readDraft, selectTitleOnOpen, takeSelectTitle } from "@/lib/task-draft";
 import { addedElsewhere, dueWords, openTaskNamed, shortDay } from "@/lib/task-form-words";
+import { titleSimilarity } from "@/lib/similar-tasks";
 import { openNewTask, openTask } from "@/lib/task-window";
 import { settingsPath } from "@/lib/settings-sections";
 import { holdTab } from "@/lib/upload-guard";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import FinishedOn from "./FinishedOn.jsx";
 import TitleNotes from "./TitleNotes.jsx";
+import TagPicks from "./TagPicks.jsx";
+import Understood from "./Understood.jsx";
+import { freshReading, useTitleReading } from "./useTitleReading.js";
 
 import TitleAndDescription, { Description } from "./TitleAndDescription.jsx";
 import PriorityField from "./PriorityField.jsx";
@@ -53,6 +60,8 @@ import TagsField from "./TagsField.jsx";
 import WhenHills, { WhenBand } from "./WhenHills.jsx";
 import SubtasksField from "./SubtasksField.jsx";
 import AttachmentsField, { attachToNewTask } from "../AttachmentsField.jsx";
+import { followUp } from "@/lib/follow-up";
+import { lightRow } from "@/lib/light-row";
 import { showDeleteToast } from "../DeleteToast.jsx";
 import { useWide } from "@/hooks/useWide";
 import { useAutosave } from "@/hooks/useAutosave";
@@ -62,6 +71,25 @@ import ReminderField from "./ReminderField.jsx";
 
 /** "Dec 15", with the year when it isn't this one. */
 const shortStamp = (date) => format(date, date.getFullYear() === new Date().getFullYear() ? "MMM d" : "MMM d, yyyy");
+
+/** The grey words of an empty title: an example until this many tasks have been made. */
+const EXAMPLE_UNTIL = 5;
+const EXAMPLE = "Call the dentist friday 3pm";
+
+/** How many tags are offered from earlier tasks like this one, and stand ready on a phone. */
+const LIKE_TAGS = 4;
+const PICKS = 6;
+
+/** The tags of the earlier tasks worded most like this one, the likeliest first. */
+function tagsOfLike(title, tasks, except) {
+  if (!title.trim()) return [];
+  const like = tasks
+    .filter((t) => t.id !== except && t.tags?.length)
+    .map((t) => ({ tags: t.tags, score: titleSimilarity(title, t.title || ""), stamp: t.updated_date || t.created_date || "" }))
+    .filter((t) => t.score > 0)
+    .sort((a, b) => b.score - a.score || b.stamp.localeCompare(a.stamp));
+  return [...new Set(like.flatMap((t) => t.tags))].slice(0, LIKE_TAGS);
+}
 
 const defaultTask = {
   title: "",
@@ -146,6 +174,9 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // mustn't rearrange what is being filled in.
   const [compact, setCompact] = useState(false);
   const [more, setMore] = useState(false);
+  // An opened task offers only "Close" until something in it is changed.
+  const [changed, setChanged] = useState(false);
+  const [example, setExample] = useState(false);
   const endTouchedRef = useRef(false);
   const fieldsRef = useRef(null);
   // Tracks the persisted task id so autosave creates once, then updates.
@@ -165,6 +196,16 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   const { data: savedTags = [] } = useQuery({
     queryKey: ["savedTags"],
     queryFn: () => apiClient.entities.SavedTag.list("name", 100),
+  });
+
+  const reading = useTitleReading({ form, setForm, live: !opened, priorities });
+  // The form as it reads, and as it will be saved: a new task's day and time
+  // may still be words in its title.
+  const shown = reading.effective;
+  /** What the form was opened on, which the words don't take over. */
+  const seeded = () => ({
+    due_date: defaultDueDate ?? initialDraft?.due_date,
+    task_time: defaultTaskTime || initialDraft?.task_time,
   });
 
   // Auto-save new tags to SavedTag (both online and offline)
@@ -245,13 +286,13 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
 
   // What a task still needs before it can be saved: a name, and, if it
   // repeats or lives in a connected calendar, a date.
-  const missing = !form.title.trim()
+  const missing = !shown.title.trim()
     ? "Give it a name first."
-    : !form.due_date && form.task_type === "recurring"
+    : !shown.due_date && shown.task_type === "recurring"
       ? "A repeating task needs a date."
-      : !form.due_date && isExternal
+      : !shown.due_date && isExternal
         ? "A calendar item needs a date."
-        : form.task_type === "recurring" && form.recurrence === "custom_days" && !form.recurrence_days?.length
+        : shown.task_type === "recurring" && shown.recurrence === "custom_days" && !shown.recurrence_days?.length
           ? "Pick at least one day."
           : "";
   const canSubmit = !isReadOnly && !missing;
@@ -279,6 +320,11 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       setCancelled(false);
       setPasted(null);
       setLastAdded("");
+      setChanged(false);
+      reading.reset(draft?.read || freshReading(seeded()));
+      // Decided once per opening, so the grey words don't change under the caret.
+      const known = queryClient.getQueryData(["tasks"]);
+      setExample(!task && !parentId && !!known && known.filter((t) => !t.parent_id && !t.is_sample && !t.source_provider).length < EXAMPLE_UNTIL);
       savedIdRef.current = task?.id || null;
       writtenRef.current = baseline;
       endTouchedRef.current = false;
@@ -342,7 +388,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       focusTitle();
       return;
     }
-    const built = buildData(form, opened);
+    const built = buildData(shown, opened);
     const files = pendingFiles;
 
     // Close FIRST. Everything below is a write that doesn't need the
@@ -366,9 +412,10 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       focusTitle();
       return;
     }
-    const built = buildData(form, opened);
+    const built = buildData(shown, opened);
     const files = pendingFiles;
-    setForm({ ...defaultTask, priority_id: usualPriority(priorities), parent_id: parentId || "", due_date: form.due_date, tags: form.tags });
+    setForm({ ...defaultTask, priority_id: usualPriority(priorities), parent_id: parentId || "", due_date: shown.due_date, tags: shown.tags });
+    reading.reset(freshReading(defaultDueDate === undefined ? {} : { due_date: defaultDueDate }));
     setPendingFiles([]);
     setPasted(null);
     setAskedEarly(false);
@@ -383,7 +430,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   /** One task for each pasted line, on the form's day, with its tags. */
   const makeLines = async () => {
     const { lines } = pasted;
-    const { data } = buildData(form, opened);
+    const { data } = buildData(shown, opened);
     onOpenChange(false);
     const made = [];
     for (const title of lines) {
@@ -404,7 +451,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     const hasWords = !!(form.title.trim() || form.description?.trim() || form.subtask_titles?.length || form.subtask_text?.trim() || pendingFiles.length);
     onOpenChange(false);
     if (!hasWords) return;
-    const draftKey = keepDraft({ form, files: pendingFiles });
+    const draftKey = keepDraft({ form, files: pendingFiles, read: reading.read });
     showDeleteToast({
       label: "Task not saved",
       hideUndo: true,
@@ -447,6 +494,13 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
   // ── What only an existing task has ────────────────────────────────
   const done = form.status === "done";
 
+  // Once something is changed the footer stays "Cancel" and "Save changes",
+  // even if it is changed back: the buttons don't swap under the pointer.
+  if (isEditMode && !changed && openKey === session && openKey) {
+    const typed = buildData(form, opened).subtaskTitles.length;
+    if (typed || Object.keys(changedFrom(buildData(formFrom(opened), opened).data, payload)).length) setChanged(true);
+  }
+
   /** Subtasks typed into an existing task and not saved yet. */
   const addParts = async () => {
     const { subtaskTitles } = buildData(form, opened);
@@ -473,8 +527,19 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       showDeleteToast({ label, hideUndo: true });
     } else {
       await updateTask(id, { status: "done", completed_at: new Date().toISOString() });
-      showDeleteToast({ label, undone: "It's open again", onUndo: () => updateTask(id, before) });
+      showDeleteToast({ label, undone: "It's open again", onUndo: () => { lightRow(id); return updateTask(id, before); } });
     }
+  };
+
+  /** A finished task's sequel: the same name, tags and details, in a week. */
+  const again = async () => {
+    const { data } = buildData(form, opened);
+    onOpenChange(false);
+    if (canSubmit) {
+      await flush();
+      await addParts();
+    }
+    await followUp(data, { createTask, deleteTask });
   };
 
   const copy = async () => {
@@ -507,17 +572,17 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     if (t.parent_id || t.status === "done" || t.source_kind === "event" || !t.due_date || t.id === opened?.id) continue;
     counts[t.due_date] = (counts[t.due_date] || 0) + 1;
   }
-  const when = !isEditMode ? parseWhen(form.title, new Date()) : null;
-  const twin = !isEditMode ? openTaskNamed(form.title, allTasks) : null;
-  const offer = !when ? "" : [
+  // An existing task is never changed by its words unasked: they are offered.
+  const when = isEditMode ? parseWhen(form.title, new Date()) : null;
+  const twin = !isEditMode ? openTaskNamed(shown.title, allTasks) : null;
+  const offer = !isEditMode ? reading.offer : !when ? "" : [
     when.repeat ? "Every weekday" : "",
     !when.repeat || when.date ? `${when.repeat ? "from " : ""}${shortDay(when.date || form.due_date || format(new Date(), "yyyy-MM-dd"))}` : "",
   ].filter(Boolean).join(", ") + (when.time ? ` at ${sayTime(when.time)}` : "");
   const takeOffer = () => {
+    if (!isEditMode) return reading.takeOffer();
     if (!when) return false;
     endTouchedRef.current = false;
-    // What it sets is shown, not left behind "More".
-    if (when.time || when.repeat) setMore(true);
     setForm((f) => {
       let due_date = when.date || f.due_date || format(new Date(), "yyyy-MM-dd");
       // Every weekday doesn't start on a weekend.
@@ -535,10 +600,17 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
     });
     return true;
   };
+  const likeTags = open ? tagsOfLike(shown.title, allTasks, opened?.id) : [];
+  // The tags a phone has ready: those of tasks like this one, then the latest used.
+  const picks = [...new Set([...likeTags, ...savedTags.map((t) => t.name).sort((a, b) => (tagLast[b] || "").localeCompare(tagLast[a] || ""))])].slice(0, PICKS);
+  const toggleTag = (name) =>
+    setForm((f) => ({ ...f, tags: f.tags.includes(name) ? f.tags.filter((t) => t !== name) : [...f.tags, name] }));
 
+  // A new task's day, time and repeat are written as chosen by hand.
+  const setWhen = isEditMode ? setForm : reading.setByHand;
   const setDay = (due_date) =>
-    setForm((f) => (due_date ? { ...f, due_date } : { ...f, due_date: "", task_time: "", task_end_time: "" }));
-  const hills = { value: form.due_date, onChange: setDay, counts, noDate: !isExternal };
+    setWhen((f) => (due_date ? { ...f, due_date } : { ...f, due_date: "", task_time: "", task_end_time: "" }));
+  const hills = { value: shown.due_date, onChange: setDay, counts, noDate: !isExternal };
 
   const heading = isReadOnly
     ? "View event"
@@ -549,7 +621,8 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
         : parentId
           ? "New subtask"
           : "New task";
-  const added = opened?.created_date ? new Date(opened.created_date) : null;
+  const created = opened?.created_date ? new Date(opened.created_date) : null;
+  const added = created && !Number.isNaN(created.getTime()) ? created : null;
   const mayAct = isEditMode && !isReadOnly;
   // Each finished round of a series was left behind as a task of its own.
   const keepsPast = opened?.task_type === "recurring" && ruleOf(form) !== ruleOf(opened)
@@ -580,12 +653,20 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
 
   // The property rows, by name, so a phone can put them in its own order.
   const rows = {
-    date: <TimeFields key={`time-${round}`} form={form} setForm={setForm} endTouchedRef={endTouchedRef} />,
+    date: (
+      <TimeFields
+        key={`time-${round}`}
+        form={shown}
+        setForm={setWhen}
+        endTouchedRef={endTouchedRef}
+        fromTitle={{ date: !!reading.taken.date, time: !!reading.taken.time }}
+      />
+    ),
     repeat: (
       <RepeatFields
         key="repeat"
-        form={form}
-        setForm={setForm}
+        form={shown}
+        setForm={setWhen}
         showEndDate={showEndDate}
         setShowEndDate={setShowEndDate}
         disabled={isExternalEvent}
@@ -594,7 +675,7 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
       />
     ),
     // Subtasks never notify, so they don't get a reminder.
-    reminder: !parentId && form.due_date && <ReminderField key="reminder" form={form} setForm={setForm} onTurnOn={() => goToSettings("notifications")} />,
+    reminder: !parentId && shown.due_date && <ReminderField key="reminder" form={shown} setForm={setForm} onTurnOn={() => goToSettings("notifications")} />,
     priority: (
       <PriorityField
         key="priority"
@@ -606,11 +687,13 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
         sourceColorHex={sourceColorHex}
         sourceProvider={sourceProvider}
         onEdit={() => goToSettings("tasks")}
+        chips={compact}
       />
     ),
     tags: (
       <Field key="tags" label="Tags">
-        <TagsField key={round} form={form} setForm={setForm} savedTags={savedTags} lastUsed={tagLast} />
+        <TagsField key={round} form={form} setForm={setForm} savedTags={savedTags} lastUsed={tagLast} first={likeTags} />
+        {compact && <TagPicks names={picks} chosen={form.tags} onToggle={toggleTag} />}
       </Field>
     ),
     subtasks: !parentId && (
@@ -689,6 +772,9 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
             <Trash2 className="h-4 w-4" />
           </Button>
           <ClimbIt task={opened} words onClick={submit} className="h-10 gap-1.5 rounded-full px-3 text-sm font-medium text-ink-800 hover:bg-selected dark:text-ink-100" />
+          {done && !parentId && !isExternalEvent && (
+            <Button type="button" variant="ghost" className="h-10 px-3 text-sm font-medium" onClick={again}>Follow up in a week</Button>
+          )}
           </>
         ) : null
       }
@@ -697,6 +783,9 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
         // editing, what autosave wrote is put back.
         isReadOnly ? (
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+        ) : isEditMode && !changed ? (
+          // Nothing to keep or put back yet.
+          <Button type="button" variant="outline" onClick={dismiss} data-testid="task-form-close">Close</Button>
         ) : (
           <>
             <Button type="button" variant="ghost" onClick={cancel} data-testid="task-form-cancel">
@@ -744,7 +833,13 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           savedTags={savedTags}
           onTitleEnter={submit}
           readOnly={isReadOnly}
+          placeholder={example ? EXAMPLE : undefined}
           titleEvents={{
+            onToken: reading.onToken,
+            refused: reading.refused,
+            // Under the words and above the list of tags, which mustn't hide it.
+            // On a wide screen it stands in the room held for what is said here.
+            below: <Understood said={reading.said} className="mt-1" />,
             onFocusChange: setTitleFocused,
             onTab: takeOffer,
             onPasteLines: isEditMode ? undefined : (lines, title) => setPasted({ lines, title }),
@@ -767,10 +862,10 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           under={isReadOnly ? null : (
             <>
               {done && form.completed_at && (
-                <FinishedOn value={form.completed_at} onChange={(completed_at) => setForm((f) => ({ ...f, completed_at }))} />
+                <FinishedOn value={form.completed_at} added={added ? shortStamp(added) : ""} onChange={(completed_at) => setForm((f) => ({ ...f, completed_at }))} />
               )}
               {wide ? (
-                <TitleNotes reserve={!isEditMode} {...notes} />
+                <TitleNotes reserve={!isEditMode && !reading.said.length} {...notes} />
               ) : (
                 // On a phone and a tablet the days come right under the title.
                 <div className="relative -mx-5 mt-2">
@@ -811,7 +906,8 @@ export default function TaskForm({ open, onOpenChange, task, onSubmit, onDelete,
           )}
         </div>
       </fieldset>
-      {added && !Number.isNaN(added.getTime()) && (
+      {/* A finished task says it with when it was finished, above. */}
+      {added && !(done && form.completed_at) && (
         <p className="mt-4 text-[11px] text-ink-400 dark:text-ink-500">Added {shortStamp(added)}</p>
       )}
     </FormDialog>

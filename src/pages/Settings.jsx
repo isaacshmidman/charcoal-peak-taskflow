@@ -1,13 +1,15 @@
 // @ts-nocheck
 /**
  * @file Settings: a search for any single setting (SettingsSearch), two
- * quick switches, and a list of sections (SECTIONS).
+ * quick switches, and a list of sections (SECTIONS). On a wide screen the
+ * search stands over the list, on whichever page of Settings you are.
  *
  * On a phone and a tablet the page is the list, a hill to a group;
  * choosing a section sets `activeSection` and the section takes the
  * page's place, and its back arrow clears it and puts the scroll back.
  * On a wide screen the same list is on the hills beside the page and
- * stays there, with the open section marked.
+ * stays there, with the open section marked; a section then has no back
+ * arrow, since the list is in sight.
  *
  * Each section has an address of its own, `?section=<id>`
  * (lib/settings-sections.js), so reload, Back and bookmarks work. Opening
@@ -126,7 +128,7 @@ const SECTIONS = [
     label: "Your data",
     links: [
       { id: "files", icon: FolderOpen, label: "Files", subtitle: "Search attachments and check storage" },
-      { id: "export", icon: Download, label: "Export & restore", subtitle: "Download everything as a .zip, or bring one back" },
+      { id: "export", icon: Download, label: "Export & restore", subtitle: "A copy of everything" },
       { id: "recentlyDeleted", path: "/RecentlyDeleted", icon: Trash2, label: "Recently deleted", subtitle: "Bring back or clear what you've deleted" },
     ],
   },
@@ -155,13 +157,16 @@ function olderLink({ hash, search, state }) {
 }
 
 /** The sections as hills beside the page, each group a nearer one. Wide screens only. */
-function SectionHills({ active, isPlus, onOpen }) {
+function SectionHills({ active, isPlus, onOpen, search, searching }) {
   const open = active === "advancedNotifications" ? "notifications" : active;
   return (
-    <Picture className="overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
-      <nav aria-label="Settings sections" className="flex min-h-full flex-col justify-end pt-10">
+    <Picture className="!flex flex-col">
+      {/* Over the list and always in sight; what it finds takes the list's place. */}
+      <div className={cn("shrink-0 px-[var(--gutter)] pb-2 pt-3", searching && "min-h-0 shrink overflow-y-auto")}>{search}</div>
+      {!searching && <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none]">
+      <nav aria-label="Settings sections" className="flex min-h-full flex-col justify-end pt-5">
         {SECTIONS.map(({ label, links }, i) => (
-          <div key={label} className={cn("land relative pb-6 pt-0.5", `land-${i + 1}`, i > 0 && "dark", i === SECTIONS.length - 1 && "pb-4")}>
+          <div key={label} className={cn("land relative pb-6 pt-0.5", `land-${i + 1}`, i > 0 && "dark", i === SECTIONS.length - 1 && "pb-2")}>
             <Ridge on={i + 1} seed={[8, 22, 5, 13][i]} height={26} width={560} trees={[0, 6, 0, 9][i]} treeHeight={22} />
             {i === 0 && <Company doing="sign" on={1} seed={8} height={26} width={560} spot={0.62} size={0.76} />}
             <h2 className="px-[var(--gutter)] pb-0.5 text-xs font-medium text-ink-500 dark:text-ink-300">{label}</h2>
@@ -172,7 +177,7 @@ function SectionHills({ active, isPlus, onOpen }) {
                 onClick={() => onOpen(id)}
                 aria-current={open === id ? "page" : undefined}
                 className={cn(
-                  "mx-[calc(var(--gutter)-0.75rem)] flex w-[calc(100%-2*var(--gutter)+1.5rem)] items-center gap-3 rounded-2xl px-3 py-1 text-left transition-colors",
+                  "mx-[calc(var(--gutter)-0.75rem)] flex w-[calc(100%-2*var(--gutter)+1.5rem)] items-center gap-3 rounded-2xl px-3 py-0.5 text-left transition-colors",
                   open === id ? "bg-chosen text-chosen-foreground" : "hover:bg-ink-900/[0.07] dark:hover:bg-white/10",
                 )}
               >
@@ -186,6 +191,7 @@ function SectionHills({ active, isPlus, onOpen }) {
           </div>
         ))}
       </nav>
+      </div>}
     </Picture>
   );
 }
@@ -279,7 +285,8 @@ export default function Settings() {
 
   // A section opens at its top, or at the part asked for; the list comes back where it was left.
   const part = params.get("part");
-  useLitSetting(part, SETTINGS_ITEMS.find((item) => item.part === part)?.fallback, activeSection);
+  // `litAt` is the big search asking again for what is already showing.
+  useLitSetting(part, SETTINGS_ITEMS.find((item) => item.part === part)?.fallback, `${activeSection} ${location.state?.litAt || ""}`);
   const [words, setWords] = usePageSearch();
   useLayoutEffect(() => {
     if (activeSection === null) {
@@ -305,17 +312,23 @@ export default function Settings() {
     if (path) navigate(path);
     else navigate(settingsPath(id), { replace: true, state: location.state });
   };
-  // A setting found by the search: its page, with it lit. Back returns to what was found.
+  // A setting found by the search: its page, with it lit. On a wide screen the
+  // words and what they found stay beside it; elsewhere Back returns to them.
   const openFound = ({ section, part: id }) => {
     if (section === "recentlyDeleted") { navigate("/RecentlyDeleted"); return; }
+    const kept = wide && words ? { q: words } : {};
+    const onList = activeSection === null;
     if (!section) {
-      // One of the rows of this very page.
-      navigate(`/Settings?${new URLSearchParams({ part: id })}`, { replace: true, state: location.state });
+      // One of the rows of the list's own page.
+      navigate(`/Settings?${new URLSearchParams({ part: id, ...kept })}`, { replace: onList, state: onList ? location.state : undefined });
       return;
     }
+    const path = settingsPath(section, { ...(id ? { part: id } : {}), ...kept });
+    // From one section to another, Back still leads to the list.
+    if (!onList) { navigate(path, { replace: true, state: location.state }); return; }
     scrollPosRef.current = window.scrollY;
     navigate(`/Settings${location.search}`, { replace: true, state: { listAt: scrollPosRef.current } });
-    navigate(settingsPath(section, id ? { part: id } : {}), { state: { depth: 1 } });
+    navigate(path, { state: { depth: 1 } });
   };
   const search = <SettingsSearch words={words} onWords={setWords} onChoose={openFound} />;
   const searching = Boolean(words.trim());
@@ -332,17 +345,19 @@ export default function Settings() {
   return (
     <>
       {renderSection()}
-      {wide && <SectionHills active={activeSection} isPlus={isPlus} onOpen={openSection} />}
+      {wide && <SectionHills active={activeSection} isPlus={isPlus} onOpen={openSection} search={search} searching={searching} />}
     </>
   );
 
   // ── The open section, or the page itself ───
 
   function renderSection() {
+    // The arrow is for where the list of sections isn't in sight.
+    const back = wide ? undefined : returnToMain;
 
     if (activeSection === "appearance") {
       return (
-        <SubPage title="Appearance" onBack={returnToMain}>
+        <SubPage title="Appearance" onBack={back}>
           <DefaultsSection />
         </SubPage>
       );
@@ -350,7 +365,7 @@ export default function Settings() {
 
     if (activeSection === "tasks") {
       return (
-        <SubPage title="Tasks and Notes" onBack={returnToMain}>
+        <SubPage title="Tasks and Notes" onBack={back}>
           <PrioritiesSection />
           <TagsSection />
         </SubPage>
@@ -359,7 +374,7 @@ export default function Settings() {
 
     if (activeSection === "calendars") {
       return (
-        <SubPage title="Calendars" onBack={returnToMain}>
+        <SubPage title="Calendars" onBack={back}>
           <IntegrationsPanel />
           <CalendarOrderSection />
         </SubPage>
@@ -368,7 +383,7 @@ export default function Settings() {
 
     if (activeSection === "notifications") {
       return (
-        <SubPage title="Notifications" onBack={returnToMain}>
+        <SubPage title="Notifications" onBack={back}>
           <NotificationsPanel onOpenAdvanced={openAdvanced} />
         </SubPage>
       );
@@ -385,7 +400,7 @@ export default function Settings() {
 
     if (activeSection === "files") {
       return (
-        <SubPage title="Files" onBack={returnToMain}>
+        <SubPage title="Files" onBack={back}>
           <FilesSection />
           <StorageSection />
         </SubPage>
@@ -394,7 +409,7 @@ export default function Settings() {
 
     if (activeSection === "connected") {
       return (
-        <SubPage title="Connected apps" onBack={returnToMain}>
+        <SubPage title="Connected apps" onBack={back}>
           <ConnectedAppsSection />
         </SubPage>
       );
@@ -402,7 +417,7 @@ export default function Settings() {
 
     if (activeSection === "plus") {
       return (
-        <SubPage title="Zephyrly Plus" onBack={returnToMain}>
+        <SubPage title="Zephyrly Plus" onBack={back}>
           <PlusSection />
         </SubPage>
       );
@@ -410,7 +425,7 @@ export default function Settings() {
 
     if (activeSection === "devices") {
       return (
-        <SubPage title="Signed-in devices" onBack={returnToMain}>
+        <SubPage title="Signed-in devices" onBack={back}>
           <SessionsSection />
         </SubPage>
       );
@@ -418,7 +433,7 @@ export default function Settings() {
 
     if (activeSection === "export") {
       return (
-        <SubPage title="Export & restore" onBack={returnToMain}>
+        <SubPage title="Export & restore" onBack={back}>
           <ExportSection />
         </SubPage>
       );
@@ -426,7 +441,7 @@ export default function Settings() {
 
     if (activeSection === "whats-new") {
       return (
-        <SubPage title="What's new" onBack={returnToMain}>
+        <SubPage title="What's new" onBack={back}>
           <WhatsNewSection />
         </SubPage>
       );
@@ -440,19 +455,14 @@ export default function Settings() {
         <div>
           <PageHeader title="Settings" sub={user?.email || "..."} />
           <div className={cn(column, "space-y-8 pt-3")}>
-            {search}
-            {!searching && (
-              <>
-                {/* The two things changed most often, without opening a section. */}
-                <SettingsSection label="Theme on this device"><ThemeCards /></SettingsSection>
-                <div className="ds-list"><QuickNotificationsToggle /></div>
-                <InstallRow className="ds-list" />
-                {server}
-                <SettingsGroup label="Account"><div id="set-logout"><LogOutRow onLogOut={logout} /></div></SettingsGroup>
-              </>
-            )}
+            {/* The two things changed most often, without opening a section. */}
+            <SettingsSection label="Theme on this device"><ThemeCards /></SettingsSection>
+            <div className="ds-list"><QuickNotificationsToggle /></div>
+            <InstallRow className="ds-list" />
+            {server}
+            <SettingsGroup label="Account"><div id="set-logout"><LogOutRow onLogOut={logout} /></div></SettingsGroup>
           </div>
-          {!searching && <LegalLinks className={cn(column, "mt-6 px-1")} />}
+          <LegalLinks className={cn(column, "mt-6 px-1")} />
         </div>
       );
     }

@@ -15,4 +15,8 @@ describe("finding one setting by everyday words", () => {
     expect(ids("")).toEqual([]);
     expect(ids("zzzz")).toEqual([]);
   });
+
+  it("names the by-hand connection as the page does", () => {
+    expect(ids("token")[0]).toBe("set-token");
+  });
 });

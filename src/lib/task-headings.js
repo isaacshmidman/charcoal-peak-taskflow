@@ -79,7 +79,29 @@ export function sectionsOf(tasks, kind, { today, weekStartsOn, priorities = [] }
     if (section) section.tasks.push(task);
     else found.set(key, { key, ...rest, tasks: [task] });
   }
-  return [...found.values()];
+  const sections = [...found.values()];
+  return kind === "date" && tasks.length < SHORT_LIST ? joinThin(sections) : sections;
+}
+
+/** A list with fewer tasks than this doesn't want a heading for each one. */
+const SHORT_LIST = 12;
+/** The headings that can join: the far days, which say little one by one. */
+const FAR = new Set(["This week", "Next week", "Later"]);
+
+/**
+ * Far headings in a row with just one task each become one, "Later on".
+ * @param {Section[]} sections
+ */
+function joinThin(sections) {
+  const thin = (/** @type {Section} */ s) => FAR.has(s.label) && s.tasks.length === 1;
+  /** @type {Section[][]} */
+  const runs = [];
+  for (const section of sections) {
+    const run = runs[runs.length - 1];
+    if (run && thin(section) && thin(run[0])) run.push(section);
+    else runs.push([section]);
+  }
+  return runs.map((run) => (run.length === 1 ? run[0] : { key: "date:Later on", label: "Later on", tasks: run.flatMap((s) => s.tasks) }));
 }
 
 const FOLDED_KEY = "headingsFolded";

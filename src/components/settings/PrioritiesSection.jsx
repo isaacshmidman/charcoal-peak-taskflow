@@ -15,14 +15,13 @@ import { Plus } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { COLOR_OPTIONS } from "@/lib/colors";
 import { isOnline } from "@/lib/offlineCache";
 import { PriorityOffline } from "@/lib/offlineEntityRegistry";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import { useLabelChanges } from "@/hooks/useLabelChanges";
+import ColorDots from "./ColorDots";
 import PriorityRow from "./PriorityRow.jsx";
 import { SettingsSection, settingsHint } from "./parts";
 
@@ -201,7 +200,7 @@ export default function PrioritiesSection() {
   };
 
   return (
-    <SettingsSection label="Priorities" id="priorities" className="scroll-mt-24" footnote="Their order here is the order tasks sort in.">
+    <SettingsSection label="Priorities" id="priorities" className="scroll-mt-24" footnote="The one at the top comes first in your lists.">
       <div className="ds-list">
         {sorted.length === 0 && isSuccess && (
           <div className="px-4 py-3">
@@ -226,31 +225,19 @@ export default function PrioritiesSection() {
 
       <p role="status" className={cn(settingsHint, said && "mt-2")}>{said}</p>
 
-      <div className="flex gap-2 mt-3">
-        <Input
-          placeholder="New priority name"
-          value={newPriorityName}
-          onChange={(e) => setNewPriorityName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addPriority()}
-          aria-label="New priority name" />
-
-        <Select value={newPriorityColor} onValueChange={setNewPriorityColor}>
-          <SelectTrigger className="w-28 shrink-0" aria-label="New priority colour">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {COLOR_OPTIONS.map((c) =>
-              <SelectItem key={c.value} value={c.value}>
-                <span className="flex items-center gap-2">
-                  <span className={cn("w-2.5 h-2.5 rounded-full", c.class)} />{c.label}
-                </span>
-              </SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-        <Button aria-label="Add priority" onClick={addPriority} variant="outline" className="h-9 w-9 px-0 shrink-0">
-          <Plus className="w-4 h-4" />
-        </Button>
+      <div className="mt-3 space-y-2">
+        <div className="flex gap-2">
+          <Input
+            placeholder="New priority name"
+            value={newPriorityName}
+            onChange={(e) => setNewPriorityName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addPriority()}
+            aria-label="New priority name" />
+          <Button aria-label="Add priority" onClick={addPriority} variant="outline" className="h-9 w-9 px-0 shrink-0">
+            <Plus className="w-4 h-4" />
+          </Button>
+        </div>
+        <ColorDots label="New priority colour" value={newPriorityColor} onChange={setNewPriorityColor} />
       </div>
     </SettingsSection>
   );

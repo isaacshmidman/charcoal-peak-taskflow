@@ -19,6 +19,9 @@
  *   Mod+Shift+Z    → do again what was just undone, where that can be done
  *   Calendar page only: d/w/m/y views, t today, ←/→ step, r sync
  *
+ * n, / and Mod+K pressed while the app was still opening are pressed again
+ * here once it is up (lib/early-keys.js).
+ *
  * With single keys off (Settings → Appearance) no character does anything
  * by itself; Mod+K, Mod+Z, Mod+Shift+Z, Escape and the arrows still do.
  */
@@ -31,6 +34,7 @@ import { isGoToShown, placePath } from "@/lib/navigation";
 import { readPref } from "@/lib/device-prefs";
 import { newTask } from "@/lib/new-thing";
 import { rowKey } from "@/lib/row-keys";
+import { takeEarlyKey } from "@/lib/early-keys";
 import {
   SHORTCUT_EVENTS,
   G_SEQUENCES,
@@ -39,6 +43,7 @@ import {
   isModalOpen,
   navPathForDigit,
   emitShortcut,
+  emitWhenHeard,
 } from "@/lib/shortcuts";
 
 /** How long after g before the strip of letters shows, and how long it then waits. */
@@ -245,6 +250,17 @@ export function useGlobalShortcuts() {
       endG();
     };
   }, [navigate]);
+
+  // Once there is a page to act on ("/" is only on the way to one).
+  const arrived = location.pathname !== "/" && location.pathname !== "/share";
+  useEffect(() => {
+    if (!arrived) return;
+    const early = takeEarlyKey();
+    if (!early) return;
+    // The page's own search may still be arriving.
+    if (early.key === "/") emitWhenHeard(SHORTCUT_EVENTS.search);
+    else window.dispatchEvent(new KeyboardEvent("keydown", { cancelable: true, ...early }));
+  }, [arrived]);
 
   return { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen, goStrip };
 }
