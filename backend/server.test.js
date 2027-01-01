@@ -2818,6 +2818,22 @@ describe("Sign in with Zephyrly (OAuth for AI apps)", () => {
     expect(grants).toEqual([expect.objectContaining({ label: "Claude", status: "active" })]);
   });
 
+  it("a refused renewal and a change tried while read-only are listed under the connection, newest first", async () => {
+    const s = await signIn("oauth-problems@example.com");
+    const first = (await trade(s)).body;
+    const second = (await refresh(s, first.refresh_token)).body;
+    await invoke("/api/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${second.access_token}`, "Content-Type": "application/json" },
+      body: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create_task", arguments: { title: "x" } } },
+    });
+    ageExchanges(5);
+    await refresh(s, first.refresh_token);
+    const [grant] = (await session(s.person)("GET", "/ai/grants")).body.grants;
+    expect(grant.problems.map((p) => p.code)).toEqual(["refresh_refused", "read_only"]);
+    expect(grant.problems[1].message).toContain("create_task");
+  });
+
   it("refusals in a row with no use between them say the app needs reconnecting, until it works again", async () => {
     const s = await signIn("oauth-refused@example.com");
     const first = (await trade(s)).body;

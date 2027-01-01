@@ -96,7 +96,8 @@ export function spendWrite(ctx) {
   const slot = takeSlot(`write:${ctx.grant.id}`, WRITES_PER_HOUR, 60 * 60 * 1000);
   if (!slot.ok) {
     throw new ToolError(
-      `That's ${WRITES_PER_HOUR} changes in the last hour, the most one connection can make. Try again in ${Math.ceil(slot.retryAfterMs / 60_000)} minutes.`
+      `That's ${WRITES_PER_HOUR} changes in the last hour, the most one connection can make. Try again in ${Math.ceil(slot.retryAfterMs / 60_000)} minutes.`,
+      "write_limit"
     );
   }
 }

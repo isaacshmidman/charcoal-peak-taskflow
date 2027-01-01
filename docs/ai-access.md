@@ -251,6 +251,13 @@ Zephyrly" in `backend/server.test.js`.
 
 ### When something goes wrong
 
+- **Settings → Connected apps says why first.** Under each connection,
+  "Last problem" names the newest of its recent problems: a renewal refused
+  or expired, Plus not active, a limit reached, a change tried while it can
+  only read, or a tool that failed (`backend/ai/problems.js`; ten kept per
+  connection for 30 days, the same one within ten minutes counted on one
+  line).
+
 - **401 `ai_token_required`**: the token is wrong, revoked, or an access
   token older than an hour (sign-in apps refresh on their own).
 - **403 `forbidden_origin`**: the request came from a web page. Only

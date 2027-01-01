@@ -13,6 +13,7 @@ import { limitsOf, requirePlus } from "../plans.js";
 import { HttpError } from "../http.js";
 import { buildUserPayload, createOpaqueToken, sha256 } from "../auth.js";
 import { sanitizeTimeZone } from "../notifications.js";
+import { noteProblem, purgeOldProblems, recentProblems } from "./problems.js";
 
 export const MAX_ACTIVE_TOKENS_PER_USER = 10;
 const MAX_LABEL_CHARS = 100;
@@ -55,8 +56,9 @@ export function aiAccessAllowed(db, appId, user) {
 
 /**
  * @param {any} row
+ * @param {any[]} [problems]  its recent problems (problems.js), newest first
  */
-function serializeGrant(row) {
+function serializeGrant(row, problems = []) {
   return {
     id: row.id,
     kind: row.kind,
@@ -71,6 +73,7 @@ function serializeGrant(row) {
     status: grantStatus(row),
     ended_reason: row.revoked_at ? row.ended_reason || "user" : null,
     ended_at: row.revoked_at || null,
+    problems,
   };
 }
 
@@ -211,8 +214,12 @@ export function findGrantForToken(db, appId, token) {
   const userRow = db.prepare(`SELECT * FROM users WHERE id = ? AND app_id = ?`).get(row.user_id, appId);
   if (!userRow) return null;
   const user = buildUserPayload(userRow);
+  if (!user) return null;
   // Without Plus (a refund) the connection stays listed but doesn't work.
-  if (!user || !aiAccessAllowed(db, appId, user)) return null;
+  if (!aiAccessAllowed(db, appId, user)) {
+    noteProblem(db, row.id, "plus_required");
+    return null;
+  }
   if (row.token_kind === "access") {
     markTokenUsed(db, { token_hash: row.token_hash, parent_hash: row.token_parent_hash, used_at: row.token_used_at });
   }
@@ -264,7 +271,8 @@ export function listGrants(db, { appId, userId }) {
       (/** @type {any} */ row) =>
         !live.some((/** @type {any} */ l) => l.kind === row.kind && l.label === row.label && (l.redirect_host || null) === (row.redirect_host || null))
     );
-  return [...live, ...ended].map(serializeGrant);
+  const problems = recentProblems(db, live.map((/** @type {any} */ row) => row.id));
+  return [...live.map((/** @type {any} */ row) => serializeGrant(row, problems.get(row.id))), ...ended.map((/** @type {any} */ row) => serializeGrant(row))];
 }
 
 /**
@@ -339,6 +347,7 @@ export function noteRefusedRefresh(db, grantId) {
     new Date().toISOString(),
     grantId
   );
+  noteProblem(db, grantId, "refresh_refused");
 }
 
 /**
@@ -367,4 +376,5 @@ export function purgeExpiredAiRecords(db) {
   db.prepare(`DELETE FROM ai_activity WHERE created_date <= ?`).run(
     new Date(now.getTime() - ACTIVITY_RETENTION_MS).toISOString()
   );
+  purgeOldProblems(db);
 }

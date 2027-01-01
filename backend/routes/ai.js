@@ -36,6 +36,7 @@ import { createPersonalToken, listGrants, requireAiGrant, revokeGrant, setGrantC
 import { listActivity, undoActivity } from "../ai/activity.js";
 import { PARSE_ERROR_REPLY, PROTOCOL_VERSIONS, answerMcpBody, rpcError } from "../ai/mcp.js";
 import { REQUESTS_PER_MINUTE, takeSlot } from "../ai/rate-limit.js";
+import { noteProblem } from "../ai/problems.js";
 import { ToolError } from "../ai/args.js";
 import { toolContext } from "../ai/context.js";
 import { openApiDocument } from "../ai/openapi.js";
@@ -183,6 +184,7 @@ function admitAiRequest(request, response, { config, db }) {
 
   const slot = takeSlot(`request:${found.grant.id}`, REQUESTS_PER_MINUTE, 60_000);
   if (!slot.ok) {
+    noteProblem(db, found.grant.id, "rate_limited");
     sendJson(
       response,
       429,

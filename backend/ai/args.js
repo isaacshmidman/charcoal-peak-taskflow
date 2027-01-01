@@ -12,10 +12,15 @@
 
 /** A refusal or mistake the AI app should see and can recover from. */
 export class ToolError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  /**
+   * @param {string} message
+   * @param {string | null} [problem]  set when the refusal is worth noting in the
+   *   connection's recent problems (backend/ai/problems.js), e.g. "read_only"
+   */
+  constructor(message, problem = null) {
     super(message);
     this.name = "ToolError";
+    this.problem = problem;
   }
 }
 

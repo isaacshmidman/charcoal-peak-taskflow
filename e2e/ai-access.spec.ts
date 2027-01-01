@@ -248,3 +248,33 @@ test("Settings shows how to connect sign-in apps, where each connection signs in
   await expect(ended).toHaveCount(0);
   await expect(live).toBeVisible();
 });
+
+test("a connection's recent problems: the newest in a line, the earlier ones a tap away, none after a quiet week", async ({ page }) => {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const problem = (code, message, minutes, count = 1) => ({ code, message, count, first_at: ago(minutes), last_at: ago(minutes) });
+  await installMockBackend(page, {
+    tasks: [],
+    priorities: [defaultPriority],
+    aiGrants: [
+      {
+        id: "g-claude", kind: "oauth", label: "Claude", can_write: false, time_zone: "UTC", created_date: ago(60 * 24 * 20), last_used_at: ago(5), redirect_host: "claude.ai",
+        problems: [
+          problem("read_only", "It tried to change something (create_task), but this connection can only read.", 5, 3),
+          problem("refresh_refused", "Renewing its sign-in was refused: it sent an outdated token.", 60 * 24),
+        ],
+      },
+      {
+        id: "g-quiet", kind: "token", label: "Cursor", can_write: false, time_zone: "UTC", created_date: ago(60 * 24 * 30), last_used_at: ago(5),
+        problems: [problem("rate_limited", "Slowed down: it sent more than 120 requests in a minute.", 60 * 24 * 8)],
+      },
+    ],
+  });
+  await openConnectedApps(page);
+  const problems = page.getByTestId("ai-grant-g-claude").getByTestId("ai-grant-problems");
+  await expect(problems).toContainText("Last problem,");
+  await expect(problems).toContainText("can only read. (3 times)");
+  await expect(page.getByTestId("ai-grant-problems-earlier")).toHaveCount(0);
+  await problems.getByRole("button", { name: "Earlier problems (1)" }).click();
+  await expect(page.getByTestId("ai-grant-problems-earlier")).toContainText("outdated token");
+  await expect(page.getByTestId("ai-grant-g-quiet").getByTestId("ai-grant-problems")).toHaveCount(0);
+});

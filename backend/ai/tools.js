@@ -14,6 +14,7 @@ import { ToolError, validateArgs } from "./args.js";
 import { READ_TOOLS } from "./reads.js";
 import { WRITE_TOOLS } from "./writes.js";
 import { FILE_READ_TOOLS, FILE_WRITE_TOOLS } from "./files.js";
+import { noteProblem } from "./problems.js";
 
 /**
  * @typedef {import("./context.js").Tool} Tool
@@ -49,11 +50,33 @@ export function toolsForGrant(grant) {
  * @returns {Promise<ToolResult>}
  */
 export async function runTool(ctx, name, rawArgs) {
+  try {
+    return await runToolUnrecorded(ctx, name, rawArgs);
+  } catch (error) {
+    // The connection's recent problems (problems.js): refusals worth
+    // telling the person about, and real faults.
+    if (error instanceof ToolError) {
+      if (error.problem) noteProblem(ctx.db, ctx.grant.id, /** @type {any} */ (error.problem), name);
+    } else {
+      noteProblem(ctx.db, ctx.grant.id, "tool_failed", name);
+    }
+    throw error;
+  }
+}
+
+/**
+ * @param {ToolContext} ctx
+ * @param {string} name
+ * @param {unknown} rawArgs
+ * @returns {Promise<ToolResult>}
+ */
+async function runToolUnrecorded(ctx, name, rawArgs) {
   const tool = ALL_TOOLS.find((t) => t.name === name);
   if (!tool) throw new ToolError(`There's no tool called "${name}".`);
   if (tool.write && !ctx.grant.can_write) {
     throw new ToolError(
-      "This connection can only read. The person can allow changes in Zephyrly → Settings → Connected apps."
+      "This connection can only read. The person can allow changes in Zephyrly → Settings → Connected apps.",
+      "read_only"
     );
   }
   const args = validateArgs(tool.inputSchema, rawArgs);
