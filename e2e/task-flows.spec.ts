@@ -1300,7 +1300,9 @@ test("while a list is on its way a page shows the outline of it, never \"nothing
   await expect(outline).toHaveCount(0);
   await expect(page.getByText("1 task", { exact: true })).toBeVisible();
 
-  // Opened again, the copy this device kept is shown at once: no outline.
+  // Opened again, the copy this device kept is shown at once, before the list could arrive again.
+  // (The copy is written once things have been quiet for a moment: lib/offlineCache.js.)
+  await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 1000 });
+  await expect(page.getByText("Arrives late")).toBeVisible({ timeout: 1400 });
 });

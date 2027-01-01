@@ -168,8 +168,8 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
   useBackCloses(moreOpen, () => setMoreOpen(false));
   // Pressing the place you're already in goes to the top of its page.
   const pressPlace = (item, on) => (e) => {
-    if (on) toTop(e);
-    window.dispatchEvent(new Event(`navClicked:${item.path}`));
+    // From an open note, Notes is the way back to the list.
+    if (on && !(item.path === "/Notes" && new URLSearchParams(search).has("note"))) toTop(e);
   };
 
   const current = navRouteFor(pathname);

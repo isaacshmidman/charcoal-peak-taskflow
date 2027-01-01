@@ -38,6 +38,9 @@ let queued = [];
 let listening = false;
 let scheduled = false;
 
+/** Another site or a fresh load on its way (signing out, paying), which a step taken out now would call off. @type {string | null} */
+let leaving = null;
+
 const depth = () => Number(window.history.state?.idx) || 0;
 
 function push(/** @type {Step} */ step) {
@@ -50,7 +53,7 @@ function push(/** @type {Step} */ step) {
 /** Take out the closed steps the page is standing on. */
 function unwind() {
   scheduled = false;
-  if (unwinding) return;
+  if (unwinding || leaving) return;
   let count = 0;
   let href = null;
   const here = depth();
@@ -94,6 +97,11 @@ function onPop() {
   if (unwinding) {
     const { href } = unwinding;
     unwinding = null;
+    // Asked to leave while the step was being taken out: ask again.
+    if (leaving) {
+      window.location.assign(leaving);
+      return;
+    }
     // What was written into the address while it was open still stands.
     if (href && href !== window.location.href) {
       window.history.replaceState(window.history.state, "", href);
@@ -149,6 +157,13 @@ function listen() {
     else step.href = window.location.href;
   };
   window.addEventListener("popstate", onPop);
+  // @ts-ignore: not in every browser yet; without it this is only a little less careful.
+  window.navigation?.addEventListener("navigate", (/** @type {any} */ event) => {
+    if (event.destination.sameDocument || event.downloadRequest != null) return;
+    leaving = event.destination.url;
+    // It may come to nothing (a download, a page that asks to stay).
+    setTimeout(() => { leaving = null; }, 4000);
+  });
 }
 
 /**
@@ -194,5 +209,6 @@ export function forgetBackSteps() {
   queued = [];
   left.clear();
   unwinding = null;
+  leaving = null;
   at = depth();
 }

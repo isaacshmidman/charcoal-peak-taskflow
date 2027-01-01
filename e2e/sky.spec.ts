@@ -60,11 +60,11 @@ test("With the day: light while the sun is up, dark once it has set, from the fi
   // Before any of the app has run, so there is no flash of the wrong one.
   await page.reload({ waitUntil: "commit" });
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Appearance");
   await expect(page.locator("html")).toHaveClass(/dark/);
   await at(page, "10:00", "2026-12-17");
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Appearance");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 

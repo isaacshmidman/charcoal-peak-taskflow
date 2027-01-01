@@ -236,7 +236,6 @@ export default function TopNav({ mountain = false, items, counts, defaultNav, ta
                 // its page, and the page goes back to its top level.
                 onClick={(e) => {
                   if (active) toTop(e);
-                  window.dispatchEvent(new Event(`navClicked:${item.path}`));
                 }}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}

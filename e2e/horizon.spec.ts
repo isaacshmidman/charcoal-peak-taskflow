@@ -45,7 +45,7 @@ test("search looks through tasks and notes, says how late, and Close or the empt
 
   await page.keyboard.press("Control+k");
   await expect(search).toBeVisible();
-  await page.mouse.click(720, 760); // the sky over the hills
+  await page.mouse.click(120, 400); // the empty sky beside what was found
   await expect(search).toHaveCount(0);
 });
 

@@ -25,7 +25,7 @@ function read() {
 }
 
 export function useScrollMemory() {
-  const { key, pathname } = useLocation();
+  const { key, pathname, state } = useLocation();
   const how = useNavigationType();
   const places = useRef(/** @type {Record<string, number> | null} */ (null));
   if (places.current === null) places.current = read();
@@ -62,7 +62,8 @@ export function useScrollMemory() {
       if (moved) window.scrollTo(0, 0);
       return undefined;
     }
-    const to = /** @type {Record<string, number>} */ (places.current)[key] || 0;
+    // A page that keeps its own place says so in its entry (Settings: listAt).
+    const to = /** @type {Record<string, number>} */ (places.current)[key] ?? state?.listAt ?? 0;
     if (!to) {
       if (moved) window.scrollTo(0, 0);
       return undefined;

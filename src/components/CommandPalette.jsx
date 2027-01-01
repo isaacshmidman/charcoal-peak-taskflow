@@ -410,6 +410,7 @@ export default function CommandPalette({ open, onOpenChange }) {
         style={{ ...NIGHT, background: "linear-gradient(var(--sky-top), var(--sky-mid) 60%, var(--sky-low))" }}
         aria-describedby={undefined}
         data-testid="command-palette"
+        onClick={(e) => { if (e.target === e.currentTarget) onOpenChange(false); }}
       >
         <DialogTitle className="sr-only">Search everything</DialogTitle>
         <Lighthouse />

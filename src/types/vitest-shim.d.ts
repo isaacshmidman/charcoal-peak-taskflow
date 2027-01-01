@@ -1,4 +1,6 @@
-type TestFn = (name: string, fn: (...args: any[]) => any, timeout?: number) => void;
+type TestFn = ((name: string, fn: (...args: any[]) => any, timeout?: number) => void) & {
+  each: (rows: any) => (name: string, fn: (...args: any[]) => any, timeout?: number) => void;
+};
 type SuiteFn = TestFn;
 type HookFn = (fn: (...args: any[]) => any, timeout?: number) => void;
 type MockFn = ((...args: any[]) => any) & {
@@ -38,6 +40,12 @@ export const vi: {
   spyOn: (object: any, method: string) => MockFn;
   stubGlobal: (name: string, value: any) => void;
   unstubAllGlobals: () => void;
+  hoisted: <T>(factory: () => T) => T;
+  useFakeTimers: (options?: any) => any;
+  useRealTimers: () => any;
+  setSystemTime: (time: number | string | Date) => any;
+  advanceTimersByTime: (ms: number) => any;
+  runAllTimers: () => any;
 };
 
 declare global {
@@ -59,5 +67,17 @@ declare global {
     spyOn: (object: any, method: string) => MockFn;
     stubGlobal: (name: string, value: any) => void;
     unstubAllGlobals: () => void;
+    hoisted: <T>(factory: () => T) => T;
+    useFakeTimers: (options?: any) => any;
+    useRealTimers: () => any;
+    setSystemTime: (time: number | string | Date) => any;
+    advanceTimersByTime: (ms: number) => any;
+    runAllTimers: () => any;
+  hoisted: <T>(factory: () => T) => T;
+  useFakeTimers: (options?: any) => any;
+  useRealTimers: () => any;
+  setSystemTime: (time: number | string | Date) => any;
+  advanceTimersByTime: (ms: number) => any;
+  runAllTimers: () => any;
   };
 }

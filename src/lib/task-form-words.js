@@ -3,7 +3,7 @@
  * @file The small sentences the task form says about other tasks and places,
  * and the tag it means when a name is typed. Pure.
  */
-import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
+import { differenceInCalendarDays } from "date-fns";
 import { format } from "date-fns/format";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 

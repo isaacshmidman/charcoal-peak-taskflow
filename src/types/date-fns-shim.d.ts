@@ -37,3 +37,4 @@ export function subDays<DateType extends Date>(date: DateLike<DateType>, amount:
 export function subMonths<DateType extends Date>(date: DateLike<DateType>, amount: number): DateType;
 export function subWeeks<DateType extends Date>(date: DateLike<DateType>, amount: number): DateType;
 export function subYears<DateType extends Date>(date: DateLike<DateType>, amount: number): DateType;
+export function differenceInCalendarDays(left: DateLike, right: DateLike): number;
