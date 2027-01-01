@@ -263,7 +263,7 @@ export default function Home() {
     },
     overdue: {
       count: data.overdue.length,
-      body: <TaskRows wide={isWide("overdue")} tasks={data.overdue} most={rowsOf("overdue")} to="/Today" empty="Nothing overdue." late ui={ui} priorities={priorities} />,
+      body: <TaskRows wide={isWide("overdue")} tasks={data.overdue} most={rowsOf("overdue")} to="/Today" empty="Nothing late." late ui={ui} priorities={priorities} />,
     },
     deadlines: {
       count: `next ${deadlineDays} days`,

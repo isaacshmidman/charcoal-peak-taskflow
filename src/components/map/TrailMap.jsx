@@ -20,19 +20,16 @@ import { useClimb } from "@/components/climb/ClimbContext";
 import { HikerMark } from "@/components/climb/Profile";
 import { usePitchClock } from "@/components/climb/usePitchClock";
 import { clockOf } from "@/lib/climb/pitch";
-import { climbPath, expeditionPath } from "@/lib/world/parts";
-import { useNavItems } from "@/components/nav/useNav";
-import { useExpeditions } from "@/hooks/useExpeditions";
+import { climbPath } from "@/lib/world/parts";
+import { useLand } from "@/hooks/useLand";
 import { useSize } from "@/hooks/useSize";
 import { taskPagePath } from "@/hooks/useTagFilter";
-import { calendarKeyForTask } from "@/lib/calendar-order";
-import { bend, mapFor, placeOf, tagsOnMap, wayBetween } from "@/lib/climb/map";
+import { bend, mapFor, placeOf, wayBetween } from "@/lib/climb/map";
 import * as sound from "@/lib/climb/sound";
 import { cn } from "@/lib/utils";
 import Glyph, { Storm } from "./Glyph";
 import { cut, fold } from "./folding";
 import { drawLand } from "./land";
-import { usePages } from "./usePages";
 import { sendOnMountain, whereOnMountain } from "@/lib/world/errand";
 import "./map.css";
 
@@ -62,16 +59,15 @@ function Place({ place, here, delay, onGo, onLook }) {
         className="map-link"
       >
         <span className="map-mark" aria-hidden="true">
-          {peak || kind === "unclimbed" ? (
+          {peak ? (
             kind === "way" ? <svg viewBox="0 0 26 30" className="map-flag"><path d="M5 29V3" stroke="#fff" strokeWidth="4" strokeLinecap="round" /><path d="M5 29V3" stroke="#4b2f1a" strokeWidth="1.8" strokeLinecap="round" /><path className="map-cloth" d="M6 3.5 23 8.5 6 14.5z" fill={way.stored.reached ? "#ffc02e" : "#e2521f"} /></svg>
-              : kind === "unclimbed" ? <span className="map-blank">?</span>
-                : <span className="map-top" />
+              : <span className="map-top" />
           ) : <Glyph kind={kind} className="h-full w-full" />}
           {late > 0 && <Storm className="map-storm" />}
         </span>
         <span className="map-name" aria-hidden="true">
           <b>{name}</b>
-          <i>{sub}{late > 0 && <em>, {late} late</em>}</i>
+          {(sub || late > 0) && <i>{sub}{late > 0 && <em>, {late} late</em>}</i>}
           {peak && done > 0 && !way && <u>{n(done)} done</u>}
         </span>
       </Link>
@@ -84,24 +80,13 @@ function Sheet({ phase, setPhase, closer, onClose }) {
   const still = useReducedMotion();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const { route, shown, tasks: everything, hidden: hiddenCalendars, todayStart } = useClimb();
-  const { tags: saved, all: ways, today } = useExpeditions();
-  const { tagsTo, showTags } = useNavItems();
-  const tasks = useMemo(() => everything.filter((t) => !hiddenCalendars.has(calendarKeyForTask(t))), [everything, hiddenCalendars]);
-  const pages = usePages({ route, shown, tasks });
+  const { shown, todayStart } = useClimb();
+  // The land the mountain stands on, and room on the paper for more of the tags.
+  const { tasks, places: standing, trails, rest, tagsTo } = useLand({ roomy: true });
   const { pitch, seconds, left, over, resting } = usePitchClock();
 
   const [frame, { width, height }] = useSize();
-  const { sheet, rest } = useMemo(() => {
-    const { shown: on, rest: off } = tagsOnMap(showTags ? saved : saved.filter((t) => t.expedition_json), showTags ? tasks : [], today);
-    return {
-      rest: off,
-      sheet: width ? mapFor({
-        width, height, pages, tags: on, ways: shown ? ways : [], route: shown ? route : null,
-        tagPath: (tag) => taskPagePath(tagsTo, tag), wayPath: expeditionPath,
-      }) : null,
-    };
-  }, [width, height, pages, saved, tasks, today, shown, ways, route, tagsTo, showTags]);
+  const sheet = useMemo(() => (width ? mapFor({ width, height, land: { places: standing, trails } }) : null), [width, height, standing, trails]);
   const places = useMemo(() => new Map((sheet?.places || []).map((p) => [p.id, p])), [sheet]);
   const hereId = whereOnMountain() || placeOf(pathname, search);
   // A tag past the edge of the map is found from base camp.

@@ -88,7 +88,7 @@ export default function ShortcutsHelp({ open, onOpenChange }) {
             <Row keys={["u"]} label="Unfold the map" />
             <Row keys={["i"]} label="Stand on the mountain, and back up (on the mountain)" />
             {climbShown() && <Row keys={["f"]} label="Fetch: the dog brings something to do next" />}
-            <Row keys={["v"]} label="Move overdue tasks to today (on Today)" />
+            <Row keys={["v"]} label="Go to what is late (on Today)" />
             <Row keys={["/"]} label="Search the current page" />
             <Row keys={["z"]} label="Undo a just-deleted task (while the toast shows)" />
             <Row keys={["←"]} label="Look along the mountain, and → (on the climb)" />

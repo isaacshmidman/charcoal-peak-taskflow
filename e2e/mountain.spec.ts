@@ -18,10 +18,10 @@ test("the app opens on it, with every place, what is there, and what is next", a
   await expect(page).toHaveURL(/\/Mountain$/);
   await expect(page.getByRole("heading", { name: "The mountain" })).toBeVisible();
   const places = page.getByRole("list", { name: "Places" });
-  await expect(places.getByRole("link", { name: /^Today First, Chase the last one\. 2 to go, 1 late/ })).toBeVisible();
+  await expect(places.getByRole("link", { name: /^Today Next, Send the invoice\. .* 1 today, 1 late/ })).toBeVisible();
   await expect(places.getByRole("link", { name: /^work .* 2 to do, 1 late/ })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Finish Chase the last one" }).click();
-  await expect(places.getByRole("link", { name: /^Today First, Send the invoice/ })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Finish Send the invoice" }).click();
+  await expect(places.getByRole("link", { name: /^Today Next, Chase the last one/ })).toBeVisible();
 
   await places.getByRole("link", { name: /^Notes/ }).click();
   await expect(page).toHaveURL(/\/Notes/);

@@ -147,7 +147,6 @@
 .map-cloth { transform-origin: 6px 9px; animation: map-wave 1.7s ease-in-out infinite; }
 @keyframes map-wave { 50% { transform: skewY(7deg) scaleX(0.9); } }
 .map-place[data-kind="climb"] b { font-size: 1.15rem; }
-.map-blank { display: grid; width: 1.9rem; height: 1.9rem; place-items: center; border: 2px dashed var(--map-soft); border-radius: 50%; font-family: var(--font-hand); font-size: 1.15rem; color: var(--map-soft); }
 .map-storm { position: absolute; bottom: 0.55rem; left: 62%; width: 2rem; animation: map-drift 5s ease-in-out infinite alternate; }
 @keyframes map-drift { to { transform: translateX(5px); } }
 .map-bolt { animation: map-flash 4.2s linear infinite; }

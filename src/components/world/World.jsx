@@ -31,21 +31,18 @@ import { useClimb } from "@/components/climb/ClimbContext";
 import { coloursNow } from "@/components/climb/engine/stage";
 import { HikerMark } from "@/components/climb/Profile";
 import { usePitchClock } from "@/components/climb/usePitchClock";
-import { usePages } from "@/components/map/usePages";
-import { useNavItems } from "@/components/nav/useNav";
-import { useExpeditions } from "@/hooks/useExpeditions";
+import { useLand } from "@/hooks/useLand";
 import { useMedia } from "@/hooks/useMedia";
+import { useFinds } from "@/hooks/useNext";
 import { useSize } from "@/hooks/useSize";
 import { gloomNow, skyNow, subscribeToSky, useSky } from "@/hooks/useSky";
-import { taskPagePath } from "@/hooks/useTagFilter";
-import { useWorldLayout } from "@/hooks/useWorldLayout";
-import { calendarKeyForTask } from "@/lib/calendar-order";
 import { lateLabel, toDateStr } from "@/lib/dates";
 import { scheduleToday } from "@/lib/home-blocks";
-import { inMetres } from "@/lib/climb/metres";
+import { countsSaid } from "@/lib/day-picture";
+import { inMetres, leftOn } from "@/lib/climb/metres";
 import { clockOf } from "@/lib/climb/pitch";
 import { airShown } from "@/lib/climb/shown";
-import { tagsOnMap, wayBetween } from "@/lib/climb/map";
+import { wayBetween } from "@/lib/climb/map";
 import { unfoldMap } from "@/lib/climb/unfold";
 import * as sound from "@/lib/climb/sound";
 import { isModalOpen, isTypingTarget } from "@/lib/shortcuts";
@@ -53,8 +50,8 @@ import { glanceOf } from "@/lib/world/glance";
 import { along, DAY_TURN, dayFacing, turnBetween } from "@/lib/world/land";
 import { onMountain } from "@/lib/world/errand";
 import { NIGHT } from "@/lib/world/night";
-import { CAMP_PATH, climbPath, expeditionPath, hasPanel, MOUNTAIN_PATH, partOf, RANGE_PATH } from "@/lib/world/parts";
-import { inBounds, tagsOn, wayFace, weekFaces, withTag, worldFor } from "@/lib/world/world";
+import { CAMP_PATH, climbPath, hasPanel, MOUNTAIN_PATH, partOf, RANGE_PATH } from "@/lib/world/parts";
+import { inBounds, wayFace, weekFaces, withTag } from "@/lib/world/world";
 import { cn } from "@/lib/utils";
 import Arrange from "./Arrange";
 import Glass from "./Glass";
@@ -105,38 +102,14 @@ export default function World({ ui, everything, notes, deleted }) {
   const still = useReducedMotion();
   const wide = useMedia("(min-width: 640px)");
   const { minutes } = useSky();
-  const { route, ready, shown, tasks: all, hidden, todayStart } = useClimb();
-  const { tags: saved, all: ways, today } = useExpeditions();
-  const { tagsTo, showTags } = useNavItems();
-  const { arrangement, arranged, save } = useWorldLayout();
-  const tasks = useMemo(() => all.filter((t) => !hidden.has(calendarKeyForTask(t))), [all, hidden]);
-  const pages = usePages({ route, shown, tasks });
-
-  // ── What stands where ──
-  const inUse = useMemo(() => {
-    const { shown: on, rest } = tagsOnMap(showTags ? saved : saved.filter((t) => t.expedition_json), showTags ? tasks : [], today);
-    const known = [...on, ...rest].sort((a, b) => a.since.localeCompare(b.since) || a.name.localeCompare(b.name));
-    // A tag put on the mountain by hand is there before it has any tasks.
-    const names = new Set(known.map((t) => t.name));
-    const goals = saved.filter((t) => t.expedition_json && !names.has(t.name));
-    if (!showTags) return [...known, ...goals.map((t) => ({ name: t.name, since: t.created_date || "9999", open: 0, done: 0, late: 0 }))];
-    return [...known, ...(showTags ? saved.filter((t) => !names.has(t.name)).map((t) => ({ name: t.name, since: t.created_date || "9999", open: 0, done: 0, late: 0 })) : [])];
-  }, [saved, tasks, today, showTags]);
-  // An expedition under way is on it before any other tag, and one being looked at is there whatever was chosen.
-  const looked = part === "way" ? of : "";
-  const { on: onIt } = useMemo(() => {
-    const goals = new Set(shown ? ways.map((w) => w.name) : []);
-    const under = new Set(shown ? ways.filter((w) => !w.stored.reached).map((w) => w.name) : []);
-    return tagsOn(arrangement.tags ? inUse : inUse.filter((t) => t.open + t.done > 0 || goals.has(t.name)), arrangement.tags, under, looked);
-  }, [inUse, arrangement.tags, ways, shown, looked]);
-  const { places, trails } = useMemo(() => worldFor({
-    pages, tags: onIt, ways: shown ? ways : [], arrangement,
-    tagPath: (name) => taskPagePath(tagsTo, name), wayPath: expeditionPath,
-  }), [pages, onIt, ways, shown, arrangement, tagsTo]);
+  const { route, ready, shown, hidden, todayStart } = useClimb();
+  // What stands where, which is the paper map's too.
+  const { tasks, ways, today, inUse, onIt, places, trails, arrangement, arranged, save } = useLand();
+  const finds = useFinds();
   const faces = useMemo(() => weekFaces(route, tasks.filter((t) => !t.parent_id && t.status !== "done"), todayStart), [route, tasks, todayStart]);
   /** Every way up there is: the week's, then the expeditions', each on its own mountain. */
   const allFaces = useMemo(() => [...faces, ...places.filter((p) => p.way).map((p, i) => wayFace(p, 7 + i, today))], [faces, places, today]);
-  const known = useMemo(() => ({ route, faces, tasks, everything, notes, deleted, hidden, todayStart, minutes, ways }), [route, faces, tasks, everything, notes, deleted, hidden, todayStart, minutes, ways]);
+  const known = useMemo(() => ({ route, faces, tasks, everything, notes, deleted, hidden, todayStart, minutes, ways, finds }), [route, faces, tasks, everything, notes, deleted, hidden, todayStart, minutes, ways, finds]);
   const byId = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const lanterns = useMemo(() => new Map(allFaces.flatMap((f) => f.lanterns.map((l) => [l.key, { ...l, face: f }]))), [allFaces]);
 
@@ -640,8 +613,8 @@ export default function World({ ui, everything, notes, deleted }) {
 
   // What is coming on the clock, so nobody is caught halfway up.
   const coming = useMemo(() => scheduleToday(everything, todayStart, hidden).find((row) => row.isEvent && row.start != null && row.start > minutes && row.start - minutes < 240), [everything, todayStart, hidden, minutes]);
-  const nextUp = route.stops[route.at];
-  const left = route.stops.length - route.at + route.waiting;
+  const { all: left, today: leftToday, late } = leftOn(route);
+  const nextUp = left ? finds[0] : null;
   const at = stood && (byId.get(stood.id) || null);
   const day = stood?.day != null ? allFaces[stood.day] : null;
   const wayUp = part === "way" ? allFaces.find((f) => f.way?.name === of) : null;
@@ -655,7 +628,7 @@ export default function World({ ui, everything, notes, deleted }) {
     if (to) standBy(to.key);
   };
 
-  if (!canDrawIt) return <Plain places={places} known={known} route={route} shown={shown} parts={panel ? <Parts part={part} of={of} plain stage={null} places={places} faces={allFaces} ui={ui} /> : null} night={part === "camp"} onTick={ui.toggleDone} onAnyway={drawable === "slowly" ? () => { keep(ANYWAY, "true"); setCanDrawIt(true); } : null} />;
+  if (!canDrawIt) return <Plain places={places} known={known} next={nextUp} shown={shown} parts={panel ? <Parts part={part} of={of} plain stage={null} places={places} faces={allFaces} ui={ui} /> : null} night={part === "camp"} onTick={ui.toggleDone} onAnyway={drawable === "slowly" ? () => { keep(ANYWAY, "true"); setCanDrawIt(true); } : null} />;
 
   return (
     <div
@@ -742,7 +715,7 @@ export default function World({ ui, everything, notes, deleted }) {
         ) : (
           <>
             <h1 className="ds-page-title truncate pb-[0.1em]">{shown ? route.name : "The mountain"}</h1>
-            <p className="ds-page-sub">{format(todayStart, "EEEE, MMMM d")}{ready ? `. ${left ? `${left} to go today` : route.stops.length ? "Today is done" : "Nothing due today"}${route.late ? `, ${route.late} late` : ""}.` : ""}</p>
+            <p className="ds-page-sub">{format(todayStart, "EEEE, MMMM d")}{ready ? `. ${!left && route.stops.length ? "Today is done" : countsSaid(leftToday, late)}.` : ""}</p>
             {can && ready && route.climbed > 0 && <p className="text-[15px] text-ink-800 dark:text-ink-200">{inMetres(route.climbed)} of {inMetres(route.top)} climbed.</p>}
             {coming && <p className="text-[15px] text-ink-800 dark:text-ink-200">{coming.title} at {coming.time}</p>}
           </>
@@ -804,9 +777,9 @@ export default function World({ ui, everything, notes, deleted }) {
             <Checkbox size="task" checked={false} onCheckedChange={() => ui.toggleDone(nextUp.task)} aria-label={`Finish ${nextUp.task.title}`} tone="border-white/70" />
             <button type="button" onClick={() => ui.edit(nextUp.task)} className="min-w-0 flex-1 text-left">
               <span className="block truncate font-medium">{nextUp.task.title || "Untitled"}</span>
-              <span className="block truncate text-[13px] opacity-75">{["Next", nextUp.task.task_time, nextUp.late ? lateLabel(nextUp.task.due_date) : ""].filter(Boolean).join(", ")}</span>
+              <span className="block truncate text-[13px] opacity-75">{nextUp.why}</span>
             </button>
-            {can && <Link to={climbPath(nextUp.id)} className="world-climb">Climb it</Link>}
+            {can && <Link to={climbPath(nextUp.task.id)} className="world-climb">Climb it</Link>}
           </div>
         )
       )}

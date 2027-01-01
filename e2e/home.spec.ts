@@ -205,10 +205,10 @@ test("Home: Customize moves, widens, removes and adds blocks, and the page stays
   // hands the keyboard back to its button as it closes: wait for that.)
   await expect(page.getByTestId("home-settings-schedule")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Settings for Schedule" })).toBeFocused();
-  await page.getByRole("button", { name: "Drag Overdue to another place" }).focus();
+  await page.getByRole("button", { name: "Drag Late to another place" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await order(page)).slice(2, 4)).toEqual(["done", "overdue"]);
-  await expect(page.getByRole("button", { name: "Drag Overdue to another place" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Drag Late to another place" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect.poll(async () => (await order(page)).slice(2, 4)).toEqual(["overdue", "done"]);
 

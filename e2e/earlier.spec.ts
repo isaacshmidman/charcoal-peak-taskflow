@@ -38,7 +38,7 @@ test("there and back, from the same setting, with what was done in between", asy
 
   await choose(page, "With the mountain");
   await expect(page).toHaveURL(/\/Mountain$/);
-  await expect(page.getByRole("list", { name: "Places" }).getByRole("link", { name: /^Today First, Chase the last one/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Places" }).getByRole("link", { name: /^Today Next, Chase the last one/ })).toBeVisible();
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain("Jost");
 });
 

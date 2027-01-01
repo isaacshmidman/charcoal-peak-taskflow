@@ -1,7 +1,8 @@
 // @ts-nocheck
 /**
- * @file The board by tag: a mountain for each, as tall as what is open
- * under it, and its tasks at its foot. The range is one screen tall; it
+ * @file The board by tag: a mountain for each, as tall as what has been
+ * finished on it (the number by its name is what is open), and its tasks at
+ * its foot. The range is one screen tall; it
  * scrolls sideways when the mountains don't all fit, and a long list
  * scrolls inside its own column.
  */
@@ -14,6 +15,7 @@ import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { hillPath, ridge, treesOn } from "@/lib/sky";
 import { useClimb } from "@/components/climb/ClimbContext";
+import { grown } from "@/lib/climb/map";
 import { expeditionPath } from "@/lib/world/parts";
 import { useExpeditions } from "@/hooks/useExpeditions";
 import { useSorted } from "./useSorted";
@@ -76,7 +78,6 @@ function TagMountain({ tag, way, tasks, share, index, priorities, sorting, isLat
 const TagBoard = forwardRef(function TagBoard({ groups, ...rest }, ref) {
   const { shown } = useClimb();
   const { all } = useExpeditions();
-  const most = Math.max(1, ...groups.map((group) => group.tasks.length));
   return (
     <div
       ref={ref}
@@ -85,8 +86,8 @@ const TagBoard = forwardRef(function TagBoard({ groups, ...rest }, ref) {
       // snapping fights the hand.
       className="relative -mx-[var(--gutter)] flex min-h-0 flex-1 snap-x snap-proximity items-stretch overflow-x-auto overscroll-x-contain pt-[9rem] [scrollbar-color:var(--border-strong)_transparent] sm:snap-none sm:pt-[13rem]"
     >
-      {groups.map(({ tag, tasks }, index) => (
-        <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={tasks.length / most} index={index} {...rest} />
+      {groups.map(({ tag, tasks, done }, index) => (
+        <TagMountain key={tag} tag={tag} way={shown ? all.find((e) => e.name === tag) : undefined} tasks={tasks} share={grown(done)} index={index} {...rest} />
       ))}
     </div>
   );

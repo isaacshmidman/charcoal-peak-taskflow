@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { mapFor } from "@/lib/climb/map";
+import { worldFor } from "@/lib/world/world";
 import { groundOf, workOut } from "./ground";
 
-const sheet = mapFor({
-  width: 400, height: 300, tagPath: (t) => t, route: null,
-  tags: [{ name: "a", since: "1", open: 1, done: 0, late: 0 }, { name: "b", since: "2", open: 1, done: 300, late: 0 }],
-  pages: [{ id: "home", name: "Home", sub: "", to: "/Home" }],
+const land = worldFor({
+  pages: [{ id: "home", name: "Home", sub: "", to: "/Home" }, { id: "notes", name: "Notes", sub: "", to: "/Notes" }],
+  tags: [{ name: "a", open: 1, done: 0, late: 0 }, { name: "b", open: 1, done: 300, late: 0 }],
+  arrangement: { tags: null, spots: {} }, tagPath: (t) => t, wayPath: (t) => t,
 });
+const sheet = mapFor({ width: 400, height: 300, land });
 const [small, big] = sheet.places.filter((p) => p.kind === "tag");
 
 describe("the ground of the map", () => {

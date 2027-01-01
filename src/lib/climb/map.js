@@ -1,9 +1,11 @@
 // @ts-check
 /**
- * @file The map: the whole app as one sheet of country. Home is base camp,
- * today is the mountain above it, every tag is a mountain that grows with
- * what has been finished on it, and the pages are places along the trails
- * between them. This is where each thing goes; components/map draws it.
+ * @file The map: the whole app as one sheet of country. It is the land the
+ * 3D mountain stands on (lib/world/world.js) seen from straight above: the
+ * same places on the same sides of today's mountain, moved where someone
+ * moved them, the same trails between them, and a mountain for every tag
+ * that grows with what has been finished on it. This is where each thing
+ * goes on the paper; components/map draws it.
  *
  * Everything keeps its place: a new tag gets the next free spot and moves
  * nothing, so the map can be learned.
@@ -19,28 +21,6 @@ import { rng } from "@/lib/sky";
 
 /** Tags the map has room for; the rest are written in its margin. */
 export const ROOM = 16;
-
-/**
- * Where things are on a wide sheet, as shares of it. Spots for tags are in
- * the order they are taken, the nearest to base camp first.
- */
-const WIDE = {
-  home: [0.5, 0.85], today: [0.5, 0.67], climb: [0.5, 0.43],
-  tasks: [0.355, 0.735], completed: [0.635, 0.735], notes: [0.285, 0.875], calendar: [0.755, 0.86],
-  camp: [0.605, 0.905], expeditions: [0.125, 0.725], range: [0.885, 0.735], settings: [0.4, 0.925], deleted: [0.92, 0.915],
-};
-/** @type {Point[]} */
-const SPOTS = [
-  [0.26, 0.53], [0.745, 0.54], [0.35, 0.3], [0.655, 0.31], [0.13, 0.41], [0.875, 0.43], [0.255, 0.215], [0.77, 0.19],
-  [0.505, 0.155], [0.93, 0.21], [0.075, 0.575], [0.94, 0.6], [0.375, 0.115], [0.635, 0.1], [0.1, 0.285], [0.86, 0.09],
-];
-
-/** On a narrow sheet, taller than the window: shares of its width, and pixels down from where the low country begins. */
-const TALL = {
-  today: [0.5, 26], home: [0.5, 154], tasks: [0.18, 34], completed: [0.82, 34], notes: [0.18, 172], calendar: [0.82, 164],
-  camp: [0.5, 252], expeditions: [0.2, 296], range: [0.8, 286], settings: [0.5, 356], deleted: [0.82, 396],
-};
-const ROW = 158;
 
 /** How much of a mountain so much finished makes: quick at first, then slower, never past 1. @param {number} done */
 export const grown = (done) => 1 - Math.exp(-done / 45);
@@ -80,83 +60,113 @@ export function tagsOnMap(saved, tasks, today) {
   return { shown: used.filter((tag) => kept.has(tag)).sort(byAge), rest: used.filter((tag) => !kept.has(tag)).sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
-const things = (/** @type {number} */ n, /** @type {string} */ what) => `${n.toLocaleString("en-US")} ${what}`;
+/** How far the land goes from the summit, in the land's own steps, with nothing but clouds past it. */
+const REACH = 98;
+/** What a place takes up on the paper, about its foot: its drawing above, its name below. */
+const ABOVE = 40;
+const BELOW = 50;
+/** The lake lies this far to the left of the notes' hut, as it does on the mountain. */
+const LAKE = { x: -64, y: 4, rx: 38, ry: 17 };
+
+/** @typedef {{ left: number, right: number, top: number, bottom: number }} Box */
 
 /**
- * The sheet: every place on it, and the trails between them.
- * @param {{ width: number, height: number, tags: ReturnType<typeof tagsOnMap>["shown"], ways?: import("./expedition").Way[],
- *   pages: { id: string, name: string, sub: string, to: string }[], route?: { name: string, at: number, stops: any[] } | null, tagPath: (tag: string) => string, wayPath?: (tag: string) => string }} given
- *   `pages`: the ones to show, by the names above. `route`: today's climb, null for someone who turned the climb off
+ * The room a place needs. By its name and not by its numbers, so that
+ * finishing something never makes its neighbours move.
+ * @param {{ kind: string, name: string }} place @param {number} x @param {number} y @param {number} across  the sheet's width
+ * @returns {Box}
  */
-export function mapFor({ width, height, tags, ways = [], pages, route = null, tagPath, wayPath = tagPath }) {
-  const wide = width >= 980 && height >= 560 && width / height > 1.15;
-  const cols = width < 560 ? 2 : width < 860 ? 3 : 4;
-  const rows = Math.ceil((tags.length + 1) / cols);
-  // On a narrow sheet: the title, the tags' rows, today's mountain, the low country.
-  const mid = 118 + rows * ROW;
-  const low = mid + 232;
-  const W = width;
-  const H = wide ? height : Math.max(height, low + 470);
-  const lift = wide ? 0 : H - (low + 470);
+function boxOf(place, x, y, across) {
+  const half = Math.max(across < 560 ? 44 : 52, Math.min(82, place.name.length * 4.6 + 6));
+  return { left: x - (place.kind === "notes" ? Math.max(half, LAKE.rx - LAKE.x) : half), right: x + half, top: y - ABOVE, bottom: y + BELOW };
+}
+const over = (/** @type {Box} */ a, /** @type {Box} */ b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
+/** Ways to step aside, the nearest first. */
+const waysAside = (/** @type {number} */ flat) => {
+  /** @type {Point[]} */
+  const ways = [[0, 0]];
+  for (let far = 8; far <= 520; far += 8) {
+    const n = Math.max(8, Math.round(far / 4));
+    for (let i = 0; i < n; i += 1) ways.push([Math.cos((i / n) * Math.PI * 2) * far * flat, Math.sin((i / n) * Math.PI * 2) * far]);
+  }
+  return ways;
+};
+const ROUND = waysAside(1);
+/** On a narrow sheet there is more room up and down than across. */
+const TALL = waysAside(0.4);
+
+/**
+ * The land on a sheet of paper: every place where it stands on the
+ * mountain, or as near as leaves its name readable, and the trails.
+ * @param {{ width: number, height: number, land: { places: import("../world/world").Place[], trails: { from: string, to: string, points: Point[] }[] } }} given
+ *   `land`: what worldFor made (lib/world/world.js)
+ */
+export function mapFor({ width, height, land }) {
+  const wide = width >= 980 && height >= 560 && width / height > 1.15;
+  const W = width;
+  // A narrow sheet is taller than the window: the same land, drawn out longer.
+  const H = wide ? height : Math.max(height, Math.round(700 + 330000 / Math.max(360, W)));
+  const edge = wide ? { x: 92, top: 74, bottom: 84 } : { x: 62, top: 150, bottom: 76 };
+  const middle = { x: W / 2, y: (edge.top + H - edge.bottom) / 2 };
+  const along = { x: (W / 2 - edge.x) / REACH, y: (H - edge.top - edge.bottom) / 2 / REACH };
+  /** From the land to the paper: straight down on it, north at the back. @param {number} x @param {number} z @returns {Point} */
+  const onPaper = (x, z) => [middle.x + x * along.x, middle.y + z * along.y];
+
+  // The title, the button that folds it away, and the compass.
+  /** @type {Box[]} */
+  const taken = wide
+    ? [{ left: 0, right: 372, top: 0, bottom: 176 }, { left: W - 74, right: W, top: 0, bottom: 70 }, { left: 0, right: 118, top: H - 118, bottom: H }]
+    : [{ left: 0, right: W, top: 0, bottom: 112 }];
+  const unit = Math.max(0.72, wide ? Math.min(W / 1400, H / 820) : 0.78);
+  /** How far each had to step aside. @type {Map<string, Point>} */
+  const aside = new Map();
   /** @type {Place[]} */
   const places = [];
-  const has = new Map(pages.map((page) => [page.id, page]));
-  const put = (/** @type {string} */ id, /** @type {any} */ more = {}) => {
-    const page = has.get(id);
-    if (!page) return;
-    const [x, y] = wide ? WIDE[id] : id === "climb" ? [0.5, 0] : TALL[id];
-    places.push({ ...page, kind: id, x: x * W, y: wide ? y * H : id === "climb" ? low + lift - 128 : low + lift + y, ...more });
-  };
-  put("home");
-  put("today");
-  if (route) {
-    put("climb", { r: wide ? Math.min(150, W * 0.105) : Math.min(120, W * 0.27), high: 0.82, done: route.at, open: route.stops.length - route.at });
+  for (const place of land.places) {
+    const [x, y] = onPaper(place.x, place.z);
+    let best = { least: Infinity, by: /** @type {Point} */ ([0, 0]) };
+    for (const by of wide ? ROUND : TALL) {
+      const box = boxOf(place, x + by[0], y + by[1], W);
+      const out = Math.max(0, 14 - box.left) + Math.max(0, box.right - W + 14) + Math.max(0, 14 - box.top) + Math.max(0, box.bottom - H + 14);
+      const much = taken.reduce((sum, other) => sum + over(box, other), out * 400);
+      if (much < best.least) best = { least: much, by };
+      if (!much) break;
+    }
+    aside.set(place.id, best.by);
+    const at = { x: x + best.by[0], y: y + best.by[1] };
+    taken.push(boxOf(place, at.x, at.y, W));
+    const { z: _z, ...rest } = place;
+    if (place.kind === "climb") {
+      places.push({ ...rest, ...at, r: wide ? Math.min(150, W * 0.105) : Math.min(120, W * 0.27), high: 0.82 });
+    } else if (place.kind === "tag" || place.kind === "way") {
+      const size = grown(place.done || 0);
+      const way = place.way;
+      places.push({ ...rest, ...at, r: (50 + size * 62 + (way ? 12 + way.index * 3 : 0)) * unit, high: 0.24 + size * 0.72 + (way ? 0.12 + way.index * 0.045 : 0) });
+    } else places.push({ ...rest, ...at });
   }
-  for (const id of ["tasks", "completed", "calendar", "notes", "camp", "expeditions", "range", "settings", "deleted"]) put(id);
 
-  const spot = (/** @type {number} */ i) => {
-    if (wide) return SPOTS[i] && /** @type {Point} */ ([SPOTS[i][0] * W, SPOTS[i][1] * H]);
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const r = rng(i * 31 + 5);
-    // Rows fill from the lowest up, each a little out of line with the last.
-    const x = (col + 0.5 + (row % 2 ? 0.08 : -0.08) * (cols === 2 ? 0.6 : 1)) / cols;
-    return /** @type {Point} */ ([x * W, mid + lift - 62 - row * ROW + (r() - 0.5) * 30 + (col % 2 ? 26 : -14)]);
-  };
-  const unit = wide ? Math.min(W / 1400, H / 820) : 0.78;
-  tags.forEach((tag, i) => {
-    const at = spot(i);
-    if (!at) return;
-    const way = ways.find((w) => w.name === tag.name);
-    const size = grown(tag.done);
-    const sub = way
-      ? (way.stored.reached ? "climbed" : `${way.at} of ${things(way.total, "steps")}`)
-      : tag.open ? `${things(tag.open, "to do")}` : `all ${things(tag.done, "done")}`;
-    places.push({
-      id: `tag:${tag.name}`, kind: way ? "way" : "tag", x: at[0], y: at[1], name: tag.name, sub, to: way ? wayPath(tag.name) : tagPath(tag.name),
-      r: (50 + size * 62 + (way ? 12 + way.index * 3 : 0)) * Math.max(0.72, unit), high: 0.24 + size * 0.72 + (way ? 0.12 + way.index * 0.045 : 0), open: tag.open, done: tag.done, late: tag.late, way,
-    });
+  // The same trails, moved along with whatever stepped aside at either end.
+  const trails = land.trails.map(({ from, to, points }) => {
+    const [a, b] = [aside.get(from) || [0, 0], aside.get(to) || [0, 0]];
+    return {
+      from, to,
+      points: points.map(([x, z], i) => {
+        const t = i / (points.length - 1 || 1);
+        const [px, py] = onPaper(x, z);
+        return /** @type {Point} */ ([px + a[0] + (b[0] - a[0]) * t, py + a[1] + (b[1] - a[1]) * t]);
+      }),
+    };
   });
-  // Country nobody has been to: the next spot, for the next big thing.
-  const free = has.get("unclimbed") && spot(tags.length);
-  if (free) places.push({ ...(/** @type {any} */ (has.get("unclimbed"))), kind: "unclimbed", x: free[0], y: free[1], r: 60 * Math.max(0.72, unit), high: 0.3 });
+  // On the mountain the way to the top is the day's tasks; on paper it is one more trail.
+  const top = places.find((p) => p.kind === "climb");
+  const foot = places.find((p) => p.kind === "today") || places.find((p) => p.kind === "home") || places.find((p) => p !== top);
+  if (top && foot) trails.push({ from: foot.id, to: top.id, points: bend(foot, top) });
 
-  return { W, H, wide, places, trails: trailsOf(places), ...water(W, H, wide, low + lift) };
+  const hut = places.find((p) => p.kind === "notes");
+  return { W, H, wide, places, trails, lakes: hut ? [{ x: hut.x + LAKE.x, y: hut.y + LAKE.y, rx: LAKE.rx, ry: LAKE.ry }] : [] };
 }
 /** @typedef {ReturnType<typeof mapFor>} Sheet */
-
-/** The lake by the hut, and the river out of the mountains past the bridge. @param {number} W @param {number} H @param {boolean} wide @param {number} low */
-function water(W, H, wide, low) {
-  /** @type {Point[]} */
-  const river = wide
-    ? [[1.02, 0.33], [0.965, 0.35], [0.95, 0.4], [0.965, 0.47], [0.93, 0.515], [0.84, 0.56], [0.815, 0.62], [0.83, 0.68], [0.805, 0.745], [0.76, 0.785], [0.74, 0.83], [0.73, 0.9], [0.69, 0.95], [0.67, 1.02]].map(([x, y]) => [x * W, y * H])
-    : [[1.03, -250], [0.95, -215], [0.96, -160], [0.9, -100], [0.93, -40], [0.985, 20], [0.95, 90], [0.8, 140], [0.7, 190], [0.7, 250], [0.62, 300], [0.66, 370], [0.6, 430], [0.62, 490]].map(([x, y]) => [x * W, low + y]);
-  const lakes = wide
-    ? [{ x: 0.152 * W, y: 0.88 * H, rx: 0.056 * W, ry: 0.048 * H }, { x: 0.565 * W, y: 0.275 * H, rx: 0.018 * W, ry: 0.02 * H }]
-    : [{ x: 0.3 * W, y: low + 238, rx: 0.1 * W, ry: 20 }];
-  return { river, lakes };
-}
 
 /**
  * The trails: from base camp to everywhere, each place joined on at the

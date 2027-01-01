@@ -37,7 +37,7 @@ test("the glass settles on a place and shows what is there; pressing goes in, an
   if (!box) throw new Error("Today isn't on the mountain");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height + 14, { steps: 3 });
   await soon(glance(page).getByRole("heading", { name: "Today" })).toBeVisible();
-  await soon(glance(page)).toContainText("First, Chase the last one.");
+  await soon(glance(page)).toContainText("Next, Send the invoice.");
   await page.mouse.down();
   await page.mouse.up();
   await soon(page).toHaveURL(/\/Today$/);

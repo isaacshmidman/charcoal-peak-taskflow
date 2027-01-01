@@ -70,7 +70,7 @@ test("phone: More has search and every other place, and the form's hills set the
   await expect.poll(async () => (await api.getState()).tasks.find((t) => t.title === "Pack")?.due_date).toBe("2026-12-19");
 });
 
-test("what was left behind comes along to today, only the ones still ticked", async ({ page }) => {
+test("v goes to what is late, and one of them can come along to today, and go back", async ({ page }) => {
   await now(page);
   const api = await installMockBackend(page, {
     tasks: [task("a", "Send the invoice", { due_date: "2026-12-14" }), task("b", "Return the books", { due_date: "2026-12-15" })],
@@ -79,12 +79,13 @@ test("what was left behind comes along to today, only the ones still ticked", as
   await page.goto("/Today");
   await expect(page.getByTestId("task-card-a")).toBeVisible();
   await page.keyboard.press("v");
-  const dialog = page.getByTestId("overdue-dialog");
-  await expect(dialog).toContainText("From Monday, 2 days late");
-  await dialog.getByText("Return the books").click();
-  await dialog.getByRole("button", { name: "Bring 1 to today" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect.poll(async () => (await api.getState()).tasks.map((t) => t.due_date).sort()).toEqual(["2026-12-15", "2026-12-16"]);
+  await expect(page.getByRole("button", { name: "Bring all to today" })).toBeFocused();
+  await page.getByRole("button", { name: "Bring Send the invoice to today" }).click();
+  const dates = async () => (await api.getState()).tasks.map((t) => t.due_date).sort();
+  await expect.poll(dates).toEqual(["2026-12-15", "2026-12-16"]);
+  await expect(page.getByRole("button", { name: "Bring it to today" })).toBeVisible();
+  await page.getByTestId("delete-toast-undo").click();
+  await expect.poll(dates).toEqual(["2026-12-14", "2026-12-15"]);
 });
 
 test("Recently deleted: a hill for each day left, and restoring takes a thing out of the mist", async ({ page }) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tagsOnMap } from "@/lib/climb/map";
 import { along, around, DAY_TURN, dayFacing, EDGE, isHidden, landWith, stepAt, SUMMIT, turnBetween, wayUp } from "./land";
 import { BY_THEMSELVES, inBounds, MOST_LANTERNS, MOST_TAGS, PLACES, tagsOn, tidyArrangement, weekFaces, withTag, worldFor } from "./world";
+import { findsFor } from "@/lib/climb/fetch";
 import { glanceOf, lastSevenDays } from "./glance";
 import { onMountain, sendOnMountain, whereOnMountain } from "./errand";
 
@@ -146,7 +147,7 @@ describe("what the glass shows", () => {
     task("c", { status: "done", tags: ["work"], completed_at: new Date(2026, 11, 15, 12).toISOString() }),
   ];
   const route = { day: "2026-12-16", stops: [stop(tasks[1], { late: true }), stop(tasks[0])], at: 0, waiting: 0, late: 1, name: "Saddle Tooth", top: 300, climbed: 0 };
-  const known = { route, faces: weekFaces(route, tasks.slice(0, 2), today), tasks, everything: tasks, notes: null, deleted: null, hidden: new Set(), todayStart: today, minutes: 600, ways: [] };
+  const known = { route, faces: weekFaces(route, tasks.slice(0, 2), today), tasks, everything: tasks, notes: null, deleted: null, hidden: new Set(), todayStart: today, minutes: 600, ways: [], finds: findsFor({ tasks, priorities: [], todayStart: today, minutes: 600 }) };
   const facts = (glance) => Object.fromEntries(glance.facts.map((f) => [f.label, f.n]));
 
   it("counts a tag, today and the week from the same tasks as their pages", () => {
@@ -154,8 +155,9 @@ describe("what the glass shows", () => {
     const { places } = world({ tags: [counted] });
     const at = (id) => glanceOf(places.find((p) => p.id === id), known);
     expect(facts(at("tag:work"))).toMatchObject({ "to do": "2", late: "1", done: "1" });
-    expect(facts(at("today"))).toMatchObject({ "to go": "2", late: "1" });
-    expect(at("today").line).toBe("First, b.");
+    expect(facts(at("today"))).toMatchObject({ today: "1", late: "1" });
+    expect(facts(at("home"))).toMatchObject({ today: "1", late: "1" });
+    expect(at("today").line).toBe("Next, b. It has been with you since Thursday.");
     expect(at("home").columns).toHaveLength(7);
     expect(lastSevenDays(tasks, today).map((c) => c.value)).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });

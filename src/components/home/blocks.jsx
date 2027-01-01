@@ -444,7 +444,7 @@ const monthArrow =
 function daySays(day) {
   const parts = [format(fromDateStr(day.key), "EEEE, MMMM d")];
   if (day.isToday) parts.push("today");
-  if (day.count) parts.push(`${day.count} ${day.count === 1 ? "task" : "tasks"} ${day.late ? "overdue" : "due"}`);
+  if (day.count) parts.push(`${day.count} ${day.count === 1 ? "task" : "tasks"} ${day.late ? "late" : "due"}`);
   if (day.hasEvent) parts.push("has events");
   return parts.join(", ");
 }
@@ -463,7 +463,7 @@ export function MonthBlock({ open, todayStart, eventsOn, agendaFor, ui, prioriti
   const days = grid.weeks.flat().filter((day) => day.inMonth);
   const legend = [
     days.some((day) => day.count && !day.late) && { key: "due", mark: "bg-ink-400 dark:bg-ink-400", text: "Tasks due" },
-    days.some((day) => day.late) && { key: "late", mark: "bg-red-500 dark:bg-red-400", text: "Overdue" },
+    days.some((day) => day.late) && { key: "late", mark: "bg-red-500 dark:bg-red-400", text: "Late" },
     days.some((day) => day.hasEvent && !day.count) && { key: "event", mark: "border border-ink-400 dark:border-ink-400", text: "Events" },
   ].filter(Boolean);
 

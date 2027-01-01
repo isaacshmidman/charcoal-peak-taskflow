@@ -2,13 +2,14 @@
 /**
  * @file What stands where on the mountain the app is (lib/world/land.js):
  * base camp, the pages as places round the foot, a mountain for each tag,
- * and the week ahead as the seven faces of the big one.
+ * and the week ahead as the seven faces of the big one. The paper map
+ * (lib/climb/map.js) is this same land, seen from straight above.
  *
  * Everything has a spot it goes to by itself, and any of it can be moved by
  * hand. What was moved, and which tags are on the mountain, is kept with the
  * account (backend/world-layout.js).
  */
-import { trailsOf } from "@/lib/climb/map";
+import { grown, trailsOf } from "@/lib/climb/map";
 import { minutesOf } from "@/lib/climb/metres";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { around, EDGE, stepAt, along, wayRound, wayUp } from "./land";
@@ -43,9 +44,6 @@ const SPOTS = [
   at(30, 93), at(82, 92), at(-106, 94), at(128, 93), at(-139, 96), at(-72, 96), at(168, 101), at(103, 99),
 ];
 
-/** How much of a mountain so much finished makes: quick at first, then slower, never past 1. @param {number} done */
-const grown = (done) => 1 - Math.exp(-done / 45);
-
 /** Only what can be used of a kept arrangement. @param {any} raw @returns {Arrangement} */
 export function tidyArrangement(raw) {
   /** @type {Record<string, Spot>} */
@@ -72,11 +70,12 @@ export function inBounds([x, z]) {
  * @param {string[] | null} chosen
  * @param {Set<string>} [first]  the ones that go on before any other: expeditions under way
  * @param {string} [must]  one that is being looked at, so is on it whatever was chosen
+ * @param {number} [room]  how many go on by themselves
  */
-export function tagsOn(all, chosen, first = new Set(), must = "") {
+export function tagsOn(all, chosen, first = new Set(), must = "", room = BY_THEMSELVES) {
   const on = chosen
     ? /** @type {T[]} */ (chosen.map((name) => all.find((tag) => tag.name === name)).filter(Boolean))
-    : [...all].sort((a, b) => Number(first.has(b.name)) - Number(first.has(a.name)) || b.open * 3 + b.done - (a.open * 3 + a.done) || a.name.localeCompare(b.name)).slice(0, BY_THEMSELVES);
+    : [...all].sort((a, b) => Number(first.has(b.name)) - Number(first.has(a.name)) || b.open * 3 + b.done - (a.open * 3 + a.done) || a.name.localeCompare(b.name)).slice(0, room);
   const names = new Set(on.map((tag) => tag.name));
   if (must && !names.has(must) && all.some((tag) => tag.name === must)) {
     if (names.size >= MOST_TAGS) names.delete(on[on.length - 1].name);
@@ -122,7 +121,7 @@ export function worldFor({ pages, tags, ways = [], arrangement, tagPath, wayPath
     const size = grown(tag.done);
     places.push({
       id, kind: way ? "way" : "tag", name: tag.name, x: spot[0], z: spot[1], way,
-      sub: way ? (way.stored.reached ? "climbed" : `${way.at} of ${way.total} ${way.total === 1 ? "step" : "steps"}`) : tag.open ? `${tag.open.toLocaleString("en-US")} to do` : "all done",
+      sub: way ? (way.stored.reached ? "climbed" : `${way.at} of ${way.total} ${way.total === 1 ? "step" : "steps"}`) : tag.open ? `${tag.open.toLocaleString("en-US")} to do` : tag.done ? "all done" : "nothing on it yet",
       to: way ? wayPath(tag.name) : tagPath(tag.name),
       r: 11 + size * 6 + (way ? 2 : 0), high: 9 + size * 13 + (way ? 3 + way.index * 0.6 : 0),
       open: tag.open, done: tag.done, late: tag.late,

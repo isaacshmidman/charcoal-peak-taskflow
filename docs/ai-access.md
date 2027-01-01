@@ -121,7 +121,7 @@ address and header ready to copy.
 
 - **What's due in Zephyrly** reads today's agenda aloud: "Today you have 3
   things: Call grandma, Pay rent at 9 AM and the dentist at 2 PM. Also 1
-  overdue: Essay outline."
+  late: Essay outline."
 - **Add to Zephyrly** asks for the task and the day, then adds it: "Added
   Pick up dry cleaning for tomorrow."
 

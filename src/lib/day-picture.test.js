@@ -34,9 +34,9 @@ describe("the day as a picture", () => {
 
   it("says what is next and how much there is", () => {
     const lunch = { ...row(750, 810), title: "Lunch with Sam" };
-    expect(dayLead({ rows: [lunch], minutes: 620, today: 4, late: 2 })).toBe("Nothing until Lunch with Sam at 12:30. Four things today, and two still with you from before.");
-    expect(dayLead({ rows: [lunch], minutes: 760, today: 0, late: 1 })).toBe("Lunch with Sam until 1:30. One still with you from before.");
-    expect(dayLead({ rows: [lunch], minutes: 900, today: 1, late: 0 })).toBe("Nothing more on the clock. One thing today.");
+    expect(dayLead({ rows: [lunch], minutes: 620, today: 4, late: 2 })).toBe("Nothing until Lunch with Sam at 12:30. 4 today, 2 late.");
+    expect(dayLead({ rows: [lunch], minutes: 760, today: 0, late: 1 })).toBe("Lunch with Sam until 1:30. 1 late.");
+    expect(dayLead({ rows: [lunch], minutes: 900, today: 1, late: 0 })).toBe("Nothing more on the clock. 1 today.");
     expect(dayLead({ rows: [], minutes: 900, today: 0, late: 0 })).toBe("Nothing due today.");
     expect([greeting(60), greeting(620), greeting(1000), greeting(1200)]).toEqual(["Still up", "Good morning", "Good afternoon", "Good evening"]);
   });

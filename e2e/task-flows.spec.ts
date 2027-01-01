@@ -1301,11 +1301,11 @@ test("while a list is on its way a page shows the outline of it, never \"nothing
   const outline = page.getByRole("status", { name: "Loading" });
   await expect(outline).toBeVisible();
   await expect(page.getByText("Clear skies")).toHaveCount(0);
-  await expect(page.getByText("0 tasks")).toHaveCount(0);
+  await expect(page.getByText("Nothing due today")).toHaveCount(0);
 
   await expect(page.getByText("Arrives late")).toBeVisible();
   await expect(outline).toHaveCount(0);
-  await expect(page.getByText("1 task", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 today", { exact: true })).toBeVisible();
 
   // Opened again, the copy this device kept is shown at once: no outline.
   await page.reload();
