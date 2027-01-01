@@ -156,9 +156,9 @@ export class MountainScene {
    */
   setLight(c, { slowly = false } = {}) {
     const turning = slowly && !this.still && this.colours?.dark === c.dark;
-    this.colours = c;
     /** Colours on their way: which, from what, to what. */
     this.turning = turning ? { began: 0, all: [] } : null;
+    this.colours = c;
     const of = (hex) => new THREE.Color(hex);
     const white = of("#ffffff");
     const set = (u, colour) => { if (turning) this.turning.all.push([u.value, u.value.clone(), colour.clone()]); else u.value.copy(colour); };
