@@ -15,6 +15,19 @@ const CHOICES = {
   textSize: ["normal", "large", "larger"],
   /** Whether single keys (n, /, g t) do anything. Mod+K, Mod+Z and Escape always do. */
   singleKeys: ["on", "off"],
+  /** How hours are written: as this device writes them, 2:00 PM, or 14:00 (lib/clock.js). */
+  clock: ["device", "12", "24"],
+  /** Still scenery and no small movements, as the system's own setting asks. */
+  motion: ["full", "less"],
+  /** One soft tick when something is done (lib/done-feel.js). */
+  doneSound: ["off", "on"],
+  /** The numbers beside the places in the bar. */
+  barNumbers: ["on", "off"],
+  /** The calendar's week numbers, and the things already finished on it. */
+  weekNumbers: ["off", "on"],
+  calendarDone: ["shown", "hidden"],
+  /** How tall an hour is in the calendar's week and day. */
+  hourSize: ["normal", "small", "tall", "taller"],
 };
 /** @typedef {keyof typeof CHOICES} PrefName */
 
