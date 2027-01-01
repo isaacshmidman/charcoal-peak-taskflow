@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
-import { designPreloadPlugin, earlierDesignPlugin, splitBundle } from "./vite.earlier.js";
+import { designPreloadPlugin, earlierDesignPlugin, earlierPackages, splitBundle } from "./vite.earlier.js";
 import { createViteConfig } from "./vite.shared.js";
 
 function createEmbeddedBackendPlugin({ appId }) {
@@ -92,7 +92,7 @@ export default defineConfig(({ mode }) => {
     // pulls the backend in; a source file hot-updates) used to reload
     // every page a test had open, in the middle of the test.
     server: mode === "e2e" ? { ...shared.server, watch: null, hmr: false } : shared.server,
-    optimizeDeps: { force: true },
+    optimizeDeps: { force: true, include: earlierPackages() },
     // When this build was made, so an error report (src/lib/report-error.js)
     // says which build it came from.
     define: {

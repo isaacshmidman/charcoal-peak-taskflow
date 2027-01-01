@@ -13,8 +13,8 @@
  * answered from src/earlier when the file is there, and from src when it
  * isn't. src/main.jsx starts one or the other; only that one's code loads.
  */
-import { statSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
 const SRC = fileURLToPath(new URL("./src", import.meta.url));
@@ -123,4 +123,21 @@ export function designPreloadPlugin() {
       },
     },
   };
+}
+
+/**
+ * The packages the earlier design imports. The dev server's own search for
+ * packages doesn't follow `?earlier`, so one that only this design uses
+ * would be found when a page of it first opens, and packing it then gives
+ * every page being loaded at that moment a second React.
+ * @returns {string[]}
+ */
+export function earlierPackages() {
+  /** @type {Set<string>} */
+  const found = new Set();
+  for (const name of readdirSync(EARLIER, { recursive: true, encoding: "utf8" })) {
+    if (!/\.jsx?$/.test(name) || name.includes(".test.")) continue;
+    for (const [, from] of readFileSync(join(EARLIER, name), "utf8").matchAll(/^(?:import\s+|(?:import|export)\b.*\bfrom\s+|\} from\s+)"((?!@\/)[@a-z][^"]*)";?\s*$/gm)) found.add(from);
+  }
+  return [...found].sort();
 }
