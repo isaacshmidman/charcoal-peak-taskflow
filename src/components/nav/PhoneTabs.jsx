@@ -10,12 +10,16 @@
  * screen exactly (the board, Notes, the calendar) subtract that number,
  * so change them together.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, Map as MapIcon, MountainSnow, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Ellipsis, LayoutGrid, ListPlus, Map as MapIcon, MountainSnow, NotebookPen, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { useBackCloses } from "@/hooks/useBackCloses";
+import { settingsPath } from "@/lib/settings-sections";
+import { openNewTask } from "@/lib/task-window";
+import { toTop } from "@/lib/to-top";
 import { Birds, Journey, Ridge, Stars } from "@/components/sky/Scene";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { isViewShown, MOUNTAIN, navRouteFor, TASK_VIEWS } from "@/lib/navigation";
 import { placeOf } from "@/lib/climb/map";
 import { taskPagePath, useTagFilter } from "@/hooks/useTagFilter";
 import { unfoldMap } from "@/lib/climb/unfold";
@@ -34,6 +38,92 @@ const moreRow = "flex h-11 min-w-0 items-center gap-3 rounded-full px-3 text-[17
 const moreOn = "bg-chosen text-chosen-foreground dark:text-chosen-foreground";
 const moreCount = "text-sm font-normal tabular-nums opacity-70";
 
+/** How long a finger rests on + before it offers the choice. */
+const HOLD_MS = 450;
+
+/** + in the middle of the bar. Held, it offers a task or a note. */
+function AddButton({ onAdd, addLabel, onAddNote }) {
+  const [choosing, setChoosing] = useState(false);
+  const timer = useRef(0);
+  const held = useRef(false);
+  const button = useRef(null);
+  useBackCloses(choosing, () => setChoosing(false));
+  const letGo = () => clearTimeout(timer.current);
+  useEffect(() => letGo, []);
+  const press = () => {
+    held.current = false;
+    letGo();
+    if (!isViewShown("/Notes")) return;
+    timer.current = window.setTimeout(() => { held.current = true; setChoosing(true); }, HOLD_MS);
+  };
+  const choose = (make) => { setChoosing(false); make(); };
+  return (
+    <Popover open={choosing} onOpenChange={setChoosing}>
+      <PopoverAnchor asChild>
+        <button
+          ref={button}
+          type="button"
+          onPointerDown={press}
+          onPointerUp={letGo}
+          onPointerLeave={letGo}
+          onPointerCancel={letGo}
+          onContextMenu={(e) => e.preventDefault()}
+          // The lift of the finger that held it isn't a press.
+          onClick={() => { if (held.current) held.current = false; else onAdd(); }}
+          aria-label={addLabel}
+          className="mx-auto flex h-11 w-11 select-none items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform [-webkit-touch-callout:none] active:scale-95"
+        >
+          <Plus className="h-5 w-5" />
+        </button>
+      </PopoverAnchor>
+      <PopoverContent
+        side="top"
+        sideOffset={12}
+        className="w-48 p-1.5"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        // The finger lifting from + isn't a press somewhere else.
+        onInteractOutside={(e) => { if (button.current?.contains(e.target)) e.preventDefault(); }}
+      >
+        <button type="button" onClick={() => choose(() => openNewTask())} className={cn(moreRow, "w-full text-left")}>
+          <ListPlus className="h-5 w-5 opacity-80" />
+          New task
+        </button>
+        <button type="button" onClick={() => choose(onAddNote)} className={cn(moreRow, "w-full text-left")}>
+          <NotebookPen className="h-5 w-5 opacity-80" />
+          New note
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The climber on the bar, faded while the page scrolls so the words under him can be read. */
+function Climber() {
+  const { pathname, search } = useLocation();
+  // An open note has its writing tools where he would stand.
+  const covering = pathname === "/Notes" && new URLSearchParams(search).has("note");
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const moved = () => {
+      setScrolling(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setScrolling(false), 500);
+    };
+    window.addEventListener("scroll", moved, { passive: true, capture: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", moved, { capture: true });
+    };
+  }, []);
+  if (covering) return null;
+  return (
+    <div className={cn("transition-opacity duration-200", scrolling && "opacity-20")}>
+      <TabRidge />
+    </div>
+  );
+}
+
 /** One hill of More. */
 function MoreHill({ on, seed, trees = 0, className, children }) {
   return (
@@ -45,18 +135,18 @@ function MoreHill({ on, seed, trees = 0, className, children }) {
 }
 
 /** The bar for someone who gets around by the mountain: it, the paper map, adding, search and Settings. */
-function MountainTabs({ onAdd, addLabel, onSearch }) {
+function MountainTabs({ onAdd, addLabel, onAddNote, onSearch }) {
   const { pathname, search } = useLocation();
   const there = pathname === MOUNTAIN;
   return (
     <nav aria-label="Main" className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden">
-      {!there && <TabRidge />}
+      {!there && <Climber />}
       <div data-testid="phone-tabs" className="grid grid-cols-5 items-center">
         <Link to={there ? MOUNTAIN : `${MOUNTAIN}?at=${encodeURIComponent(placeOf(pathname, search))}`} aria-current={there ? "page" : undefined} className={cn(tab, there ? tabOn : tabOff)}>
           <MountainSnow className="h-5 w-5" /><span>Mountain</span>
         </Link>
         <button type="button" onClick={unfoldMap} aria-label="Unfold the map" className={cn(tab, tabOff)}><MapIcon className="h-5 w-5" /><span>Map</span></button>
-        <button type="button" onClick={onAdd} aria-label={addLabel} className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform active:scale-95"><Plus className="h-5 w-5" /></button>
+        <AddButton onAdd={onAdd} addLabel={addLabel} onAddNote={onAddNote} />
         <button type="button" onClick={onSearch} aria-label="Search everything" className={cn(tab, tabOff)}><Search className="h-5 w-5" /><span>Search</span></button>
         <Link to="/Settings" onClick={() => window.dispatchEvent(new Event("settingsNavClicked"))} aria-current={pathname === "/Settings" ? "page" : undefined} className={cn(tab, pathname === "/Settings" ? tabOn : tabOff)}><Settings className="h-5 w-5" /><span>Settings</span></Link>
       </div>
@@ -68,13 +158,19 @@ export default function PhoneTabs(props) {
   return props.mountain ? <MountainTabs {...props} /> : <PlaceTabs {...props} />;
 }
 
-function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel, onSearch }) {
+function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, addLabel, onAddNote, onSearch }) {
   const { pathname, search } = useLocation();
   const tag = useTagFilter();
   const [moreOpen, setMoreOpen] = useState(false);
 
-  // Going anywhere closes More.
+  // Going anywhere closes More, and so does Back.
   useEffect(() => { setMoreOpen(false); }, [pathname, search]);
+  useBackCloses(moreOpen, () => setMoreOpen(false));
+  // Pressing the place you're already in goes to the top of its page.
+  const pressPlace = (item, on) => (e) => {
+    if (on) toTop(e);
+    window.dispatchEvent(new Event(`navClicked:${item.path}`));
+  };
 
   const current = navRouteFor(pathname);
   const tabs = items.slice(0, TABS);
@@ -93,7 +189,7 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
       <Link
         key={item.path}
         to={item.to}
-        onClick={() => window.dispatchEvent(new Event(`navClicked:${item.path}`))}
+        onClick={pressPlace(item, active && !tag)}
         aria-label={item.label}
         aria-current={active ? "page" : undefined}
         className={cn(tab, active ? tabOn : tabOff)}
@@ -110,18 +206,11 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
       // The ground: the darkest, nearest hill, whatever the theme.
       className="dark fixed inset-x-0 bottom-0 z-40 border-t border-[var(--edge-5)] bg-[var(--hill-5)] px-2 pb-5 pt-2 sm:hidden"
     >
-      <TabRidge />
+      <Climber />
       <div data-testid="phone-tabs" className="grid grid-cols-5 items-center">
         {left.map(renderTab)}
         {gap(2 - left.length)}
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label={addLabel}
-          className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[var(--phone-add)] text-[var(--phone-add-text)] touch-manipulation transition-transform active:scale-95"
-        >
-          <Plus className="h-5 w-5" />
-        </button>
+        <AddButton onAdd={onAdd} addLabel={addLabel} onAddNote={onAddNote} />
         {right.map(renderTab)}
         {gap(1 - right.length)}
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
@@ -160,8 +249,8 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
                     <Link
                       key={item.path}
                       to={item.to}
-                      // As with a tab: the place you're already in goes back to its top level.
-                      onClick={() => window.dispatchEvent(new Event(`navClicked:${item.path}`))}
+                      // As with a tab: the place you're already in goes to its top.
+                      onClick={(e) => { if (on) setMoreOpen(false); pressPlace(item, on)(e); }}
                       aria-label={item.label}
                       className={cn(moreRow, on && moreOn)}
                     >
@@ -207,6 +296,10 @@ function PlaceTabs({ items, counts, tagsTo = "/Active", showTags = true, onAdd, 
               >
                 <Settings className="h-5 w-5 opacity-80" />
                 Settings
+              </Link>
+              <Link to={settingsPath("appearance", { part: "places" })} className={moreRow}>
+                <LayoutGrid className="h-5 w-5 opacity-80" />
+                Change what's on this bar
               </Link>
             </MoreHill>
           </PopoverContent>

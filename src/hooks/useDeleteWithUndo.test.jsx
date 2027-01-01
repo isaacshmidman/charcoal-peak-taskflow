@@ -59,7 +59,7 @@ describe("useDeleteWithUndo", () => {
     expect(deleteTask).toHaveBeenCalledWith("task-1", {});
     expect(showDeleteToast).toHaveBeenCalledWith(
       expect.objectContaining({
-        label: 'Task "Parent task" was deleted',
+        label: '“Parent task” deleted',
       })
     );
 

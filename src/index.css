@@ -665,3 +665,16 @@
   background-color: var(--brand-ink);
   box-shadow: inset 0 0 0 1.5px var(--brand-yellow);
 }
+
+/* ── Text size (Settings → Appearance) ───────────────────────────
+   Only the words grow. `font-size-adjust` draws the letters larger without
+   changing any size the layout is measured in, so it reaches text set in
+   pixels too, and bars, tabs and rows keep their shape. Jost's own x-height
+   is half its size: 0.55 and 0.6 are a tenth and a fifth larger. */
+html[data-text-size="large"] {
+  font-size-adjust: 0.55;
+}
+
+html[data-text-size="larger"] {
+  font-size-adjust: 0.6;
+}

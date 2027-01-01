@@ -7,6 +7,8 @@
  */
 import { Link, useLocation } from "react-router-dom";
 import { inMetres } from "@/lib/climb/metres";
+import NavTip from "@/components/nav/NavTip";
+import { usePref } from "@/lib/device-prefs";
 import { clockOf } from "@/lib/climb/pitch";
 import { cn } from "@/lib/utils";
 import { climbPath, MOUNTAIN_PATH, TODAY_PATH } from "@/lib/world/parts";
@@ -27,6 +29,7 @@ export function NavClimb() {
   const { route, ready, shown } = useClimb();
   const { pitch, seconds, left, over, resting } = usePitchClock();
   const here = useLocation().pathname === MOUNTAIN_PATH;
+  const singleKeys = usePref("singleKeys") === "on";
   if (!shown && !pitch) return null;
   if (pitch) {
     return (
@@ -45,11 +48,11 @@ export function NavClimb() {
   }
   const label = says(route);
   return (
+    <NavTip label="Today's way up" keys={singleKeys ? "g m" : undefined}>
     <Link
       to={TODAY_PATH}
       aria-label={label}
       aria-current={here ? "page" : undefined}
-      title="Today's way up (g then m)"
       data-testid="nav-climb"
       className={cn("mr-0.5 flex h-10 shrink-0 items-center gap-2 rounded-full px-1.5 text-sm font-medium tabular-nums text-ink-800 outline-none transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-ink-200 min-[1400px]:pr-3.5", here && "bg-selected")}
     >
@@ -57,6 +60,7 @@ export function NavClimb() {
       <HikerMark className="h-7 w-7 min-[1400px]:hidden" />
       <span className="hidden min-w-[2.6rem] min-[1400px]:block">{ready && route.stops.length ? inMetres(route.climbed) : ""}</span>
     </Link>
+    </NavTip>
   );
 }
 

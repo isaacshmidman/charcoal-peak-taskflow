@@ -19,7 +19,7 @@ export default function ExpeditionDoor({ tag, className }) {
   const way = all.find((e) => e.name === tag);
   if (!way && stepsOf(tag, tasks).filter((t) => t.status !== "done").length < 2) return null;
   return (
-    <Link to={way ? expeditionPath(tag) : setOffPath(tag)} className={cn(buttonVariants({ variant: "outline" }), "h-9 gap-1.5", className)}>
+    <Link to={way ? expeditionPath(tag) : setOffPath(tag)} title={way ? undefined : "A goal with a day to be done by, made of this tag's tasks"} className={cn(buttonVariants({ variant: "outline" }), "h-9 gap-1.5", className)}>
       {way ? <><Flag className="h-4 w-4" aria-hidden="true" />{way.at} of {way.total} steps up</> : <><MountainSnow className="h-4 w-4" aria-hidden="true" />Make it an expedition</>}
     </Link>
   );

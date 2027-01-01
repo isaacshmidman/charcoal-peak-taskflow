@@ -64,7 +64,7 @@ export default function AuthCallback() {
           <LoaderCircle className="h-5 w-5 animate-spin opacity-70" aria-hidden="true" />
         </h1>
         <p className="mt-2 text-base text-ink-300">
-          We&apos;re connecting your Google session and bringing you back into Zephyrly.
+          Bringing you back into Zephyrly.
         </p>
       </div>
     </Ground>

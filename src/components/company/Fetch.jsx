@@ -4,7 +4,7 @@
  * any page, `f`, or from search), it runs in along a hill that comes up at
  * the foot of the window with one task in its mouth, and says why that one
  * (lib/climb/fetch.js). Do it, open it, take it to the wall, or send the
- * dog for something else.
+ * dog for something else, something quick, or say "Not today".
  *
  * It lies over the page without closing it off: nothing behind it stops
  * working, and Escape puts it away.
@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
+import { addDays } from "date-fns";
 import { Ridge } from "@/components/sky/Scene";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,8 +24,10 @@ import { useStage } from "@/components/climb/engine/stage";
 import Flag from "@/components/tasks/Flag";
 import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useTaskActions } from "@/hooks/useTaskActions";
 import { skyNow } from "@/hooks/useSky";
-import { findsFor } from "@/lib/climb/fetch";
+import { findsFor, isQuick, notToday, setNotToday } from "@/lib/climb/fetch";
+import { toDateStr } from "@/lib/dates";
 import { dogName, useLook } from "@/lib/climb/look";
 import * as sound from "@/lib/climb/sound";
 import { landLine } from "@/lib/sky";
@@ -36,6 +39,7 @@ const RIDGE = { on: 4, seed: 19, height: 40 };
 export default function Fetch({ asked, onDone }) {
   const { tasks, priorities, hidden, todayStart } = useClimb();
   const ui = useTaskDialogs(tasks);
+  const actions = useTaskActions();
   const navigate = useNavigate();
   const phone = useIsMobile();
   const still = useReducedMotion();
@@ -48,15 +52,20 @@ export default function Fetch({ asked, onDone }) {
   const [brought, setBrought] = useState(null);
   const [here, setHere] = useState(false);
 
+  const today = toDateStr(todayStart);
+  // Asked for something short, and there was nothing of the kind.
+  const [noQuick, setNoQuick] = useState(false);
+
   const finds = useMemo(
-    () => findsFor({ tasks, priorities, hiddenCalendars: hidden, todayStart, minutes: skyNow().real }),
+    () => findsFor({ tasks, priorities, hiddenCalendars: hidden, todayStart, minutes: skyNow().real, skip: notToday(today) }),
     // Asking again, or finishing something, makes it look again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tasks, priorities, hidden, todayStart, asked],
   );
 
-  const fetch = useCallback((without) => {
-    const find = finds.find(({ task }) => !without.has(task.id)) || null;
+  const fetch = useCallback((without, fits = () => true) => {
+    const find = finds.find(({ task }) => !without.has(task.id) && fits(task)) || null;
+    setNoQuick(false);
     setPassed(without);
     setHere(false);
     scene.run(Boolean(find), () => { setBrought(find); setHere(true); sound.yip(); });
@@ -86,7 +95,20 @@ export default function Fetch({ asked, onDone }) {
   const task = brought?.task;
   // Finished somewhere else in the meantime.
   const gone = here && task && !finds.some((find) => find.task.id === task.id);
-  const again = () => fetch(new Set([...passed, ...(task ? [task.id] : [])]));
+  const past = () => new Set([...passed, ...(task ? [task.id] : [])]);
+  const again = () => fetch(past());
+  const quickly = () => {
+    const fits = (other) => isQuick(other, tasks);
+    const without = past();
+    if (finds.some((find) => !without.has(find.task.id) && fits(find.task))) fetch(without, fits);
+    else setNoQuick(true);
+  };
+  /** Dated tomorrow, and off the dog's list until then, so it doesn't come straight back. */
+  const putOff = () => {
+    setNotToday(today, task.id);
+    actions.moveDate(task, toDateStr(addDays(todayStart, 1)));
+    again();
+  };
 
   return (
     <>
@@ -105,7 +127,7 @@ export default function Fetch({ asked, onDone }) {
       >
         <Ridge {...RIDGE} width={phone ? 520 : 1440} trees={14} treeHeight={phone ? 20 : 30} />
         <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-14px)] h-[134px] w-full" />
-        <div className="relative mx-auto flex min-h-[6.6rem] max-w-3xl flex-col gap-x-6 gap-y-3 sm:min-h-[4.6rem] sm:flex-row sm:items-center" aria-live="polite">
+        <div className="relative mx-auto flex min-h-[6.6rem] max-w-4xl flex-col gap-x-6 gap-y-3 sm:min-h-[4.6rem] sm:flex-row sm:items-center" aria-live="polite">
           {!here ? (
             <p className="flex-1 pt-1 text-[17px] text-ink-200">{name} is looking…</p>
           ) : !task || gone ? (
@@ -119,18 +141,22 @@ export default function Fetch({ asked, onDone }) {
           ) : (
             <>
               <div className="flex min-w-0 flex-1 items-start gap-3">
-                <Checkbox size="task" className="mt-1.5" checked={false} aria-label={`Finish ${task.title}`} data-testid="fetch-done" onCheckedChange={() => ui.toggleDone(task)} />
+                <Checkbox size="task" className="mt-1.5" checked={false} aria-label={`Finish ${task.title}`} data-testid="fetch-done" onCheckedChange={() => actions.toggleDone(task)} />
                 <div className="min-w-0">
                   <p className="flex items-center gap-2">
                     <button type="button" className="min-w-0 truncate rounded text-left text-[1.3rem] font-semibold tracking-[-0.02em] text-ink-50 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sun-400" onClick={() => ui.edit(task)} data-testid="fetch-title">{task.title}</button>
                     <Flag priority={priorities.find((p) => p.id === task.priority_id)} />
                   </p>
                   <p className="text-[15px] text-ink-200" data-testid="fetch-why">{brought.why}</p>
+                  {noQuick && <p className="text-[15px] text-ink-300">Nothing quick to fetch just now.</p>}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:max-w-[22rem] sm:justify-end lg:max-w-none">
                 <Button type="button" className="h-10 px-5" onClick={() => { onDone(); navigate(climbPath(task.id)); }}>Do it now</Button>
                 <Button type="button" variant="outline" className="h-10 px-4" onClick={again}>Something else</Button>
+                <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={quickly}>Something quick</Button>
+                {/* One dated further off is left where it is. */}
+                {(!task.due_date || task.due_date <= today) && <Button type="button" variant="ghost" className="h-10 px-3 text-ink-100" onClick={putOff}>Not today</Button>}
               </div>
             </>
           )}

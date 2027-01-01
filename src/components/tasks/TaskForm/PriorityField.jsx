@@ -3,11 +3,14 @@
  * @file The Priority row — or, for an item that came from a connected
  * calendar, the name of that calendar (it has no priority of its own).
  */
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import Flag from "@/components/tasks/Flag";
 import { hexToRgba } from "@/lib/colors";
 import { Field } from "./parts.jsx";
+
+/** The last row of the list: not a priority. */
+const EDIT = "edit-priorities";
 
 export default function PriorityField({
   form,
@@ -17,6 +20,7 @@ export default function PriorityField({
   sourceCalendarName,
   sourceColorHex,
   sourceProvider,
+  onEdit,
 }) {
   if (isExternal) {
     return (
@@ -40,7 +44,10 @@ export default function PriorityField({
       <Select
         value={form.priority_id}
         // Radix's hidden native <select> can report "" as the form opens.
-        onValueChange={(v) => { if (v) setForm((f) => ({ ...f, priority_id: v })); }}
+        onValueChange={(v) => {
+          if (v === EDIT) onEdit();
+          else if (v) setForm((f) => ({ ...f, priority_id: v }));
+        }}
       >
         <SelectTrigger aria-label="Priority" data-testid="task-form-priority">
           <SelectValue placeholder="None" />
@@ -54,6 +61,12 @@ export default function PriorityField({
               </span>
             </SelectItem>
           ))}
+          {onEdit && (
+            <>
+              <SelectSeparator />
+              <SelectItem value={EDIT}>Edit priorities</SelectItem>
+            </>
+          )}
         </SelectContent>
       </Select>
     </Field>

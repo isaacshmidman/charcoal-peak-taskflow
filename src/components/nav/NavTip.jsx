@@ -1,0 +1,32 @@
+/**
+ * @file A small label under a picture in the navigation, saying what it is
+ * and which key does the same. It appears after a third of a second, for
+ * the pointer and the keyboard alike, and is for the eyes only: the button
+ * keeps its own name.
+ */
+import { cn } from "@/lib/utils";
+
+/**
+ * @param {{ label: string, keys?: string, end?: boolean, className?: string, children: import("react").ReactNode }} props
+ *   `end`: lined up with the right edge, for what stands at the screen's edge
+ */
+export default function NavTip({ label, keys, end = false, className, children }) {
+  return (
+    <span className={cn("group/tip relative inline-flex shrink-0", className)}>
+      {children}
+      <span
+        aria-hidden="true"
+        data-testid="nav-tip"
+        className={cn(
+          "pointer-events-none invisible absolute transition-[opacity,visibility] duration-100 top-full z-50 mt-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink-900 px-2 py-1 text-xs font-medium text-white opacity-0 dark:border dark:border-night-line-bold dark:bg-night-high",
+          "group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:[transition-delay:333ms] group-has-[:focus-visible]/tip:visible group-has-[:focus-visible]/tip:opacity-100 group-has-[:focus-visible]/tip:[transition-delay:333ms]",
+          "group-has-[[data-state=open]]/tip:hidden [@media(hover:none)]:hidden",
+          end ? "right-0" : "left-1/2 -translate-x-1/2",
+        )}
+      >
+        {label}
+        {keys && <kbd className="rounded border border-white/25 px-1 font-sans text-[11px] text-ink-200">{keys}</kbd>}
+      </span>
+    </span>
+  );
+}

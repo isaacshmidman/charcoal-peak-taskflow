@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { findsFor } from "./fetch";
+import { findsFor, isQuick, notToday, setNotToday } from "./fetch";
 
 const todayStart = new Date(2026, 11, 16);
 const priorities = [{ id: "high", name: "High", order: 1 }, { id: "low", name: "Low", order: 2 }];
@@ -25,6 +25,24 @@ describe("what the dog brings", () => {
   it("never brings what is finished, or part of something else", () => {
     expect(order([task("done", { status: "done" }), task("part", { parent_id: "x" }), task("x")])).toEqual(["x"]);
     expect(finds([])).toEqual([]);
+  });
+
+  it("leaves what was told not today, while it stays moved", () => {
+    setNotToday("2026-12-16", "a");
+    const bring = (a) => findsFor({ tasks: [a, task("b")], priorities, todayStart, minutes: 620, skip: notToday("2026-12-16") }).map((f) => f.task.id);
+    expect(bring(task("a", { due_date: "2026-12-17" }))).toEqual(["b"]);
+    // Undone, so back on its own day: it may be brought again.
+    expect(bring(task("a"))).toEqual(["a", "b"]);
+    expect([...notToday("2026-12-17")]).toEqual([]);
+  });
+
+  it("knows a quick one: short, with no parts and no long notes", () => {
+    const all = [task("plain"), task("parts"), task("part", { parent_id: "parts" })];
+    expect(isQuick(all[0], all)).toBe(true);
+    expect(isQuick(all[1], all)).toBe(false);
+    expect(isQuick(task("long notes", { description: "x".repeat(200) }), all)).toBe(false);
+    expect(isQuick(task("call", { task_time: "9:00AM", task_end_time: "9:10AM" }), all)).toBe(true);
+    expect(isQuick(task("workshop", { task_time: "9:00AM", task_end_time: "11:00AM" }), all)).toBe(false);
   });
 
   it("says why, in the person's own words for what matters", () => {

@@ -2,7 +2,11 @@
 /**
  * @file Click-to-zoom lightbox for image attachments. Renders an
  * overlay with the original-resolution image scaled to fit, plus
- * Escape-to-close + click-backdrop-to-close.
+ * Escape-to-close + click-backdrop-to-close. With more than one picture,
+ * the arrow keys and the two buttons go to the next and the one before.
+ *
+ * It is a dialog of its own, over the task form: Escape (and Back) closes
+ * the picture and leaves the form.
  *
  * Failure mode: if the original can't render (HEIC in Chrome, server
  * error, corrupt file…), the `<img>` fires `onError` and we swap to a
@@ -12,51 +16,63 @@
  * Props:
  *   @param {{ id: string, filename: string, mime_type?: string } | null} attachment
  *   @param {() => void} onClose
+ *   @param {Array<{ id: string, filename: string, mime_type?: string }>} [all]  the pictures to go through
+ *   @param {(attachment: any) => void} [onShow]
  */
 import { useEffect, useState } from "react";
-import { ExternalLink, ImageOff, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from "lucide-react";
 import { apiClient } from "@/api/apiClient";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-export default function AttachmentLightbox({ attachment, onClose }) {
+const roundButton = "flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white hover:bg-black/60";
+
+export default function AttachmentLightbox({ attachment, onClose, all = [], onShow }) {
   const [loadError, setLoadError] = useState(false);
-
-  useEffect(() => {
-    if (!attachment) return;
-    // Fresh attachment → reset the error state so a previously-failed
-    // image doesn't leave the next one stuck in error.
-    setLoadError(false);
-    const handler = (e) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", handler);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [attachment, onClose]);
+  // Fresh attachment → reset the error state so a previously-failed image
+  // doesn't leave the next one stuck in error.
+  useEffect(() => setLoadError(false), [attachment?.id]);
 
   if (!attachment) return null;
 
   const originalUrl = apiClient.attachments.urlFor(attachment.id);
+  const index = all.findIndex((a) => a.id === attachment.id);
+  const several = index >= 0 && all.length > 1;
+  const go = (step) => onShow?.(all[(index + step + all.length) % all.length]);
 
   return (
-    <div
-      className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={attachment.filename}
-    >
-      <button
-        type="button"
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex h-[100dvh] w-screen max-w-none items-center justify-center border-0 bg-black/80 p-4 sm:rounded-none"
         onClick={onClose}
-        className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center"
-        aria-label="Close preview"
+        onKeyDown={(e) => {
+          if (several && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            e.preventDefault();
+            go(e.key === "ArrowLeft" ? -1 : 1);
+          }
+        }}
       >
-        <X className="w-5 h-5" />
-      </button>
+        <DialogTitle className="sr-only">{attachment.filename}</DialogTitle>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`${roundButton} absolute right-4 top-4`}
+          aria-label="Close preview"
+        >
+          <X className="h-5 w-5" />
+        </button>
+        {several && (
+          <>
+            <button type="button" aria-label="Previous picture" className={`${roundButton} absolute left-3 top-1/2 -translate-y-1/2`} onClick={(e) => { e.stopPropagation(); go(-1); }}>
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button type="button" aria-label="Next picture" className={`${roundButton} absolute right-3 top-1/2 -translate-y-1/2`} onClick={(e) => { e.stopPropagation(); go(1); }}>
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
 
-      {loadError ? (
+        {loadError ? (
         <div
           onClick={(e) => e.stopPropagation()}
           className="max-w-sm w-full bg-white dark:bg-night-raised rounded-2xl p-6 text-center space-y-3 shadow-2xl"
@@ -93,6 +109,7 @@ export default function AttachmentLightbox({ attachment, onClose }) {
           onError={() => setLoadError(true)}
         />
       )}
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -8,24 +8,17 @@
  * On a wide screen the same list is on the hills beside the page and
  * stays there, with the open section marked.
  *
- * Sub-pages:
- *   - "appearance"            → DefaultsSection (theme, default view,
- *                                navigation order)
- *   - "tasks"                 → PrioritiesSection + TagsSection
- *   - "calendars"             → IntegrationsPanel + Default Calendar
- *                                View + Calendar order
- *   - "notifications"         → NotificationsPanel (Advanced still
- *                                opens from inside it as a sub-sub-page)
- *   - "advancedNotifications" → AdvancedNotificationSettings; back
- *                                arrow returns to "notifications" (not
- *                                main) so the back-stack feels natural
- *   - "export"                → ExportSection (download a ZIP of it all,
- *                                or restore one)
+ * Each section has an address of its own, `?section=<id>`
+ * (lib/settings-sections.js), so reload, Back and bookmarks work. Opening
+ * one is a step in the history; a section reached from a link gets the list
+ * put behind it first, so Back goes to the list of settings, then out.
+ * Older links (#calendar-integrations, #notifications, #plus, ?plus=) still
+ * open their section.
  *
  * Recently deleted is a page of its own, all picture: its row goes there,
  * and coming back finds the list where it was left.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -33,6 +26,7 @@ import {
   CheckSquare,
   Download,
   FolderOpen,
+  Gift,
   LogOut,
   Palette,
   Plug,
@@ -75,7 +69,10 @@ import CalendarOrderSection from "@/components/settings/CalendarOrderSection";
 import ThemeCards from "@/components/settings/ThemeCards";
 import QuickThemeToggle from "@/components/settings/QuickThemeToggle";
 import QuickNotificationsToggle from "@/components/settings/QuickNotificationsToggle";
+import InstallRow from "@/components/settings/InstallRow";
+import WhatsNewSection from "@/components/settings/WhatsNewSection";
 import { SettingsLink, SettingsSection } from "@/components/settings/parts";
+import { SETTINGS_SECTIONS, settingsPath } from "@/lib/settings-sections";
 
 // ── Tiny inline UI primitives used only inside this file ─────────
 
@@ -133,9 +130,24 @@ const SECTIONS = [
     links: [
       { id: "plus", icon: Sparkles, label: "Zephyrly Plus", subtitle: "Calendar sync, AI apps and more room, once", plusSubtitle: "You have Plus" },
       { id: "devices", icon: ShieldCheck, label: "Signed-in devices", subtitle: "Where your account is signed in" },
+      { id: "whats-new", icon: Gift, label: "What's new", subtitle: "What has changed lately" },
     ],
   },
 ];
+
+/** The addresses that open a section. "advancedNotifications" is a page inside Notifications. */
+const SECTION_IDS = new Set([...SETTINGS_SECTIONS.map((section) => section.id), "advancedNotifications"]);
+
+/** Older links into Settings, and the section each meant. */
+function olderLink({ hash, search, state }) {
+  const target = state?.scrollTo;
+  const name = (hash || "").replace(/^#/, "");
+  if (target === "bottom" || target === "integrations" || name === "calendar-integrations" || name === "integrations") return "calendars";
+  if (target === "notifications" || name === "notifications") return "notifications";
+  // Upgrade prompts, and coming back from Stripe.
+  if (name === "plus" || new URLSearchParams(search).has("plus")) return "plus";
+  return null;
+}
 
 /** The sections as hills beside the page, each group a nearer one. Wide screens only. */
 function SectionHills({ active, isPlus, onOpen }) {
@@ -162,7 +174,7 @@ function SectionHills({ active, isPlus, onOpen }) {
                 <Icon className="h-[18px] w-[18px] shrink-0 opacity-80" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium leading-5">{name}</span>
-                  <span className={cn("block truncate text-xs leading-4", open === id ? "opacity-75" : "text-ink-500 dark:text-ink-300")}>{(isPlus && plusSubtitle) || subtitle}</span>
+                  <span className={cn("block truncate text-[13px] leading-[1.35]", open === id ? "opacity-75" : "text-ink-500 dark:text-ink-300")}>{(isPlus && plusSubtitle) || subtitle}</span>
                 </span>
               </button>
             ))}
@@ -200,11 +212,20 @@ function LogOutRow({ onLogOut }) {
 }
 
 function LegalLinks({ className }) {
+  const { appPublicSettings } = useAuth();
+  const email = appPublicSettings?.support_email;
+  const link = "underline underline-offset-2 hover:text-ink-700 dark:hover:text-ink-200";
   return (
     <p className={cn("text-xs text-ink-500 dark:text-ink-400", className)} data-testid="settings-legal-links">
-      <Link to="/terms" className="underline underline-offset-2 hover:text-ink-700 dark:hover:text-ink-200">Terms</Link>
+      <Link to="/terms" className={link}>Terms</Link>
       {" · "}
-      <Link to="/privacy" className="underline underline-offset-2 hover:text-ink-700 dark:hover:text-ink-200">Privacy</Link>
+      <Link to="/privacy" className={link}>Privacy</Link>
+      {email && (
+        <>
+          {" · "}
+          <a href={`mailto:${email}`} className={link}>Help</a>
+        </>
+      )}
     </p>
   );
 }
@@ -225,76 +246,62 @@ function Hill({ label, on, seed, trees = 0, last = false, children }) {
 // ── Page ────────────────────────────────────────────────────────
 
 export default function Settings() {
-  /** @type {[null | "appearance" | "tasks" | "calendars" | "notifications" | "advancedNotifications" | "files" | "export", any]} */
-  const [activeSection, setActiveSection] = useState(null);
-  const scrollPosRef = useRef(0);
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const pendingScrollRestoreRef = useRef(location.state?.listAt ?? null);
   const { isPlus } = useBilling();
   const wide = useWide();
 
-  // Deep links from elsewhere in the app:
-  //   - Calendar page's "Connect Calendars in Settings" → state.scrollTo === "bottom"
-  //   - Google OAuth callback redirect → hash #calendar-integrations
-  //   - Notification subscribe-confirmation click → hash #notifications
-  // Each maps to the right category sub-page so the user lands where
-  // they expected, without scrolling.
-  useEffect(() => {
-    const scrollTarget = location.state?.scrollTo;
-    const hash = (location.hash || "").replace(/^#/, "");
-    let next = null;
-    if (scrollTarget === "bottom" || scrollTarget === "integrations" || hash === "calendar-integrations" || hash === "integrations") {
-      next = "calendars";
-    } else if (scrollTarget === "notifications" || hash === "notifications") {
-      next = "notifications";
-    } else if (hash === "plus" || new URLSearchParams(location.search).has("plus")) {
-      // Upgrade prompts, and coming back from Stripe.
-      next = "plus";
-    }
-    if (next) setActiveSection(next);
-  }, [location.state, location.hash, location.search]);
+  const params = new URLSearchParams(location.search);
+  const asked = params.get("section");
+  const activeSection = asked && SECTION_IDS.has(asked) ? asked : olderLink(location);
+  /** How many history entries lie between this one and the list of settings. */
+  const depth = location.state?.depth || 0;
 
-  // A section opens at its top; the list comes back where it was left.
+  // A section reached from a link: put the list behind it, for Back.
+  useEffect(() => {
+    if (!asked || !SECTION_IDS.has(asked) || depth) return;
+    navigate("/Settings", { replace: true });
+    navigate(`${location.pathname}${location.search}${location.hash}`, { state: { depth: 1 } });
+  }, [asked, depth, location.pathname, location.search, location.hash, navigate]);
+
+  // A section opens at its top, or at the part asked for; the list comes back where it was left.
+  const part = params.get("part");
   useLayoutEffect(() => {
-    if (activeSection !== null) {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      return;
+    if (activeSection === null) {
+      window.scrollTo({ top: location.state?.listAt || 0, left: 0, behavior: "auto" });
+      return undefined;
     }
-    if (pendingScrollRestoreRef.current === null) return;
-    window.scrollTo({ top: pendingScrollRestoreRef.current, left: 0, behavior: "auto" });
-    pendingScrollRestoreRef.current = null;
-  }, [activeSection]);
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    if (!part) return undefined;
+    const frame = requestAnimationFrame(() => document.getElementById(part)?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [activeSection, part]);
 
-  // Top-nav Settings icon → return to main from any depth.
-  useEffect(() => {
-    const handler = () => {
-      setActiveSection((current) => {
-        if (current === null) return current;
-        pendingScrollRestoreRef.current = scrollPosRef.current;
-        return null;
-      });
-    };
-    window.addEventListener("settingsNavClicked", handler);
-    return () => window.removeEventListener("settingsNavClicked", handler);
-  }, []);
+  // Where the list was, kept while a section covers it (Back returns there).
+  const scrollPosRef = useRef(location.state?.listAt || 0);
 
-  // Helpers for card → sub-page navigation.
   const openSection = (id) => {
     const path = SECTIONS.flatMap((group) => group.links).find((link) => link.id === id)?.path;
-    if (path) {
+    if (activeSection === null) {
+      scrollPosRef.current = window.scrollY;
       // Left on this visit's own entry, for the way back.
-      if (activeSection === null) navigate(".", { replace: true, state: { listAt: window.scrollY } });
-      navigate(path);
+      navigate("/Settings", { replace: true, state: { listAt: scrollPosRef.current } });
+      navigate(path || settingsPath(id), path ? undefined : { state: { depth: 1 } });
       return;
     }
-    if (activeSection === null) scrollPosRef.current = window.scrollY;
-    setActiveSection(id);
+    // From one section to another, Back still leads to the list.
+    if (path) navigate(path);
+    else navigate(settingsPath(id), { replace: true, state: location.state });
   };
   const returnToMain = () => {
-    pendingScrollRestoreRef.current = scrollPosRef.current;
-    setActiveSection(null);
+    if (depth) navigate(-depth);
+    else navigate("/Settings", { replace: true, state: { listAt: scrollPosRef.current } });
+  };
+  const openAdvanced = () => navigate(settingsPath("advancedNotifications"), { state: { depth: depth + 1, fromNotifications: true } });
+  const leaveAdvanced = () => {
+    if (location.state?.fromNotifications) navigate(-1);
+    else navigate(settingsPath("notifications"), { replace: true, state: location.state });
   };
 
   return (
@@ -337,9 +344,7 @@ export default function Settings() {
     if (activeSection === "notifications") {
       return (
         <SubPage title="Notifications" onBack={returnToMain}>
-          <NotificationsPanel
-            onOpenAdvanced={() => setActiveSection("advancedNotifications")}
-          />
+          <NotificationsPanel onOpenAdvanced={openAdvanced} />
         </SubPage>
       );
     }
@@ -347,7 +352,7 @@ export default function Settings() {
     if (activeSection === "advancedNotifications") {
       // Back-stack: Advanced → Notifications (not main).
       return (
-        <SubPage title="Advanced notifications" onBack={() => setActiveSection("notifications")} backLabel="Back to Notifications">
+        <SubPage title="Advanced notifications" onBack={leaveAdvanced} backLabel="Back to Notifications">
           <AdvancedNotificationSettings />
         </SubPage>
       );
@@ -394,6 +399,14 @@ export default function Settings() {
       );
     }
 
+    if (activeSection === "whats-new") {
+      return (
+        <SubPage title="What's new" onBack={returnToMain}>
+          <WhatsNewSection />
+        </SubPage>
+      );
+    }
+
     // The server's own health: for the person who runs it, nobody else.
     const server = user?.role === "admin" ? <SettingsSection label="Server"><ServerSection /></SettingsSection> : null;
 
@@ -405,6 +418,7 @@ export default function Settings() {
             {/* The two things changed most often, without opening a section. */}
             <SettingsSection label="Theme"><ThemeCards /></SettingsSection>
             <div className="ds-list"><QuickNotificationsToggle /></div>
+            <InstallRow className="ds-list" />
             {server}
             <SettingsGroup label="Account"><LogOutRow onLogOut={logout} /></SettingsGroup>
           </div>
@@ -423,6 +437,7 @@ export default function Settings() {
             <div className="ds-list">
               <QuickThemeToggle />
               <QuickNotificationsToggle />
+              <InstallRow />
             </div>
           </Hill>
           {SECTIONS.map(({ label, links }, i) => (

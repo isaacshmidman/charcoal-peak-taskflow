@@ -1,13 +1,13 @@
 // @ts-nocheck
 /**
  * @file Single row in the priorities list. Two visual modes:
- *   - read mode: dot, name, up/down reorder, delete x
- *   - edit mode (double-click to enter): name Input + color Select +
+ *   - read mode: dot, name, pencil, up/down reorder, delete x
+ *   - edit mode (the pencil or a double-press to enter): name Input + color Select +
  *     save check + cancel x
  * A row on the priorities `.ds-list`: it brings no border of its own.
  */
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -78,6 +78,9 @@ export default function PriorityRow({ p, idx, total, isEditing, onStartEdit, onS
       <Flag silent priority={p} />
       <span className="text-sm font-medium text-ink-900 dark:text-ink-100 flex-1 min-w-0 break-words whitespace-normal">{p.name}</span>
 
+      <Button aria-label={`Rename priority ${p.name}`} title="Rename" size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-ink-500 dark:text-ink-400" onClick={onStartEdit}>
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
       <ReorderButtons name={p.name} onUp={onMoveUp} onDown={onMoveDown} first={idx === 0} last={idx === total - 1} />
       <ClearButton label={`Delete priority ${p.name}`} onClick={() => onDelete(p.id)} className="h-7 w-7" />
     </div>);

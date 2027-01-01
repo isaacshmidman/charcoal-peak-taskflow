@@ -55,10 +55,10 @@ export function timedDropTarget({ activeTop, dropTop, hourHeight = 44, task }) {
 }
 
 /** The drop target for a dnd-kit event over a timed column, or null. */
-function targetFor(event) {
+function targetFor(event, carried) {
   const over = event.over;
   const data = over?.data?.current;
-  const task = event.active?.data?.current?.task;
+  const task = event.active?.data?.current?.task || carried;
   if (!over || !task || data?.kind !== "timed") return null;
   const target = timedDropTarget({
     activeTop: event.active.rect?.current?.translated?.top,
@@ -85,9 +85,13 @@ export function useCalendarDnd({ onMove }) {
   // { dateStr, start, end } while over a timed column; null otherwise.
   const [dropPreview, setDropPreview] = useState(null);
   const initialOverlayWidthRef = useRef(null);
+  // Turning to another month takes the card that was picked up off the
+  // page, and dnd-kit forgets what it was carrying: remember it here.
+  const carriedRef = useRef(null);
 
   const handleDragStart = (event) => {
     const t = event.active?.data?.current?.task;
+    carriedRef.current = t || null;
     if (t) setActiveTask(t);
     // Remember the dragged card's original rendered width so the overlay can
     // snap back to it when hovering over a non-calendar-section droppable.
@@ -111,7 +115,7 @@ export function useCalendarDnd({ onMove }) {
   // Fires on every pointer move during a drag; state only changes when the
   // landing slot does.
   const handleDragMove = (event) => {
-    const next = targetFor(event);
+    const next = targetFor(event, carriedRef.current);
     setDropPreview((prev) =>
       prev === next || (prev && next && prev.dateStr === next.dateStr && prev.start === next.start && prev.end === next.end)
         ? prev
@@ -125,7 +129,7 @@ export function useCalendarDnd({ onMove }) {
     setDropPreview(null);
     initialOverlayWidthRef.current = null;
     const over = event.over;
-    const task = event.active?.data?.current?.task;
+    const task = event.active?.data?.current?.task || carriedRef.current;
     if (!over || !task) return;
     // Cards for read-only items aren't draggable; this is the backstop.
     if (isReadOnlyTask(task)) return;
@@ -140,7 +144,7 @@ export function useCalendarDnd({ onMove }) {
     }
 
     if (kind === "timed") {
-      const target = targetFor(event);
+      const target = targetFor(event, task);
       if (!target) return;
       onMove(task, {
         due_date: target.dateStr,

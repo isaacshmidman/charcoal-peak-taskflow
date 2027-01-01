@@ -33,6 +33,13 @@ describe("TagsField", () => {
     expect(/** @type {HTMLInputElement} */ (box()).value).toBe("");
   });
 
+  it("Work and work are one tag", () => {
+    render(<Harness Field={TagsField} initial={{ tags: ["work"] }} extra={{ savedTags: saved }} />);
+    type("Work");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(latest.tags).toEqual(["work"]);
+  });
+
   it("adds the saved tag when the whole name is typed, whatever its capitals", () => {
     render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved }} />);
     type("WORK");
@@ -47,10 +54,30 @@ describe("TagsField", () => {
     expect(latest.tags).toEqual(["work"]);
   });
 
-  it("Backspace in the empty box takes the last tag off", () => {
+  it("Backspace in the empty box marks the last tag, and a second takes it off", () => {
     render(<Harness Field={TagsField} initial={{ tags: ["a", "b"] }} extra={{ savedTags: saved }} />);
     fireEvent.keyDown(box(), { key: "Backspace" });
+    expect(latest.tags).toEqual(["a", "b"]);
+    fireEvent.keyDown(box(), { key: "Backspace" });
     expect(latest.tags).toEqual(["a"]);
+  });
+
+  it("Enter picks from the list only after typing or an arrow key", () => {
+    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: saved, usage: { work: 3 } }} />);
+    fireEvent.focus(box());
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(latest.tags).toEqual([]);
+    // The list starts with the tag used most.
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(latest.tags).toEqual(["work"]);
+  });
+
+  it("shows a few of many tags and says how many more", () => {
+    const many = Array.from({ length: 18 }, (_, i) => ({ id: `${i}`, name: `tag${i}` }));
+    render(<Harness Field={TagsField} initial={{ tags: [] }} extra={{ savedTags: many }} />);
+    fireEvent.focus(box());
+    expect(screen.getByText("10 more, keep typing")).toBeTruthy();
   });
 
   it("keeps a half-typed tag when the box is left", () => {
@@ -78,19 +105,26 @@ describe("TimeFields", () => {
   });
 
   it("a subtask gets a start only, and never an end-time field", () => {
-    render(<Harness Field={TimeFields} initial={{ due_date: "2026-11-20", task_time: "" }} extra={{ withEnd: false, dateRequired: false }} />);
+    render(<Harness Field={TimeFields} initial={{ due_date: "2026-11-20", task_time: "" }} extra={{ withEnd: false }} />);
     fireEvent.click(screen.getByRole("switch", { name: "Set time" }));
     expect(latest).toEqual({ due_date: "2026-11-20", task_time: "9:00AM" });
     expect(screen.queryByLabelText("End time")).toBeNull();
   });
 
-  it("says why a task without a date can't be saved — but not for a subtask", () => {
+  it("asks for a date only when the task repeats", () => {
     const { unmount } = render(<Harness Field={TimeFields} initial={{ due_date: "", task_time: "" }} />);
-    expect(screen.getByText("Pick a date to save this task.")).toBeTruthy();
+    expect(screen.queryByText(/needs a date/)).toBeNull();
     expect(screen.queryByRole("switch", { name: "Set time" })).toBeNull();
     unmount();
-    render(<Harness Field={TimeFields} initial={{ due_date: "", task_time: "" }} extra={{ withEnd: false, dateRequired: false }} />);
-    expect(screen.queryByText("Pick a date to save this task.")).toBeNull();
+    render(<Harness Field={TimeFields} initial={{ due_date: "", task_time: "", task_type: "recurring" }} />);
+    expect(screen.getByText("A repeating task needs a date.")).toBeTruthy();
+  });
+
+  it("turning Time off and on again brings back the same hours", () => {
+    render(<Harness Field={TimeFields} initial={{ due_date: "2026-11-20", task_time: "2:00PM", task_end_time: "4:30PM" }} extra={{ endTouchedRef: { current: false } }} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Set time" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Set time" }));
+    expect(latest).toMatchObject({ task_time: "2:00PM", task_end_time: "4:30PM" });
   });
 });
 

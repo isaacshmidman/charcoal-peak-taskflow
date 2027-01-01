@@ -5,6 +5,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useRef } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { headerIconButton } from "@/components/PageHeader";
@@ -33,8 +34,19 @@ import { headerIconButton } from "@/components/PageHeader";
  * }} props
  */
 export default function CalendarVisibilityDropdown({ calendars, hidden, onChange }) {
-  const allShown = hidden.size === 0;
-  const someHidden = hidden.size > 0 && hidden.size < calendars.length;
+  const allShown = !calendars.some((c) => hidden.has(c.key));
+  const others = calendars.filter((c) => c.key !== "zephyrly");
+  const onlyMine = others.length > 0 && !hidden.has("zephyrly") && others.every((c) => hidden.has(c.key));
+  // What was hidden before "Only my tasks", to put back exactly.
+  const before = useRef(/** @type {Set<string>} */ (new Set()));
+  const toggleOnlyMine = () => {
+    if (onlyMine) {
+      onChange(new Set(before.current));
+      return;
+    }
+    before.current = new Set(hidden);
+    onChange(new Set(others.map((c) => c.key)));
+  };
 
   /** @param {string} key */
   const toggle = (key) => {
@@ -55,13 +67,15 @@ export default function CalendarVisibilityDropdown({ calendars, hidden, onChange
           size="icon"
           className={cn(
             headerIconButton,
-            // Something is hidden: the icon says so by standing out.
+            "relative",
+            // Something is hidden: the icon says so by standing out, with a dot.
             !allShown && "text-ink-900 dark:text-ink-100"
           )}
           title="Show / hide calendars"
           aria-label="Show / hide calendars"
         >
           {allShown ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+          {!allShown && <span data-testid="calendar-hidden-dot" aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ink-900 dark:bg-ink-100" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 p-2">
@@ -84,6 +98,12 @@ export default function CalendarVisibilityDropdown({ calendars, hidden, onChange
             </button>
           </div>
         </div>
+        {others.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 border-b border-ink-100 px-1.5 py-2 hover:bg-selected dark:border-night-line">
+            <Checkbox size="sm" checked={onlyMine} onCheckedChange={toggleOnlyMine} aria-label="Only my tasks" />
+            <span className="text-xs font-medium text-ink-700 dark:text-ink-200">Only my tasks</span>
+          </label>
+        )}
         {calendars.length === 0 ? (
           <p className="text-xs text-ink-400 dark:text-ink-500 px-2 py-3 text-center">
             No calendars to filter.

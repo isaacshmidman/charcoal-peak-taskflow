@@ -209,3 +209,11 @@
 .journal [role="separator"]:hover > span:last-child {
   background: #8a6a3a;
 }
+
+/* The list folded away: one page, so no spine to drag. */
+@media (min-width: 640px) {
+  .journal-alone [role="separator"],
+  .journal-alone .journal-page-end::after {
+    display: none;
+  }
+}

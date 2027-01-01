@@ -48,7 +48,7 @@ function TimedDropZone({ dateStr, children }) {
   );
 }
 
-function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleDone, onCreate }) {
+function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleDone, onCreate, free }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `allday-${dateStr}`,
     data: { kind: "allday", dateStr },
@@ -69,6 +69,7 @@ function AllDayColumn({ dateStr, allDayTasks, priorities, onTaskClick, onToggleD
       </div>
       <div className={cn("flex-1 px-4 pb-4 pt-1", isOver && "bg-sun-400/20")}>
       <h3 className="mb-2 text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">Any time</h3>
+      {free && <p className="text-[15px] text-ink-200">A free day</p>}
       {allDayTasks.length === 0 ? null : (
         <div className="space-y-1">
           {allDayTasks.map((task) => (
@@ -103,13 +104,18 @@ export default function DayView({
   dropPreview,
   // (task, endMinutes) — dragging an event's bottom edge.
   onResizeEnd,
+  // (dateStr, start, end) — a stretch of empty hours drawn by dragging.
+  onDrawAt,
+  // Nothing at all is on this day, and that is known for sure.
+  free = false,
 }) {
   const timedScrollRef = useRef(null);
   const sky = useHourSky(anchorDate);
   const dateStr = toDateStr(anchorDate);
   const createTimed = onCreateAt ? (minutes) => onCreateAt(dateStr, minutes) : undefined;
   const createAllDay = onCreateAt ? () => onCreateAt(dateStr, null) : undefined;
-  const timedSlot = useEmptySlotClick({ onCreate: createTimed, hourHeight: HOUR_HEIGHT });
+  const drawTimed = onDrawAt ? (start, end) => onDrawAt(dateStr, start, end) : undefined;
+  const timedSlot = useEmptySlotClick({ onCreate: createTimed, onDraw: drawTimed, hourHeight: HOUR_HEIGHT });
   const useSideAllDay = useMedia("(min-width: 640px)");
 
   const [allDayCollapsed, setAllDayCollapsed] = useState(() => {
@@ -173,7 +179,11 @@ export default function DayView({
   // phone there's no room for it, so all-day items are the ground at the
   // foot of the hours instead (Ground.jsx), as in the week.
   const timedColumn = (
-      <div ref={timedScrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
+      <div ref={timedScrollRef} data-print-scroll="" className="relative min-h-0 flex-1 overflow-y-auto">
+        {/* With no room for the column beside the hours, said over them. */}
+        {free && !useSideAllDay && (
+          <p className="pointer-events-none sticky top-2 z-20 mx-auto -mb-7 h-7 w-fit rounded-full bg-surface-card px-3 text-[15px] leading-7 text-ink-800 dark:text-ink-100">A free day</p>
+        )}
         {/* The hours, on the sky they really have. */}
         <div style={{ background: sky.background }}>
         {/* A little room above midnight, so the "12 AM" label — centred on
@@ -210,11 +220,12 @@ export default function DayView({
           {/* Timed tasks. Empty space in this layer is the click-to-create
               target; the ghost shows where a click would land. */}
           <div
-            className="absolute top-0 left-12 right-1 bottom-0"
+            className="absolute top-0 left-12 right-1 bottom-0 select-none"
             data-testid={`calendar-timed-${dateStr}`}
             {...timedSlot.handlers}
           >
             <SlotGhost minutes={timedSlot.hoverMinutes} hourHeight={HOUR_HEIGHT} />
+            {timedSlot.drawn && <SlotGhost variant="draw" minutes={timedSlot.drawn.start} endMinutes={timedSlot.drawn.end} hourHeight={HOUR_HEIGHT} />}
             {dropPreview?.dateStr === dateStr && (
               <SlotGhost variant="drop" minutes={dropPreview.start} endMinutes={dropPreview.end} hourHeight={HOUR_HEIGHT} />
             )}
@@ -267,6 +278,7 @@ export default function DayView({
             onTaskClick={onTaskClick}
             onToggleDone={onToggleDone}
             onCreate={createAllDay}
+            free={free}
           />
         ) : null
       }

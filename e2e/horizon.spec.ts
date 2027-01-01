@@ -133,7 +133,10 @@ test("the year: a peak for each month something was finished in, and a day opens
   await expect(page.getByText("October was the highest: 2.")).toBeVisible();
   await expect(page.getByTestId("year-range").locator("path")).not.toHaveCount(0);
   await page.getByRole("button", { name: "Monday, October 5, something finished" }).click();
-  await expect(page.getByText("Oct 5, 2026")).toBeVisible();
+  await expect(page.getByTestId("calendar-range")).toHaveText("Monday, October 5");
+  // A step deeper: Back returns to the year.
+  await page.goBack();
+  await expect(page.getByTestId("year-range")).toBeVisible();
 });
 
 test("the week: the ground shows the first of a full day, says how many more, and opens up", async ({ page }) => {

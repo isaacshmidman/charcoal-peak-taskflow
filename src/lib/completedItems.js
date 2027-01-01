@@ -38,16 +38,11 @@ export function buildCompletedTaskItem(task) {
   };
 }
 
-import { compareTaskTime } from "@/lib/sort-helpers";
 import { calendarKeyForTask, compareByCalendarOrder } from "@/lib/calendar-order";
-import { taskMatchesSearch } from "@/lib/task-filters";
-
-/**
- * @param {CompletedItem} item
- */
-const getPrimaryDate = (item) => item.dueDate ? new Date(`${item.dueDate}T00:00:00`) : new Date(item.completedAt || 0);
-
-const getTaskTime = (item) => item.task?.task_time || "";
+import { format } from "date-fns/format";
+import { startOfWeek } from "date-fns/startOfWeek";
+import { subWeeks } from "date-fns/subWeeks";
+import { searchTasks } from "@/lib/search-tasks";
 
 /**
  * @param {CompletedItem} item
@@ -66,17 +61,14 @@ export function sortCompletedItems(items, sorts, priorityOrderMap, calendarIndex
     for (const sortValue of sorts) {
       switch (sortValue) {
         case "date_asc": {
-          const result = getPrimaryDate(a).getTime() - getPrimaryDate(b).getTime();
+          // On finished tasks "date" is when each was finished, as the row says.
+          const result = getCompletedDate(a).getTime() - getCompletedDate(b).getTime();
           if (result !== 0) return result;
-          const tieResult = compareTaskTime(getTaskTime(a), getTaskTime(b), "asc");
-          if (tieResult !== 0) return tieResult;
           break;
         }
         case "date_desc": {
-          const result = getPrimaryDate(b).getTime() - getPrimaryDate(a).getTime();
+          const result = getCompletedDate(b).getTime() - getCompletedDate(a).getTime();
           if (result !== 0) return result;
-          const tieResult = compareTaskTime(getTaskTime(a), getTaskTime(b), "desc");
-          if (tieResult !== 0) return tieResult;
           break;
         }
         case "priority_asc": {
@@ -145,16 +137,56 @@ export function buildCompletedItems({
   hiddenCalendars,
   calendarIndexByKey,
 } = {}) {
-  const normalizedSearch = search.trim().toLowerCase();
-
   /** @type {CompletedTaskItem[]} */
-  const completedTasks = tasks
+  // Searched with the parts still in the list, so a task is found by them too.
+  const completedTasks = searchTasks(tasks, search)
     .filter((task) => task.status === "done" && !task.parent_id && task.id)
     // Drop tasks belonging to user-hidden calendars (Settings → Calendar order).
     .filter((task) => !hiddenCalendars || !hiddenCalendars.has(calendarKeyForTask(task)))
     .map((task) => buildCompletedTaskItem(/** @type {TaskRecord & { id: string }} */ (task)));
 
-  const filtered = completedTasks.filter((item) => taskMatchesSearch(item.task, normalizedSearch));
+  return sortCompletedItems(completedTasks, sorts, priorityOrderMap, calendarIndexByKey);
+}
 
-  return sortCompletedItems(filtered, sorts, priorityOrderMap, calendarIndexByKey);
+/**
+ * The finished things by week, and within a week by day; before last week,
+ * by month. Days run newest first unless the order asked for is oldest first;
+ * within one, the items keep the order they came in.
+ *
+ * @param {CompletedItem[]} items
+ * @param {{ today: Date, weekStartsOn: 0 | 1 | 6, oldestFirst?: boolean }} options
+ * @returns {Record<"this" | "last" | "before", { key: string, title: string, items: CompletedItem[] }[]>}
+ */
+export function weeksOfCompleted(items, { today, weekStartsOn, oldestFirst = false }) {
+  const thisWeek = startOfWeek(today, { weekStartsOn });
+  const lastWeek = subWeeks(thisWeek, 1);
+  /** @type {Record<"this" | "last" | "before", Map<string, { key: string, title: string, items: CompletedItem[] }>>} */
+  const found = { this: new Map(), last: new Map(), before: new Map() };
+  items.forEach((item) => {
+    const when = getCompletedDate(item);
+    const week = when >= thisWeek ? "this" : when >= lastWeek ? "last" : "before";
+    const key = format(when, week === "before" ? "yyyy-MM" : "yyyy-MM-dd");
+    const title = week !== "before" ? format(when, "EEEE") : format(when, when.getFullYear() === today.getFullYear() ? "MMMM" : "MMMM yyyy");
+    if (!found[week].has(key)) found[week].set(key, { key, title, items: [] });
+    found[week].get(key)?.items.push(item);
+  });
+  const inOrder = (/** @type {Map<string, { key: string, title: string, items: CompletedItem[] }>} */ groups) =>
+    [...groups.values()].sort((a, b) => (oldestFirst ? a.key.localeCompare(b.key) : b.key.localeCompare(a.key)));
+  return { this: inOrder(found.this), last: inOrder(found.last), before: inOrder(found.before) };
+}
+
+/**
+ * A week's hill as words to paste into a report: each day (or month), then
+ * what was finished on it.
+ *
+ * @param {{ key: string, items: CompletedItem[] }[]} groups
+ */
+export function completedAsText(groups) {
+  return groups
+    .map(({ key, items }) => {
+      const byMonth = key.length === 7;
+      const date = new Date(`${key}${byMonth ? "-01" : ""}T00:00:00`);
+      return [format(date, byMonth ? "MMMM yyyy" : "EEEE, MMM d"), ...items.map((item) => `- ${item.title}`)].join("\n");
+    })
+    .join("\n\n");
 }

@@ -18,6 +18,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fromDateStr, toDateStr } from "@/lib/dates";
+import { comingMonday } from "@/lib/title-when";
 import { cn } from "@/lib/utils";
 
 /**
@@ -31,11 +32,12 @@ import { cn } from "@/lib/utils";
  *   footerStart?: import("react").ReactNode,   // the delete button
  *   footerEnd: import("react").ReactNode,      // cancel + the main action
  *   side?: import("react").ReactNode,          // a picture at its left, on a wide screen
- *   top?: import("react").ReactNode,           // or across the top of what scrolls, on a narrower one
+ *   titleAside?: import("react").ReactNode,    // after the heading, such as "Saved"
+ *   titleEnd?: import("react").ReactNode,      // a small button at the heading's far end
  *   children: import("react").ReactNode,
  * }} props
  */
-export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, top, children }) {
+export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focusTitle, footerStart, footerEnd, side, titleAside, titleEnd, children }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -65,6 +67,10 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
         // Escape abandons the link) keeps it. The dialog listens ahead of
         // everything on the page, so without this the same keypress also
         // closed the form — and a new task closed is a new task lost.
+        // Pressing Undo in a message must not close the form under it.
+        onInteractOutside={(e) => {
+          if (e.target instanceof Element && e.target.closest("[data-testid=delete-toast-region]")) e.preventDefault();
+        }}
         onEscapeKeyDown={(e) => {
           if (e.target instanceof Element && e.target.closest("[data-own-escape]")) e.preventDefault();
         }}
@@ -72,11 +78,13 @@ export function FormDialog({ open, onOpenChange, title, testid, onKeyDown, focus
         data-testid={testid}
       >
         <form onSubmit={(e) => e.preventDefault()} onKeyDown={onKeyDown} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", side && "lg:min-h-[min(92dvh,38rem)]")}>
-          <DialogTitle className="px-5 pb-1 pt-4 text-[13px] font-medium leading-none tracking-normal text-ink-500 dark:text-ink-400">
-            {title}
-          </DialogTitle>
+          <div className="relative flex items-baseline gap-2 px-5 pb-1 pt-4 text-[13px] leading-none text-ink-500 dark:text-ink-400">
+            <DialogTitle className="text-[13px] font-medium leading-none tracking-normal">{title}</DialogTitle>
+            {titleAside}
+            {/* Out of the flow, so the heading is the same height with it or without. */}
+            {titleEnd && <div className="absolute right-3 top-2">{titleEnd}</div>}
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 pt-1" data-testid="form-body">
-            {top && <div className="-mx-5 mb-3 mt-1">{top}</div>}
             {children}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-border-hairline px-5 py-3">
@@ -151,7 +159,7 @@ export function DatePopover({ value, onChange, clearLabel, shortcuts = true, cle
   const quick = [
     ["Today", toDateStr(today)],
     ["Tomorrow", toDateStr(addDays(today, 1))],
-    ["Next week", toDateStr(addDays(today, 7))],
+    ["Next week", toDateStr(comingMonday(today))],
   ];
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -166,17 +174,18 @@ export function DatePopover({ value, onChange, clearLabel, shortcuts = true, cle
           fixedWeeks
         />
         {(shortcuts || (clearLabel && value)) && (
-          <div className="flex items-center gap-1 border-t border-border-hairline p-2">
+          <div className="flex flex-wrap items-center gap-1 border-t border-border-hairline p-2">
             {shortcuts && quick.map(([label, dateStr]) => (
               <Button
                 key={label}
                 type="button"
                 variant="ghost"
                 size="sm"
-                className={cn("h-7 px-2 text-xs", value === dateStr && "bg-selected")}
+                className={cn("h-auto flex-1 flex-col gap-0 px-2 py-1 text-xs", value === dateStr && "bg-selected")}
                 onClick={() => pick(dateStr)}
               >
-                {label}
+                <span>{label}</span>{" "}
+                <span className="text-[11px] font-normal text-ink-500 dark:text-ink-400">{format(fromDateStr(dateStr), "EEE, MMM d")}</span>
               </Button>
             ))}
             {clearLabel && value && (

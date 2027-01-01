@@ -9,35 +9,30 @@
  *   - The four view components (Day / Week / Month / Year)
  *   - TaskForm + RecurringDeleteDialog modals
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
+import { useTaskActions } from "@/hooks/useTaskActions";
 import { useDeleteWithUndo, formatDeleteLabel } from "@/hooks/useDeleteWithUndo";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
-import { describeMove, moveChanges } from "@/lib/calendar-move";
+import { cantMoveMessage, describeMove, moveChanges, nudgePatch } from "@/lib/calendar-move";
 import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { DndContext, DragOverlay, pointerWithin } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
 import { addMonths } from "date-fns/addMonths";
 import { addWeeks } from "date-fns/addWeeks";
 import { addYears } from "date-fns/addYears";
-import { endOfWeek } from "date-fns/endOfWeek";
 import { format } from "date-fns/format";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
+import { isSameDay } from "date-fns/isSameDay";
 import { isSameMonth } from "date-fns/isSameMonth";
 import { isSameYear } from "date-fns/isSameYear";
 import { isWithinInterval } from "date-fns/isWithinInterval";
-import { startOfDay } from "date-fns/startOfDay";
 import { startOfMonth } from "date-fns/startOfMonth";
-import { startOfWeek } from "date-fns/startOfWeek";
 import { startOfYear } from "date-fns/startOfYear";
-import { subDays } from "date-fns/subDays";
-import { subMonths } from "date-fns/subMonths";
-import { subWeeks } from "date-fns/subWeeks";
-import { subYears } from "date-fns/subYears";
 import TaskForm from "@/components/tasks/TaskForm";
 import { formatSlotTime, timeRangeLabel } from "@/components/calendar/useEmptySlotClick";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
@@ -45,8 +40,18 @@ import DayView from "@/components/calendar/DayView";
 import WeekView from "@/components/calendar/WeekView";
 import YearView from "@/components/calendar/YearView";
 import MiniMiniTaskCard from "@/components/calendar/MiniMiniTaskCard";
+import MonthPicker from "@/components/calendar/MonthPicker";
+import { ChipActions } from "@/components/calendar/ChipActions";
+import { useSwipe } from "@/components/calendar/useSwipe";
 import { minutesToTaskTime, nextQuarterHour } from "@/lib/sort-helpers";
-import { toDateStr } from "@/lib/dates";
+import { fromDateStr, toDateStr } from "@/lib/dates";
+import { useWeekStart } from "@/lib/device-prefs";
+import { weekRange } from "@/lib/week";
+import { timedOnDay } from "@/lib/calendar-layout";
+import { isReadOnlyTask } from "@/lib/task-filters";
+import { integrationNotices, providerLabel } from "@/lib/integrationNotices";
+import { settingsPath } from "@/lib/settings-sections";
+import { useTodayStart } from "@/hooks/useTodayStart";
 import { useIntegrationsConnected, useIntegrations } from "@/hooks/useIntegrations";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -54,27 +59,72 @@ import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import CalendarToolbar from "./CalendarToolbar.jsx";
 import { useCalendarFilters } from "./useCalendarFilters.js";
 import { useCalendarDnd } from "./useCalendarDnd.js";
+import "./print.css";
 
 const VIEWS = ["day", "week", "month", "year"];
+const TIMEZONE_KEY = "calendar_timezone";
+const GONE = "That task isn’t here any more";
+
+/** A day from the address, or null when it isn't a real one. */
+function parseDay(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
+  const date = fromDateStr(value);
+  return toDateStr(date) === value ? date : null;
+}
+
+/** The view chosen in Settings, "month" when none is. */
+function usualView() {
+  try {
+    const configured = localStorage.getItem("defaultCalendarView");
+    return VIEWS.includes(configured) ? configured : "month";
+  } catch {
+    return "month";
+  }
+}
+
+/** The zone this was last looked at in, if it is another than now: its city. */
+function newPlace(timezone) {
+  try {
+    const last = localStorage.getItem(TIMEZONE_KEY);
+    return last && timezone && last !== timezone ? timezone.split("/").pop().replaceAll("_", " ") : "";
+  } catch {
+    return "";
+  }
+}
 
 export default function Calendar() {
-  const location = useLocation();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const online = useOnlineStatus();
-  const handledNotificationUrlRef = useRef("");
+  const todayStart = useTodayStart();
+  const weekStartsOn = useWeekStart();
   const [showForm, setShowForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [formDefaultDueDate, setFormDefaultDueDate] = useState(null);
   const [formDefaultTimeStart, setFormDefaultTimeStart] = useState(null);
+  const [formDefaultTimeEnd, setFormDefaultTimeEnd] = useState(null);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
 
-  // Initial view uses the user's configured "Default Calendar View" (Settings),
-  // defaulting to "month" when unset.
-  const [view, setView] = useState(() => {
-    const configured = localStorage.getItem("defaultCalendarView");
-    return VIEWS.includes(configured) ? configured : "month";
-  });
-  const [anchorDate, setAnchorDate] = useState(() => startOfDay(new Date()));
+  // The view and the day live in the address, so reload, a shared link and
+  // Back keep them. No day there means today. `date` is what older links say.
+  const view = VIEWS.includes(params.get("view")) ? params.get("view") : usualView();
+  const dayParam = params.get("day") || params.get("date");
+  const anchorDate = useMemo(() => parseDay(dayParam) || todayStart, [dayParam, todayStart]);
+
+  // Going deeper (a day of a month, a month of the year) is a step that Back
+  // returns from (`push`); looking around takes the current step's place.
+  const show = useCallback((nextView, date, { push = false } = {}) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("view", nextView);
+      next.delete("date");
+      next.delete("task");
+      if (date && !isSameDay(date, new Date())) next.set("day", toDateStr(date));
+      else next.delete("day");
+      return next;
+    }, { replace: !push });
+  }, [setParams]);
 
   const [sorts, setSorts] = useState(() => {
     try {
@@ -90,9 +140,9 @@ export default function Calendar() {
     localStorage.setItem("sorts_calendar", JSON.stringify(next));
   };
 
-  const handleViewChange = (v) => setView(v);
+  const handleViewChange = (v) => show(v, anchorDate);
 
-  const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
+  const { createTask, updateTask, deleteTask, skipRecurringTask } = useOfflineMutation();
   const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
   // Calendar-page-local "are you sure (and which scope)?" prompt for
   // recurring deletes. Mirrors Today/Active/Groupings — without it, hitting
@@ -107,7 +157,7 @@ export default function Calendar() {
     }
   };
 
-  const { data: tasks = [] } = useQuery({
+  const { data: tasks = [], isSuccess: tasksLoaded, refetch: refetchTasks } = useQuery({
     queryKey: ["tasks"],
     queryFn: () => apiClient.entities.Task.list("-created_date", 5000),
   });
@@ -116,33 +166,44 @@ export default function Calendar() {
     queryFn: () => apiClient.entities.Priority.list("order", 50),
   });
 
+  // A link to one task (`?task=`, from a reminder or from Files) opens it
+  // over the calendar, then leaves the address so a reload doesn't again.
+  const linked = params.get("task");
   useEffect(() => {
-    if (!location.search || handledNotificationUrlRef.current === location.search) return;
-    const params = new URLSearchParams(location.search);
-    const dateParam = params.get("date");
-    const taskId = params.get("task");
-    const viewParam = params.get("view");
-    if (!dateParam && !taskId && !viewParam) return;
-
-    if (viewParam && VIEWS.includes(viewParam)) setView(viewParam);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(dateParam || ""))) {
-      const nextDate = startOfDay(new Date(`${dateParam}T00:00:00`));
-      if (!Number.isNaN(nextDate.getTime())) setAnchorDate(nextDate);
-    }
-
-    if (taskId && tasks.length) {
-      const task = tasks.find((t) => String(t.id) === String(taskId));
+    if (!linked) return undefined;
+    let gone = false;
+    const settle = (task) => {
       if (task) {
         setEditingTask(task);
         setFormDefaultDueDate(null);
         setFormDefaultTimeStart(null);
         setShowForm(true);
-        handledNotificationUrlRef.current = location.search;
+      } else {
+        showDeleteToast({
+          label: GONE,
+          action: { label: "Recently deleted", run: () => navigate("/RecentlyDeleted") },
+          hideUndo: true,
+          duration: 8000,
+        });
       }
-    } else if (!taskId) {
-      handledNotificationUrlRef.current = location.search;
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("task");
+        return next;
+      }, { replace: true });
+    };
+    const find = (list) => list?.find((task) => String(task.id) === linked);
+    const here = find(tasks);
+    if (here) {
+      settle(here);
+      return undefined;
     }
-  }, [location.search, tasks]);
+    // Not among what was kept: only the server can say it is gone.
+    refetchTasks().then(({ data, isError }) => {
+      if (!gone && !isError && (find(data) || navigator.onLine)) settle(find(data));
+    });
+    return () => { gone = true; };
+  }, [linked, tasks, refetchTasks, navigate, setParams]);
 
   const subtaskMap = useMemo(() => {
     const map = {};
@@ -163,17 +224,8 @@ export default function Calendar() {
     return map;
   }, [priorities]);
 
-  const handleToggleDone = (task) => {
-    const isDone = task.status === "done";
-    if (!isDone && task.task_type === "recurring") {
-      completeRecurringTask(task);
-      return;
-    }
-    updateTask(task.id, {
-      status: isDone ? "todo" : "done",
-      completed_at: isDone ? "" : new Date().toISOString(),
-    });
-  };
+  // The same tick as everywhere: it says so, and can be taken back.
+  const { toggleDone: handleToggleDone } = useTaskActions();
 
   const handleTaskClick = (task) => {
     setEditingTask(task);
@@ -186,23 +238,23 @@ export default function Calendar() {
   // back — a move is one click from reversed, like a delete.
   const moveTask = (task, patch) => {
     const { before, after } = moveChanges(task, patch);
-    if (!Object.keys(after).length) return;
+    if (!Object.keys(after).length) return false;
     updateTask(task.id, after);
     showDeleteToast({
       label: describeMove(task, after),
       onUndo: () => updateTask(task.id, before),
     });
+    return true;
   };
 
   const {
     hiddenCalendars,
     setHiddenCalendars,
     calendarsList,
-    viewRange,
     filteredTasks,
     scopedCount,
     scopedEvents,
-  } = useCalendarFilters({ tasks, view, anchorDate, search, sorts, priorityOrderMap });
+  } = useCalendarFilters({ tasks, view, anchorDate, search, sorts, priorityOrderMap, weekStartsOn });
 
   const {
     sensors,
@@ -223,38 +275,54 @@ export default function Calendar() {
       return "";
     }
   }, []);
+  // Said once: the zone is kept as soon as it has been seen.
+  const [movedTo] = useState(() => newPlace(timezone));
+  useEffect(() => {
+    try {
+      if (timezone) localStorage.setItem(TIMEZONE_KEY, timezone);
+    } catch { /* storage refused: nothing to compare with next time */ }
+  }, [timezone]);
 
-  const goPrev = () => {
-    setAnchorDate((d) => {
-      if (view === "day") return subDays(d, 1);
-      if (view === "week") return subWeeks(d, 1);
-      if (view === "year") return subYears(d, 1);
-      return subMonths(d, 1);
-    });
+  const week = weekRange(anchorDate, weekStartsOn);
+  const step = (dir) => {
+    const by = { day: addDays, week: addWeeks, month: addMonths, year: addYears }[view];
+    show(view, by(anchorDate, dir));
   };
-  const goNext = () => {
-    setAnchorDate((d) => {
-      if (view === "day") return addDays(d, 1);
-      if (view === "week") return addWeeks(d, 1);
-      if (view === "year") return addYears(d, 1);
-      return addMonths(d, 1);
-    });
+  const goPrev = () => step(-1);
+  const goNext = () => step(1);
+  const sameAs = (date) => {
+    if (view === "day") return isSameDay(date, anchorDate);
+    if (view === "week") return isWithinInterval(date, week);
+    if (view === "month") return isSameMonth(date, anchorDate);
+    return isSameYear(date, anchorDate);
   };
-  const goToday = () => setAnchorDate(startOfDay(new Date()));
-
-  const rangeLabel = useMemo(() => {
-    if (view === "day") return format(anchorDate, "MMM d, yyyy");
-    if (view === "week") {
-      const s = startOfWeek(anchorDate, { weekStartsOn: 0 });
-      const e = endOfWeek(anchorDate, { weekStartsOn: 0 });
-      return `${format(s, "MMM d")} – ${format(e, "MMM d, yyyy")}`;
+  const todayInView = sameAs(todayStart);
+  const bodyRef = useRef(null);
+  const goToday = () => {
+    if (!todayInView) {
+      show(view, todayStart);
+      return;
     }
-    if (view === "year") return format(anchorDate, "yyyy");
-    return format(anchorDate, "MMMM yyyy");
-  }, [view, anchorDate]);
+    // Already there: point at it, once.
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const marks = view === "day"
+      ? document.querySelectorAll('[data-testid="calendar-range"]')
+      : bodyRef.current?.querySelectorAll("[data-today-number]");
+    marks?.forEach((mark) => mark.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 500 }));
+  };
+  const swipe = useSwipe((dir) => { if (!activeTask) step(dir); });
+
+  const rangeText = () => {
+    if (view === "day") return format(anchorDate, isSameYear(anchorDate, todayStart) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy");
+    if (view === "week") return `${format(week.start, "MMM d")} – ${format(week.end, "MMM d, yyyy")}`;
+    return format(anchorDate, "yyyy");
+  };
+  const rangeLabel = view === "month"
+    ? <MonthPicker value={anchorDate} onPick={(month) => show("month", month)} />
+    : <span className="truncate" data-testid="calendar-range">{rangeText()}</span>;
 
   const integrationsConnected = useIntegrationsConnected();
-  const { integrations, sync, syncing } = useIntegrations();
+  const { integrations, sync, syncing, refetch: refetchIntegrations } = useIntegrations();
   // Show sync UI for the most recent active integration (almost always 1 today).
   const activeIntegration = useMemo(
     () => (integrations || []).find((i) => i.status === "active") || null,
@@ -270,29 +338,40 @@ export default function Calendar() {
   }, [activeIntegration?.last_synced_at]);
   const handleSyncNow = async () => {
     if (!activeIntegration || !online) return;
+    let failed = false;
     try {
       await sync(activeIntegration.id);
     } catch {
-      /* surfaced via integration row last_error */
+      failed = true;
     }
+    // The server says a sync went through even when one of its calendars
+    // didn't, so ask what it wrote down.
+    const { data } = (await refetchIntegrations()) || {};
+    const after = data?.find((i) => i.id === activeIntegration.id);
+    const problem = after && integrationNotices(after).find((notice) => notice.kind !== "held");
+    showDeleteToast({
+      label: problem?.text
+        || (failed ? "The sync didn’t go through. Try again in a minute." : "Your calendars are up to date"),
+      hideUndo: true,
+      duration: problem || failed ? 8000 : 4000,
+    });
+  };
+  const broken = (integrations || []).find((i) => integrationNotices(i).some((notice) => notice.kind === "reconnect"));
+  const reconnect = broken && {
+    name: providerLabel(broken.provider),
+    to: settingsPath("calendars"),
   };
 
-  const handleDayEmptyClick = (dateStr) => {
-    setAnchorDate(new Date(dateStr + "T00:00:00"));
-    handleViewChange("day");
-  };
-
-  const handleYearDayClick = (dateStr) => {
-    setAnchorDate(new Date(dateStr + "T00:00:00"));
-    handleViewChange("day");
-  };
+  const openDay = (dateStr) => show("day", fromDateStr(dateStr), { push: true });
 
   // Clicking empty time (or an all-day area) in Day/Week: a new task on
-  // that day, at that time — or all-day when minutes is null.
-  const openNewTaskAt = (dateStr, minutes) => {
+  // that day, at that time — or all-day when minutes is null. A stretch
+  // drawn by dragging brings its end too.
+  const openNewTaskAt = (dateStr, minutes, endMinutes = null) => {
     setEditingTask(null);
     setFormDefaultDueDate(dateStr);
     setFormDefaultTimeStart(minutes == null ? null : formatSlotTime(minutes));
+    setFormDefaultTimeEnd(endMinutes == null ? null : minutesToTaskTime(endMinutes));
     setShowForm(true);
   };
 
@@ -301,28 +380,34 @@ export default function Calendar() {
     moveTask(task, { task_end_time: minutesToTaskTime(endMinutes) });
   };
 
+  // Alt and an arrow on a chip: the same move, message and Undo as a drag.
+  const nudge = (task, by) => {
+    if (isReadOnlyTask(task)) {
+      showDeleteToast({ label: cantMoveMessage(task), hideUndo: true });
+      return;
+    }
+    const patch = nudgePatch(task, by);
+    if (!moveTask(task, patch)) return;
+    // Follow it off the page it was on, and keep hold of it.
+    if (patch.due_date && view !== "year" && !sameAs(fromDateStr(patch.due_date))) show(view, fromDateStr(patch.due_date));
+    setTimeout(() => document.querySelector(`[data-chip="${task.id}"]`)?.focus(), 60);
+  };
+
   const openNewTask = () => {
-    const today = startOfDay(new Date());
+    const today = todayStart;
     let defaultDate;
     if (view === "day") {
       defaultDate = anchorDate;
     } else if (view === "week") {
-      const wStart = startOfWeek(anchorDate, { weekStartsOn: 0 });
-      const wEnd = endOfWeek(anchorDate, { weekStartsOn: 0 });
-      defaultDate = isWithinInterval(today, { start: wStart, end: wEnd })
-        ? today
-        : wStart;
+      defaultDate = todayInView ? today : week.start;
     } else if (view === "month") {
-      defaultDate = isSameMonth(anchorDate, today)
-        ? today
-        : startOfMonth(anchorDate);
+      defaultDate = todayInView ? today : startOfMonth(anchorDate);
     } else {
-      defaultDate = isSameYear(anchorDate, today)
-        ? today
-        : startOfYear(anchorDate);
+      defaultDate = todayInView ? today : startOfYear(anchorDate);
     }
     setEditingTask(null);
     setFormDefaultDueDate(toDateStr(defaultDate));
+    setFormDefaultTimeEnd(null);
     if (view === "day" || view === "week") {
       setFormDefaultTimeStart(nextQuarterHour());
     } else {
@@ -330,6 +415,13 @@ export default function Calendar() {
     }
     setShowForm(true);
   };
+
+  // Only once the answer is in, and only when nothing at all is on the day.
+  const free = useMemo(() => {
+    if (view !== "day" || !tasksLoaded) return false;
+    const day = toDateStr(anchorDate);
+    return !tasks.some((t) => !t.parent_id && t.due_date === day) && !timedOnDay(tasks, day).fromNightBefore.length;
+  }, [view, tasksLoaded, tasks, anchorDate]);
 
   // Keyboard shortcuts (parsed centrally in useGlobalShortcuts; the
   // calendar-* events only fire while this route is active).
@@ -340,12 +432,24 @@ export default function Calendar() {
   useShortcutEvent(SHORTCUT_EVENTS.calendarStep, (dir) => (dir === -1 ? goPrev() : goNext()));
   useShortcutEvent(SHORTCUT_EVENTS.calendarSync, handleSyncNow);
 
+  // The DndContext takes in the header too: a task can be held over its arrows.
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col" data-calendar-page="">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragMove={handleDragMove}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
       <CalendarToolbar
         view={view}
         onViewChange={handleViewChange}
         rangeLabel={rangeLabel}
+        todayInView={todayInView}
+        reconnect={reconnect}
         scopedCount={scopedCount}
         scopedEvents={scopedEvents}
         search={search}
@@ -365,21 +469,16 @@ export default function Calendar() {
         onPrev={goPrev}
         onNext={goNext}
         onToday={goToday}
-        onNewTask={openNewTask}
       />
 
-      {/* View body — DnD wraps Day, Week and Month. Dropping on an hour
-          column sets the day and time; on an all-day strip, makes it
-          all-day; on a month cell, moves the date. */}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragMove={handleDragMove}
-        onDragEnd={handleDragEnd}
-        onDragCancel={handleDragCancel}
-      >
+      <h2 className="hidden pb-2 text-xl font-semibold print:block">
+        {view === "month" ? format(anchorDate, "MMMM yyyy") : rangeText()}
+      </h2>
+
+      {/* View body. Dropping on an hour column sets the day and time; on an
+          all-day strip, makes it all-day; on a month cell, moves the date. */}
+      <ChipActions.Provider value={nudge}>
+      <div ref={bodyRef} {...swipe} className="flex flex-1 flex-col [touch-action:pan-y_pinch-zoom]">
         {view === "day" && (
           <DayView
             anchorDate={anchorDate}
@@ -390,6 +489,8 @@ export default function Calendar() {
             onCreateAt={openNewTaskAt}
             dropPreview={dropPreview}
             onResizeEnd={handleResizeEnd}
+            onDrawAt={openNewTaskAt}
+            free={free}
           />
         )}
         {view === "week" && (
@@ -399,8 +500,9 @@ export default function Calendar() {
             priorities={priorities}
             onTaskClick={handleTaskClick}
             onToggleDone={handleToggleDone}
-            onDayClick={handleDayEmptyClick}
+            onDayClick={openDay}
             onCreateAt={openNewTaskAt}
+            onDrawAt={openNewTaskAt}
             dropPreview={dropPreview}
             onResizeEnd={handleResizeEnd}
           />
@@ -412,17 +514,21 @@ export default function Calendar() {
             priorities={priorities}
             onTaskClick={handleTaskClick}
             onToggleDone={handleToggleDone}
-            onDayEmptyClick={handleDayEmptyClick}
-            onOpenDay={handleYearDayClick}
+            onDayEmptyClick={openDay}
+            onOpenDay={openDay}
+            onNewOn={(dateStr) => openNewTaskAt(dateStr, null)}
           />
         )}
         {view === "year" && (
           <YearView
             anchorDate={anchorDate}
             tasks={filteredTasks}
-            onDayClick={handleYearDayClick}
+            onDayClick={openDay}
+            onMonthClick={(month) => show("month", month, { push: true })}
           />
         )}
+      </div>
+      </ChipActions.Provider>
 
         {/* Portalled to <body>. Rendered in place, the overlay's fixed-position
             wrapper was a child of this page's space-y-4 container and picked
@@ -462,14 +568,13 @@ export default function Calendar() {
       {/* Under the calendar, out of the way: the time zone, and — until a
           calendar is connected — where to connect one. That used to sit in
           the header, where it pushed the buttons around as it came and went. */}
-      <div className="mt-auto flex justify-center pt-3 max-sm:pb-[5.25rem] sm:pb-3">
+      <div data-print-hide="" className="mt-auto flex justify-center pt-3 max-sm:pb-[5.25rem] sm:pb-3">
       <p className="max-w-full truncate rounded-full px-3 py-0.5 text-xs text-ink-700 [background:color-mix(in_srgb,var(--surface-page)_82%,transparent)] dark:text-ink-300">
-        {timezone && <>Time zone: {timezone}</>}
+        {movedTo ? <span role="status">Now in {movedTo} time. Tasks keep their hours.</span> : timezone && <>Time zone: {timezone}</>}
         {timezone && !integrationsConnected && " · "}
         {!integrationsConnected && (
           <Link
-            to="/Settings"
-            state={{ scrollTo: "bottom" }}
+            to={settingsPath("calendars")}
             className="underline underline-offset-2 hover:text-ink-600 dark:hover:text-ink-300"
           >
             Connect <span className="max-sm:hidden">Google or Apple Calendar</span><span className="sm:hidden">a calendar</span>
@@ -486,11 +591,14 @@ export default function Calendar() {
             setEditingTask(null);
             setFormDefaultDueDate(null);
             setFormDefaultTimeStart(null);
+            setFormDefaultTimeEnd(null);
           }
         }}
         task={editingTask}
         defaultDueDate={formDefaultDueDate}
         defaultTaskTime={formDefaultTimeStart}
+        // A drawn stretch ends where it was let go, not an hour on.
+        initialDraft={formDefaultTimeEnd ? { task_end_time: formDefaultTimeEnd } : undefined}
         existingSubtasks={editingTask ? (subtaskMap[editingTask.id] || []) : []}
         onToggleSubtask={handleToggleDone}
         onDeleteSubtask={(sub) => deleteWithUndo(sub, { isSubtask: true })}

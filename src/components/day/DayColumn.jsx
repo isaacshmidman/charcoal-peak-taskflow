@@ -63,10 +63,13 @@ export default function DayColumn({ rows, done, onOpen }) {
   const space = bottom - listTop;
   const roomy = (timed.length + 1) * 48 <= space;
   const tall = roomy ? 48 : 30;
+  // An event always says its calendar under it, so it doesn't pass for a task.
+  const two = (row) => roomy || (row.isEvent && !!row.calendar);
+  const extra = timed.filter(two).length * (48 - tall);
   // Rows go by the real time, and make room for its mark: what is held goes over them, and moves none.
-  const { shown, hidden } = fitRows(timed, real, Math.max(1, Math.floor(space / tall) - 2));
+  const { shown, hidden } = fitRows(timed, real, Math.max(1, Math.floor((space - extra) / tall) - 2));
   const list = [...shown, { ...NOW, start: Math.max(span.from, Math.min(span.to, real)) }].sort((a, b) => a.start - b.start || (a.now ? 1 : -1));
-  const places = height ? spread(list.map((row) => y(row.start) - 11), list.map((row) => (row.now ? 34 : tall)), listTop, bottom - 6) : [];
+  const places = height ? spread(list.map((row) => y(row.start) - 11), list.map((row) => (row.now ? 34 : two(row) ? 48 : 30)), listTop, bottom - 6) : [];
   const sunAt = held ? Math.max(TOP + 18, Math.min(bottom - 16, y(minutes - shift) + 6)) : (places[list.findIndex((row) => row.now)] ?? 0) + 17;
   const stars = useMemo(() => (sun.always ? [] : NIGHT_STARS.filter((star) => star.at < sun.dawn - 40 || star.at > sun.dusk + 40)), [sun]);
 
@@ -120,7 +123,7 @@ export default function DayColumn({ rows, done, onOpen }) {
                   );
                 }
                 return (
-                  <li key={row.id} className={cn("absolute inset-x-0", wordsAt(top + 12 - shift * pace))} style={{ top, height: tall, opacity: shift < 0 || !shift ? undefined : Math.max(0, Math.min(1, (top - shift * pace) / 40)) }}>
+                  <li key={row.id} className={cn("absolute inset-x-0", wordsAt(top + 12 - shift * pace))} style={{ top, height: two(row) ? 48 : 30, opacity: shift < 0 || !shift ? undefined : Math.max(0, Math.min(1, (top - shift * pace) / 40)) }}>
                     <button
                       type="button"
                       onClick={() => onOpen(row.task)}
@@ -134,7 +137,7 @@ export default function DayColumn({ rows, done, onOpen }) {
                       <span className="w-[4.4rem] shrink-0 text-[14px] font-semibold tabular-nums text-ink-900 dark:text-ink-50">{clock(row.start)}</span>
                       <span className="min-w-0 flex-1 pl-5">
                         <span className="block truncate text-[17px] font-medium leading-snug tracking-[-0.01em] text-ink-900 underline-offset-4 group-hover:underline group-focus-visible:underline dark:text-ink-50">{row.title}</span>
-                        {roomy && (
+                        {two(row) && (
                           <span className="block truncate text-[13px] leading-tight text-ink-800 dark:text-ink-200">
                             {[row.end != null && row.end !== row.start ? `Until ${clock(row.end)}` : "", row.isEvent ? row.calendar : ""].filter(Boolean).join(", ")}
                           </span>

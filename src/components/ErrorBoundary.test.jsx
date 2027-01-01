@@ -31,7 +31,7 @@ describe("ErrorBoundary", () => {
   it("shows a way out instead of a blank page, and tells the server", () => {
     render(<ErrorBoundary resetKey="/Today"><Page /></ErrorBoundary>);
     expect(screen.getByRole("alert").textContent).toContain("This page stopped working");
-    expect(screen.getByRole("alert").textContent).toContain("Everything you saved is safe");
+    expect(screen.getByRole("alert").textContent).toContain("What you've written is kept");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ kind: "render", message: "tasks.map is not a function" });
   });

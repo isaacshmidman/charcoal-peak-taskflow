@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isOnline } from "@/lib/offlineCache";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { apiClient } from "@/api/apiClient";
+import { reportSaveTrouble } from "@/lib/save-trouble";
 import { getOfflineEntityHandle } from "@/lib/offlineEntityRegistry";
 
 const createOptimisticId = () => `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -61,6 +62,7 @@ export function useOfflineEntityMutation(entityName) {
           return optimistic;
         }
         applyToCache((current) => current.filter((r) => r.id !== optimisticId));
+        reportSaveTrouble({ title: data.title, retry: () => create(data) });
         throw error;
       }
     }
@@ -73,6 +75,7 @@ export function useOfflineEntityMutation(entityName) {
    * @param {Record<string, any>} data
    */
   const update = async (id, data) => {
+    const title = data.title || /** @type {Array<Record<string, any>>} */ (queryClient.getQueryData([cacheKey]) || []).find((r) => r.id === id)?.title;
     applyToCache((current) =>
       current.map((r) => (r.id === id ? { ...r, ...data, updated_date: new Date().toISOString() } : r))
     );
@@ -89,6 +92,7 @@ export function useOfflineEntityMutation(entityName) {
           return;
         }
         invalidate();
+        reportSaveTrouble({ title, retry: () => update(id, data) });
         throw error;
       }
     } else {

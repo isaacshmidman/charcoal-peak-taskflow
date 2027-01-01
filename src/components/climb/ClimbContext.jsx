@@ -16,6 +16,7 @@ import { routeFor } from "@/lib/climb/metres";
 import { setGloom } from "@/hooks/useSky";
 import { climbShown, subscribeToClimbShown } from "@/lib/climb/shown";
 import * as sound from "@/lib/climb/sound";
+import { usePitchNotice } from "@/lib/climb/pitch-notice";
 import { partOf } from "@/lib/world/parts";
 import { tellCompany } from "@/components/company/company-news";
 import ExpeditionNews from "./expedition/ExpeditionNews";
@@ -51,6 +52,9 @@ export function ClimbProvider({ children }) {
     () => routeFor({ tasks, priorities, hiddenCalendars: hidden, todayStart }),
     [tasks, priorities, hidden, todayStart],
   );
+
+  // Here, so the end of the clock is told on whatever page you are on.
+  usePitchNotice();
 
   // What is late is the weather, on the mountain and over every page.
   useEffect(() => { if (ready) setGloom(route.late / 7); }, [ready, route.late]);

@@ -1,4 +1,4 @@
-import { buildCompletedItems } from "./completedItems";
+import { buildCompletedItems, completedAsText, weeksOfCompleted } from "./completedItems";
 
 describe("buildCompletedItems", () => {
   it("includes only done tasks without a parent_id", () => {
@@ -69,5 +69,20 @@ describe("buildCompletedItems", () => {
 
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("Daily standup");
+  });
+});
+
+describe("weeks of finished things", () => {
+  const done = (id, completed_at) => ({ id, title: id, status: "done", completed_at });
+  const items = buildCompletedItems({
+    tasks: [done("tue", "2026-12-15T10:00:00"), done("mon", "2026-12-14T10:00:00"), done("lastweek", "2026-12-08T10:00:00"), done("april", "2026-04-02T10:00:00"), done("old", "2025-04-02T10:00:00")],
+  });
+
+  it("divides this week and last by day, and what is older by month", () => {
+    const weeks = weeksOfCompleted(items, { today: new Date("2026-12-16T00:00:00"), weekStartsOn: 0 });
+    expect(weeks.this.map((g) => g.title)).toEqual(["Tuesday", "Monday"]);
+    expect(weeks.last.map((g) => g.title)).toEqual(["Tuesday"]);
+    expect(weeks.before.map((g) => g.title)).toEqual(["April", "April 2025"]);
+    expect(completedAsText(weeks.this)).toBe("Tuesday, Dec 15\n- tue\n\nMonday, Dec 14\n- mon");
   });
 });

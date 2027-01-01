@@ -3,7 +3,9 @@
  * @file Expandable subtask checklist within a TaskCard. Owns the
  * chevron toggle, the auto-expand-on-add behavior, the animated
  * open/close, per-subtask row (checkbox + title + due date + reorder +
- * delete), and the "Add subtask" trigger.
+ * delete), and "Add subtask" (a one-line box in place when the page can
+ * add from here, `onAddPart`; otherwise the subtask form). A task with no
+ * parts has nothing here at all.
  *
  * State that moved here from TaskCard.jsx:
  *   - `subtasksExpanded` (was line 51 of original)
@@ -19,7 +21,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { RowPresence } from "@/components/ui/row-presence";
-import { dayTimeLabel } from "@/lib/dates";
+import { dayTimeLabel, lateLabel } from "@/lib/dates";
 import {
   ArrowDown,
   ArrowUp,
@@ -31,6 +33,25 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
+/** The tasks whose parts were left open, on this device. */
+const OPEN_KEY = "parts_open";
+function readOpen() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(OPEN_KEY) || "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+function keepOpen(id, open) {
+  const others = readOpen().filter((other) => other !== id);
+  // The last few hundred are plenty.
+  try { localStorage.setItem(OPEN_KEY, JSON.stringify(open ? [...others, id].slice(-300) : others)); } catch { /* storage is off */ }
+}
+
+/** A quiet control that comes up under the pointer, and is always there for a finger. */
+const quiet = "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-0 transition-[color,opacity] focus-visible:opacity-100 group-hover/sub:opacity-100 [@media(hover:none)]:opacity-100";
+
 export default function SubtaskList({
   task,
   subtasks,
@@ -41,8 +62,12 @@ export default function SubtaskList({
   onDelete,
   onReorderSubtasks,
   onAddSubtask,
+  onAddPart = undefined,
 }) {
-  const [subtasksExpanded, setSubtasksExpanded] = useState(false);
+  const [subtasksExpanded, setExpanded] = useState(() => readOpen().includes(task.id));
+  const setSubtasksExpanded = (open) => { setExpanded(open); keepOpen(task.id, open); };
+  const [adding, setAdding] = useState(false);
+  const [newPart, setNewPart] = useState("");
   const prevSubtaskCount = useRef(subtasks.length);
 
   useEffect(() => {
@@ -75,6 +100,10 @@ export default function SubtaskList({
   const doneSubtasks = subtasks.filter((s) => s.status === "done").length;
   const wasSwipe = () => !!didSwipeRef?.current;
 
+  if (!rowsPresent) return null;
+
+  const edit = (sub) => { if (wasSwipe()) return; onEditSubtask ? onEditSubtask(sub) : onEdit(sub); };
+
   // OUTER collapse — the whole section (chevron row + subtask rows)
   // animates closed when the LAST subtask is deleted, instead of
   // unmounting at a render boundary. The early
@@ -90,14 +119,14 @@ export default function SubtaskList({
         "grid transition-[grid-template-rows] duration-200 ease-out",
         hasSubtasks ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
       )}
-      inert={rowsPresent ? undefined : ""}
-      aria-hidden={!rowsPresent}
     >
       <div className="overflow-hidden min-h-0">
-        <div className="px-3 pb-2">
+        <div className="px-3">
           <button
-            onClick={() => setSubtasksExpanded(!subtasksExpanded)}
-            className="text-[10px] text-ink-400 dark:text-ink-500 flex items-center gap-0.5"
+            type="button"
+            aria-expanded={subtasksExpanded}
+            onClick={(e) => { e.stopPropagation(); setSubtasksExpanded(!subtasksExpanded); }}
+            className="flex min-h-8 items-center gap-1 rounded text-sm text-ink-500 dark:text-ink-400 sm:text-xs"
           >
             {subtasksExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
             {doneSubtasks}/{subtasks.length} subtasks
@@ -169,49 +198,74 @@ export default function SubtaskList({
                     animate={{ opacity: 1, height: "auto", paddingBottom: 6 }}
                     exit={{ opacity: 0, height: 0, paddingBottom: 0 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="flex items-center gap-2 group/sub cursor-pointer overflow-hidden"
-                    onClick={() => { if (wasSwipe()) return; onEditSubtask ? onEditSubtask(sub) : onEdit(sub); }}
+                    className="group/sub cursor-pointer overflow-hidden"
+                    // Its own press: the task's row behind must not open too.
+                    onClick={(e) => { e.stopPropagation(); edit(sub); }}
                   >
+                    {/* Inside, so the row can still close to nothing on its way out. */}
+                    <div className="flex min-h-8 items-center gap-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:gap-3">
                     {onReorderSubtasks && (
-                      <div className="flex flex-col gap-0.5 opacity-0 group-hover/sub:opacity-100 transition-opacity">
-                        <button aria-label={`Move ${sub.title} up`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(-1); }} disabled={subIdx === 0} className="disabled:opacity-20 text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-400 transition-colors">
-                          <ArrowUp className="w-3 h-3" />
+                      <div className="flex">
+                        <button aria-label={`Move ${sub.title} up`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(-1); }} disabled={subIdx === 0} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
+                          <ArrowUp className="w-3.5 h-3.5" />
                         </button>
-                        <button aria-label={`Move ${sub.title} down`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(1); }} disabled={subIdx === subtasks.length - 1} className="disabled:opacity-20 text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-400 transition-colors">
-                          <ArrowDown className="w-3 h-3" />
+                        <button aria-label={`Move ${sub.title} down`} type="button" onClick={(e) => { e.stopPropagation(); moveSubtask(1); }} disabled={subIdx === subtasks.length - 1} className={cn(quiet, "text-ink-400 hover:text-ink-700 disabled:!opacity-20 dark:text-ink-500 dark:hover:text-ink-200")}>
+                          <ArrowDown className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
-                    {subOverdue && <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />}
                     <Checkbox
+                      size="part"
                       checked={sub.status === "done"}
+                      aria-label={sub.status === "done" ? `Mark ${sub.title} not done` : `Mark ${sub.title} done`}
                       onClick={(e) => e.stopPropagation()}
                       onCheckedChange={() => onToggleDone(sub)}
                     />
-                    <span className={cn("text-xs font-medium text-ink-900 dark:text-ink-100 flex-1 truncate", sub.status === "done" && "line-through text-ink-400 dark:text-ink-500")}>
+                    <button type="button" aria-label={`Edit ${sub.title}`} title={sub.title} onClick={(e) => { e.stopPropagation(); edit(sub); }} className={cn("min-w-0 flex-1 truncate rounded text-left text-sm font-medium text-ink-900 dark:text-ink-100 sm:text-xs", sub.status === "done" && "line-through !text-ink-400 dark:!text-ink-500")}>
                       {sub.title}
-                    </span>
+                    </button>
                     {sub.due_date && (
-                      <span className={cn("text-[10px] shrink-0", subOverdue ? "text-red-400" : "text-ink-400 dark:text-ink-500")}>
-                        {dayTimeLabel(sub.due_date, sub.task_time)}
+                      <span className={cn("shrink-0 text-sm sm:text-xs", subOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300" : "text-ink-500 dark:text-ink-400")}>
+                        {subOverdue ? lateLabel(sub.due_date) : dayTimeLabel(sub.due_date, sub.task_time)}
                       </span>
                     )}
-                    <button aria-label={`Delete subtask ${sub.title}`}
-                      className="opacity-0 group-hover/sub:opacity-100 text-ink-400 dark:text-ink-500 hover:text-red-400 dark:hover:text-red-300 transition-colors"
+                    <button type="button" aria-label={`Delete subtask ${sub.title}`}
+                      className={cn(quiet, "text-ink-400 hover:text-red-500 dark:text-ink-500 dark:hover:text-red-300")}
                       onClick={(e) => { e.stopPropagation(); if (wasSwipe()) return; onDelete(sub); }}
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
+                    </div>
                   </motion.div>
                 );
               })}
             </RowPresence>
-              {onAddSubtask && (
+              {onAddPart && adding ? (
+                <input
+                  autoFocus
+                  value={newPart}
+                  onChange={(e) => setNewPart(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  onBlur={() => { if (!newPart.trim()) setAdding(false); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setNewPart(""); setAdding(false); }
+                    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    if (!newPart.trim()) return;
+                    onAddPart(task, newPart.trim());
+                    setNewPart("");
+                  }}
+                  aria-label={`New subtask of ${task.title}`}
+                  placeholder="New subtask, then Enter"
+                  className="h-8 w-full rounded-md border border-border-hairline bg-transparent px-2 text-base text-ink-900 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 dark:text-ink-100 sm:text-xs [@media(pointer:coarse)]:h-11"
+                />
+              ) : (onAddPart || onAddSubtask) && (
                 <button
-                  onClick={() => onAddSubtask(task)}
-                  className="text-[10px] text-ink-400 dark:text-ink-500 hover:text-ink-600 dark:hover:text-ink-300 flex items-center gap-1 mt-1 transition-colors"
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); if (onAddPart) setAdding(true); else onAddSubtask(task); }}
+                  className="flex min-h-8 items-center gap-1 rounded text-sm text-ink-500 transition-colors hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100 sm:text-xs"
                 >
-                  <Plus className="w-3 h-3" /> Add subtask
+                  <Plus className="w-3.5 h-3.5" /> Add subtask
                 </button>
               )}
             </div>

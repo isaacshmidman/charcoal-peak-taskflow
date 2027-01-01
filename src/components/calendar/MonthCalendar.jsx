@@ -3,18 +3,20 @@ import { useMemo } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
 import { endOfMonth } from "date-fns/endOfMonth";
-import { endOfWeek } from "date-fns/endOfWeek";
 import { format } from "date-fns/format";
 import { isSameDay } from "date-fns/isSameDay";
 import { isSameMonth } from "date-fns/isSameMonth";
 import { startOfDay } from "date-fns/startOfDay";
 import { startOfMonth } from "date-fns/startOfMonth";
-import { startOfWeek } from "date-fns/startOfWeek";
+import { Plus } from "lucide-react";
 import Company from "@/components/company/Company";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Ridge } from "@/components/sky/Scene";
 import { cn } from "@/lib/utils";
-import { fromDateStr, toDateStr } from "@/lib/dates";
+import { toDateStr } from "@/lib/dates";
+import { colorDot } from "@/lib/colors";
+import { useWeekStart } from "@/lib/device-prefs";
+import { weekColumn, weekdayOrder, weekRange } from "@/lib/week";
 import MiniMiniTaskCard from "./MiniMiniTaskCard";
 
 /**
@@ -23,6 +25,9 @@ import MiniMiniTaskCard from "./MiniMiniTaskCard";
  * without a word saying so (the cell used to scroll inside itself).
  */
 const MOST_ROWS = 4;
+/** A phone has no room for words: this many small bars, then a count. */
+const MOST_BARS = 3;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function DayCell({
   date,
@@ -34,6 +39,8 @@ function DayCell({
   onToggleDone,
   onDayEmptyClick,
   onOpenDay,
+  onNewOn,
+  phone,
 }) {
   const dateStr = toDateStr(date);
   const { setNodeRef, isOver } = useDroppable({
@@ -63,13 +70,55 @@ function DayCell({
     onDayEmptyClick?.(dateStr);
   };
 
+  const numberClass = cn(
+    "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none outline-none transition-colors sm:text-[17px]",
+    isToday
+      ? "bg-sun-400 text-ink-900 shadow-[0_0_0_5px_rgb(255_200_74/0.28)]"
+      : inMonth
+      ? "text-ink-900 dark:text-ink-50"
+      : "font-medium text-ink-800 dark:text-ink-200"
+  );
+
+  // On a phone the whole day is one button, with a bar for each thing on it.
+  if (phone) {
+    const bars = tasks.slice(0, MOST_BARS);
+    return (
+      <button
+        ref={setNodeRef}
+        type="button"
+        onClick={() => onOpenDay?.(dateStr)}
+        data-testid={`month-day-${dateStr}`}
+        data-print-cell=""
+        aria-label={[`Open ${format(date, "EEEE, MMMM d")}`, isToday && "today", tasks.length > 0 && `${tasks.length} on it`].filter(Boolean).join(", ")}
+        className={cn("flex min-h-[4.75rem] min-w-0 flex-col items-center gap-1 px-1 pb-3 pt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ink-900/25 dark:focus-visible:ring-sun-400/40", !inMonth && "opacity-55")}
+      >
+        <span className={numberClass} data-today-number={isToday ? "" : undefined}>{format(date, "d")}</span>
+        {bars.map((task) => {
+          const color = priorities.find((p) => p.id === task.priority_id)?.color || "slate";
+          return (
+            <span
+              key={task.id}
+              data-testid="month-bar"
+              data-print-mark=""
+              aria-hidden="true"
+              className={cn("h-1.5 w-full max-w-8 rounded-full", !task.source_color_hex && (colorDot[color] || colorDot.slate), task.status === "done" && "opacity-40")}
+              style={task.source_color_hex ? { backgroundColor: task.source_color_hex } : undefined}
+            />
+          );
+        })}
+        {tasks.length > MOST_BARS && <span aria-hidden="true" className="text-[10px] font-semibold leading-none">+{tasks.length - MOST_BARS}</span>}
+      </button>
+    );
+  }
+
   return (
     <div
       ref={setNodeRef}
+      data-print-cell=""
       onClick={handleEmptyClick}
       className={cn(
         // No lines between days: a week is one hill, and the days stand on it.
-        "relative flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
+        "group/day relative flex min-h-[5.75rem] cursor-pointer flex-col px-1 pb-4 pt-0.5 transition-colors sm:px-1.5",
         !inMonth && "opacity-55",
         isOver && "rounded-lg bg-sun-300/30 dark:bg-sun-400/25"
       )}
@@ -78,23 +127,30 @@ function DayCell({
         className="mb-1 flex items-center"
         onClick={handleEmptyClick}
       >
-        {/* The date opens that day; the empty space around it adds a task. */}
+        {/* The date and the empty space open that day; the plus adds a task to it. */}
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onOpenDay?.(dateStr); }}
           aria-label={`Open ${format(date, "EEEE, MMMM d")}`}
           title="Open this day"
           data-testid={`month-day-${dateStr}`}
-          className={cn(
-            "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none outline-none transition-colors sm:text-[17px]",
-            isToday
-              ? "bg-sun-400 text-ink-900 shadow-[0_0_0_5px_rgb(255_200_74/0.28)] hover:bg-sun-300 focus-visible:bg-sun-300"
-              : inMonth
-              ? "text-ink-900 hover:bg-selected focus-visible:bg-selected dark:text-ink-50"
-              : "font-medium text-ink-800 hover:bg-selected focus-visible:bg-selected dark:text-ink-200"
-          )}
+          data-today-number={isToday ? "" : undefined}
+          className={cn(numberClass, isToday ? "hover:bg-sun-300 focus-visible:bg-sun-300" : "hover:bg-selected focus-visible:bg-selected")}
         >
           {format(date, "d")}
+        </button>
+        {/* Out of sight until the pointer or the keyboard is on the day. A
+            screen with no pointer to hover with opens the day instead. */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onNewOn?.(dateStr); }}
+          aria-label={`New task on ${format(date, "EEEE, MMMM d")}`}
+          title="New task on this day"
+          data-testid={`month-add-${dateStr}`}
+          data-print-hide=""
+          className="ml-auto flex h-6 w-6 items-center justify-center rounded-full text-ink-700 opacity-0 outline-none hover:bg-selected focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ink-900/25 group-hover/day:opacity-100 dark:text-ink-200 dark:focus-visible:ring-sun-400/40 [@media(hover:none)]:hidden"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
       <div
@@ -139,6 +195,7 @@ function DayCell({
  *   onToggleDone?: (task: any) => void,
  *   onDayEmptyClick?: (dateStr: string) => void,
  *   onOpenDay?: (dateStr: string) => void,
+ *   onNewOn?: (dateStr: string) => void,
  * }} props
  */
 export default function MonthCalendar({
@@ -149,7 +206,9 @@ export default function MonthCalendar({
   onToggleDone,
   onDayEmptyClick,
   onOpenDay,
+  onNewOn,
 }) {
+  const weekStartsOn = useWeekStart();
   const currentMonth = useMemo(() => startOfMonth(anchorDate), [anchorDate]);
   const today = useMemo(() => startOfDay(new Date()), []);
 
@@ -159,8 +218,8 @@ export default function MonthCalendar({
   // next month stay greyed out. Range: startOfWeek(startOfMonth) →
   // endOfWeek(endOfMonth).
   const days = useMemo(() => {
-    const start = startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 0 });
-    const end = endOfWeek(endOfMonth(currentMonth), { weekStartsOn: 0 });
+    const { start } = weekRange(startOfMonth(currentMonth), weekStartsOn);
+    const { end } = weekRange(endOfMonth(currentMonth), weekStartsOn);
     const out = [];
     let d = start;
     while (d <= end) {
@@ -168,7 +227,7 @@ export default function MonthCalendar({
       d = addDays(d, 1);
     }
     return out;
-  }, [currentMonth]);
+  }, [currentMonth, weekStartsOn]);
 
   const tasksByDate = useMemo(() => {
     const map = new Map();
@@ -183,13 +242,13 @@ export default function MonthCalendar({
   // The weeks, each a hill: this week the nearest and darkest, the others
   // paler the farther they are from it, either way.
   const weeks = useMemo(() => {
-    const thisWeek = startOfWeek(today, { weekStartsOn: 0 });
+    const thisWeek = weekRange(today, weekStartsOn).start;
     return Array.from({ length: days.length / 7 }, (_, i) => {
       const week = days.slice(i * 7, i * 7 + 7);
       const away = Math.abs(Math.round((week[0].getTime() - thisWeek.getTime()) / (7 * 24 * 60 * 60 * 1000)));
       return { days: week, land: away === 0 ? 4 : away === 1 ? 3 : away === 2 ? 1 : 0 };
     });
-  }, [days, today]);
+  }, [days, today, weekStartsOn]);
 
   const phone = useIsMobile();
   // The climber stands on this week, at today, or as near to it as the week
@@ -199,17 +258,15 @@ export default function MonthCalendar({
     const over = weeks[at - 1]?.days;
     return [0, 1, 2, 3, 4, 5, 6]
       .filter((day) => !over || !tasksByDate.get(toDateStr(over[day]))?.length)
-      .sort((a, b) => Math.abs(a - today.getDay()) - Math.abs(b - today.getDay()))[0];
-  }, [weeks, tasksByDate, today]);
-
-  const weekDayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      .sort((a, b) => Math.abs(a - weekColumn(today, weekStartsOn)) - Math.abs(b - weekColumn(today, weekStartsOn)))[0];
+  }, [weeks, tasksByDate, today, weekStartsOn]);
 
   return (
     <div className="on-sky -mx-[var(--gutter)] flex flex-1 flex-col">
       <div className="relative z-10 grid grid-cols-7 px-[calc(var(--gutter)-0.375rem)] text-[13px] font-medium text-ink-700 dark:text-ink-200">
-        {weekDayLabels.map((l) => (
-          <div key={l} className="px-2 py-1">
-            {l}
+        {weekdayOrder(weekStartsOn).map((day) => (
+          <div key={day} className="px-2 py-1 max-md:px-0 max-md:text-center">
+            {WEEKDAYS[day]}
           </div>
         ))}
       </div>
@@ -242,6 +299,8 @@ export default function MonthCalendar({
               onToggleDone={onToggleDone}
               onDayEmptyClick={onDayEmptyClick}
               onOpenDay={onOpenDay}
+              onNewOn={onNewOn}
+              phone={phone}
             />
           );
             })}

@@ -25,7 +25,7 @@ import { isExternalEvent, taskMatchesSearch } from "@/lib/task-filters";
 import { compareTaskTime } from "@/lib/sort-helpers";
 import { compareTasks } from "@/lib/task-sort";
 
-export function useCalendarFilters({ tasks, view, anchorDate, search, sorts, priorityOrderMap }) {
+export function useCalendarFilters({ tasks, view, anchorDate, search, sorts, priorityOrderMap, weekStartsOn = 0 }) {
   const [hiddenCalendars, setHiddenCalendars] = useState(() => {
     try {
       const raw = localStorage.getItem("calendar_hidden_calendars");
@@ -49,15 +49,15 @@ export function useCalendarFilters({ tasks, view, anchorDate, search, sorts, pri
     if (view === "day") return { start: startOfDay(anchorDate), end: startOfDay(anchorDate) };
     if (view === "week") {
       return {
-        start: startOfWeek(anchorDate, { weekStartsOn: 0 }),
-        end: endOfWeek(anchorDate, { weekStartsOn: 0 }),
+        start: startOfWeek(anchorDate, { weekStartsOn }),
+        end: endOfWeek(anchorDate, { weekStartsOn }),
       };
     }
     if (view === "month") {
       return { start: startOfMonth(anchorDate), end: endOfMonth(anchorDate) };
     }
     return { start: startOfYear(anchorDate), end: endOfYear(anchorDate) };
-  }, [view, anchorDate]);
+  }, [view, anchorDate, weekStartsOn]);
 
   // Apply search + user sorts + time tiebreaker.
   // One comparator for every task list — see lib/task-sort.js.

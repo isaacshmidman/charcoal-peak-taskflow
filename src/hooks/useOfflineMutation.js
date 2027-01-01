@@ -3,6 +3,8 @@ import { isOnline } from '@/lib/offlineCache';
 import { TaskOffline } from '@/lib/offlineEntityRegistry';
 import { apiClient } from '@/api/apiClient';
 import { useDeletedTasks } from '@/hooks/useDeletedTasks';
+import { reportSaveTrouble } from '@/lib/save-trouble';
+import { openNewTask } from '@/lib/task-window';
 import { isRecoverableConnectionError } from '@/lib/network';
 import { format } from 'date-fns/format';
 import { getNextRecurringDueDate } from '@/lib/recurrence';
@@ -20,6 +22,9 @@ const createOptimisticId = (prefix) => `${prefix}_${Date.now()}_${Math.random().
  * - Online: calls the API normally, invalidates the cache.
  * - Offline: applies optimistically to the live query cache, queues for replay.
  */
+/** New tasks the server refused: their words, with any parts that were to go under them. */
+const refusedCreates = new Map();
+
 export function useOfflineMutation() {
   const queryClient = useQueryClient();
   const { recordDeletion } = useDeletedTasks();
@@ -44,6 +49,14 @@ export function useOfflineMutation() {
   const createTask = async (data) => {
     const optimisticId = createOptimisticId('offline');
     const optimistic = { ...data, id: optimisticId, created_date: new Date().toISOString(), updated_date: new Date().toISOString() };
+
+    // A part of a task that was refused has nothing to hang from: its words
+    // wait with the task's, for Try again.
+    const refusedParent = data.parent_id && refusedCreates.get(data.parent_id);
+    if (refusedParent) {
+      refusedParent.subtask_titles = [...(refusedParent.subtask_titles || []), data.title];
+      return optimistic;
+    }
 
     // Subtask rows live in an <AnimatePresence> keyed by id, so inserting
     // one under a temporary offline id and then swapping in the real id
@@ -75,6 +88,10 @@ export function useOfflineMutation() {
         }
 
         if (!deferInsert) applyToCache((current) => current.filter(t => t.id !== optimisticId));
+        // Its words are kept: Try again opens the form with all of them in it.
+        const draft = { ...data };
+        refusedCreates.set(optimisticId, draft);
+        reportSaveTrouble({ title: data.title, retry: () => (data.parent_id ? createTask(data) : openNewTask(draft)) });
         return optimistic;
       }
     } else {
@@ -88,6 +105,7 @@ export function useOfflineMutation() {
    * @param {Partial<TaskRecord>} data
    */
   const updateTask = async (id, data) => {
+    const title = data.title || /** @type {TaskRecord[]} */ (queryClient.getQueryData(['tasks']) || []).find(t => t.id === id)?.title;
     applyToCache((current) =>
       current.map(t => t.id === id ? { ...t, ...data, updated_date: new Date().toISOString() } : t)
     );
@@ -100,6 +118,7 @@ export function useOfflineMutation() {
           return;
         }
         invalidate();
+        reportSaveTrouble({ title, retry: () => updateTask(id, data) });
       }
     } else if (String(id).startsWith('offline_')) {
       TaskOffline.updateQueuedCreate(id, data);
@@ -206,6 +225,7 @@ export function useOfflineMutation() {
       );
       if (didFail) {
         invalidate();
+        reportSaveTrouble({ title: deletions[0]?.task?.title, retry: () => deleteTasks(normalizedIds, { skipDeletedRecord: true }) });
       }
     } else {
       queuedDeleteIds.forEach((taskId) => TaskOffline.queueMutation({ type: 'delete', id: taskId }));
@@ -219,6 +239,10 @@ export function useOfflineMutation() {
   /**
    * Complete a recurring task: create a one-time snapshot of the completed
    * instance as a live task, then advance the recurring task to the next date.
+   *
+   * Returns what it did, so it can be taken back exactly (useTaskActions):
+   * the copy it made, the date it moved to (null when the series is over),
+   * and the parts it unticked.
    *
    * @param {TaskRecord & { id: string }} task
    */
@@ -243,6 +267,9 @@ export function useOfflineMutation() {
       recurrence_end_date: '',
       due_date: task.due_date || '',
       task_time: task.task_time || '',
+      task_end_time: task.task_end_time || '',
+      reminder: task.reminder || '',
+      description_json: task.description_json || '',
       tags: task.tags || [],
       completed_at: now,
     });
@@ -254,10 +281,12 @@ export function useOfflineMutation() {
         createTask({
           title: sub.title,
           description: sub.description || '',
+          description_json: sub.description_json || '',
           status: sub.status || 'todo',
           task_type: 'one_time',
           due_date: sub.due_date || '',
           task_time: sub.task_time || '',
+          task_end_time: sub.task_end_time || '',
           completed_at: sub.completed_at || '',
           parent_id: snapshot.id,
           order: i,
@@ -267,17 +296,18 @@ export function useOfflineMutation() {
 
     if (nextDate) {
       const nextDateStr = format(nextDate, 'yyyy-MM-dd');
+      const unticked = subtasks.filter(sub => sub.id && sub.status === 'done');
       // Advance recurring task and reset done subtasks in parallel
       await Promise.all([
         updateTask(task.id, { due_date: nextDateStr, status: 'todo', completed_at: '' }),
-        ...subtasks.filter(sub => sub.id && sub.status === 'done')
-          .map(sub => updateTask(sub.id, { status: 'todo', completed_at: '' })),
+        ...unticked.map(sub => updateTask(sub.id, { status: 'todo', completed_at: '' })),
       ]);
-      return;
+      return { copy: snapshot, nextDate: nextDateStr, unticked };
     }
 
     // No next date or past end date — just mark done normally
     await updateTask(task.id, { status: 'done', completed_at: now });
+    return { copy: snapshot, nextDate: null, unticked: [] };
   };
 
   /**

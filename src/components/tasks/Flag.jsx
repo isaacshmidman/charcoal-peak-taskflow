@@ -6,6 +6,7 @@
  */
 import { cn } from "@/lib/utils";
 import { colorFlag } from "@/lib/colors";
+import { Found } from "@/components/search/Found";
 
 /** @param {{ priority?: { name?: string, color?: string } | null, className?: string, silent?: boolean }} props  `silent`: only the picture, where the priority is said beside it */
 export default function Flag({ priority, className, silent = false }) {
@@ -30,9 +31,9 @@ export default function Flag({ priority, className, silent = false }) {
  * @param {{ title: string, priority?: { name?: string, color?: string } | null, silent?: boolean }} props
  */
 export function FlaggedTitle({ title, priority, silent = false }) {
-  if (!priority) return <>{title}</>;
+  if (!priority) return <Found text={title} />;
   const flag = <Flag priority={priority} className="ml-1.5" silent={silent} />;
   const at = title.lastIndexOf(" ") + 1;
-  if (title.length - at > 18) return <>{title}{flag}</>;
-  return <>{title.slice(0, at)}<span className="whitespace-nowrap">{title.slice(at)}{flag}</span></>;
+  if (title.length - at > 18) return <><Found text={title} />{flag}</>;
+  return <><Found text={title} to={at} /><span className="whitespace-nowrap"><Found text={title} from={at} />{flag}</span></>;
 }

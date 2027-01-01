@@ -25,17 +25,48 @@ export function onAskDog(listener) {
   return () => window.removeEventListener(EVENT, listener);
 }
 
+const SKIPPED = "dogNotToday";
+/** What was told "Not today" on a day, on this device. @param {string} day  yyyy-MM-dd  @returns {Set<string>} */
+export function notToday(day) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SKIPPED) || "null");
+    return new Set(kept?.day === day ? kept.ids : []);
+  } catch {
+    return new Set();
+  }
+}
+/** @param {string} day @param {string} id */
+export function setNotToday(day, id) {
+  const ids = notToday(day).add(id);
+  try { localStorage.setItem(SKIPPED, JSON.stringify({ day, ids: [...ids] })); } catch { /* it lasts until the dog is asked again */ }
+}
+
+/** The longest a quick one may be booked for, in minutes, and the most its notes may say. */
+const QUICK_MINUTES = 15;
+const QUICK_NOTES = 140;
+/**
+ * Something for ten spare minutes: no parts, no long notes, and if it says
+ * how long it takes, not long.
+ * @param {Task} task @param {Task[]} tasks  with the subtasks
+ */
+export function isQuick(task, tasks) {
+  const from = minutesOf(task.task_time);
+  const to = minutesOf(task.task_end_time);
+  if (from != null && to != null && to - from > QUICK_MINUTES) return false;
+  return String(task.description || "").trim().length <= QUICK_NOTES && !tasks.some((part) => part.parent_id === task.id);
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 /** "Monday", or "Nov 30" when that is not a Monday anyone would think of. @param {Date} day @param {number} away  in days */
 const named = (day, away) => (Math.abs(away) < 7 ? format(day, "EEEE") : format(day, "MMM d"));
 
 /**
  * Everything the dog could bring, the best first.
- * @param {{ tasks: Task[], priorities: import("./metres").Priority[], hiddenCalendars?: Set<string>, todayStart: Date, minutes: number }} input
- *   `tasks` without calendar events. `minutes`: the time it is
+ * @param {{ tasks: Task[], priorities: import("./metres").Priority[], hiddenCalendars?: Set<string>, todayStart: Date, minutes: number, skip?: Set<string> }} input
+ *   `tasks` without calendar events. `minutes`: the time it is. `skip`: told "Not today", and left alone while it stays dated after today
  * @returns {Find[]}
  */
-export function findsFor({ tasks, priorities, hiddenCalendars, todayStart, minutes }) {
+export function findsFor({ tasks, priorities, hiddenCalendars, todayStart, minutes, skip }) {
   const top = topPriority(priorities);
   const topName = priorities.find((p) => p.id === top)?.name || "";
   /** @type {Record<string, number>} */
@@ -44,7 +75,7 @@ export function findsFor({ tasks, priorities, hiddenCalendars, todayStart, minut
   const today = toDateStr(todayStart);
 
   const finds = openTasks(tasks, hiddenCalendars)
-    .filter((task) => !hiddenCalendars?.has(calendarKeyForTask(/** @type {any} */ (task))))
+    .filter((task) => !(skip?.has(task.id) && String(task.due_date || "") > today) && !hiddenCalendars?.has(calendarKeyForTask(/** @type {any} */ (task))))
     .map((task) => {
       const most = Boolean(top) && task.priority_id === top;
       const matters = most && topName ? `, and it's marked ${topName}` : "";

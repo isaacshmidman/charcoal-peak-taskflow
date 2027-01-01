@@ -4,6 +4,7 @@ import { DayPicker } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
+import { useWeekStart } from "@/lib/device-prefs"
 
 /** @typedef {import("react").ComponentProps<typeof DayPicker>} CalendarProps */
 
@@ -26,8 +27,10 @@ function Calendar({
   showOutsideDays = true,
   ...props
 }) {
+  const weekStartsOn = useWeekStart()
   return (
     (<DayPicker
+      weekStartsOn={weekStartsOn}
       showOutsideDays={showOutsideDays}
       className={cn("p-3", className)}
       classNames={{

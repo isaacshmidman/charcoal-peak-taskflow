@@ -11,23 +11,26 @@
  * put the caret and scroll position back exactly where they were.
  *
  * Notes autosave, including while blank: pressing New note creates the
- * note immediately and an empty note is kept, the opposite of the task
- * forms, where nothing is written until the button.
+ * note immediately, the opposite of the task forms, where nothing is written
+ * until the button. (One left blank is thrown away by the page.) The strip
+ * says how saving stands (hooks/useNoteForm.js).
  *
  * The Schedule switch in the header turns the note into a schedule
  * builder (schedule/ScheduleBuilder.jsx): the day in slots, in place of
  * the text. Switching it off shows the text again, untouched, and keeps
  * the schedule for next time.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Maximize2, Minimize2, Pin, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EditorLoadBoundary } from "@/components/tasks/TaskForm/TitleAndDescription";
 import Toolbar from "@/components/tasks/richtext/Toolbar";
-import { useAutosave } from "@/hooks/useAutosave";
+import { useNoteForm } from "@/hooks/useNoteForm";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { notBlank } from "@/lib/blank-notes";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import SettingsToggle from "@/components/settings/SettingsToggle";
 import { activeSchedule, parseSchedule, scheduleFromDefaults } from "@/lib/schedule";
@@ -56,6 +59,11 @@ const RichDescriptionEditor = lazy(() => import("@/components/tasks/RichDescript
 
 const NOTE_WORD_LIMIT = 5000;
 
+const SAVING = { saving: "Saving…", saved: "Saved", kept: "Kept on this device", failed: "Couldn't save that change" };
+
+/** A button on the strip: taller under a finger. */
+const stripButton = "h-8 w-8 shrink-0 text-ink-400 dark:text-ink-500 [@media(pointer:coarse)]:h-10";
+
 export default function NoteCanvas({
   note,
   onSave,
@@ -69,6 +77,10 @@ export default function NoteCanvas({
   onDelete,
   takeDraftRef,
   metresOn,
+  onPin,
+  onCopy,
+  alone,
+  onAlone,
 }) {
   // The formatting bar is this pane's, along its bottom edge — so the
   // editor hands its focus state up instead of docking a bar of its own.
@@ -80,17 +92,12 @@ export default function NoteCanvas({
   // little breathing room) so the bar sits just above the keys.
   const keyboardInset = useKeyboardInset();
 
-  const [form, setForm] = useState({
-    title: note.title || "",
-    content_json: note.content_json || "",
-    content_text: note.content_text || "",
-    schedule_json: note.schedule_json || "",
-  });
-
-  const payload = useMemo(
-    () => ({ title: form.title, content_json: form.content_json, content_text: form.content_text, schedule_json: form.schedule_json }),
-    [form]
-  );
+  const { form, setForm: setWords, take, state: saving } = useNoteForm({ note, onSave });
+  // Anything typed or switched here and the note is no longer a blank one.
+  const setForm = (change) => {
+    notBlank(note.id);
+    setWords(change);
+  };
 
   const schedule = useMemo(() => parseSchedule(form.schedule_json), [form.schedule_json]);
   const scheduleOn = !!schedule?.enabled;
@@ -105,6 +112,8 @@ export default function NoteCanvas({
   const navigate = useNavigate();
   const [limitNote, setLimitNote] = useState(null);
 
+  const [justBegun, setJustBegun] = useState(false);
+
   const setScheduleOn = (on) => {
     if (on && isBasic) {
       const other = (queryClient.getQueryData(["notes"]) || []).find((n) => n.id !== note.id && activeSchedule(n));
@@ -116,6 +125,8 @@ export default function NoteCanvas({
     // The text editor unmounts while the schedule shows; the bar must not
     // hold on to it (a new one arrives through onEditorReady).
     if (on) setEditor(null);
+    // The first time over a note with words, say where they went.
+    setJustBegun(on && !parseSchedule(form.schedule_json));
     setForm((f) => {
       const existing = parseSchedule(f.schedule_json);
       if (!existing && !on) return f;
@@ -123,36 +134,24 @@ export default function NoteCanvas({
     });
   };
 
-  const saveNote = useCallback((data) => onSave(note.id, data), [onSave, note.id]);
-
-  // valid: true unconditionally — a blank note is a legitimate state and
-  // must persist as one.
-  const { flush, reset } = useAutosave({ payload, valid: true, onSave: saveNote });
-
-  useEffect(() => {
-    reset({
-      title: note.title || "",
-      content_json: note.content_json || "",
-      content_text: note.content_text || "",
-      schedule_json: note.schedule_json || "",
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [note.id]);
-
   // Deleting takes the note as it reads now, half-typed words and all, and
   // ends its autosave: what is deleted must not be saved a moment later.
   useEffect(() => {
     if (!takeDraftRef) return undefined;
-    const take = () => { reset(payload); return payload; };
     takeDraftRef.current = take;
     return () => { if (takeDraftRef.current === take) takeDraftRef.current = null; };
-  }, [takeDraftRef, payload, reset]);
+  }, [takeDraftRef, take]);
 
-  // Commit anything still debounced when the note unmounts (switching
-  // notes, leaving the page) so no keystroke is lost.
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-  useEffect(() => () => { flushRef.current?.(); }, []);
+  const copy = () => {
+    let { schedule_json } = form;
+    const off = isBasic && schedule?.enabled;
+    if (off) schedule_json = JSON.stringify({ ...schedule, enabled: false });
+    const title = form.title.trim();
+    onCopy({ ...form, title: title ? `${title} (copy)` : "", schedule_json, tags: note.tags || [], priority_id: note.priority_id || "" });
+    if (off) showDeleteToast({ label: "The copy's schedule is off. Basic shows one at a time.", hideUndo: true, duration: 6000 });
+  };
+
+  const words = editor && !editor.isDestroyed ? editor.storage.characterCount?.words?.() ?? 0 : 0;
 
   // The title wraps: it grows a line at a time instead of running off the
   // edge of the pane, which is what a one-line field did to a long one.
@@ -203,15 +202,50 @@ export default function NoteCanvas({
             size="icon"
             aria-label="Back to notes"
             data-testid="note-back"
-            className="-ml-1.5 h-8 w-8 shrink-0 text-ink-500 dark:text-ink-400 sm:hidden"
+            className="-ml-1.5 h-8 w-8 shrink-0 text-ink-500 dark:text-ink-400 sm:hidden [@media(pointer:coarse)]:h-10"
             onClick={onBack}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
         )}
-        <p className="min-w-0 flex-1 truncate text-xs text-ink-400 dark:text-ink-500">
-          {edited ? `Edited ${edited}` : ""}
+        {onAlone && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={alone ? "Show the list" : "Write without the list"}
+            aria-pressed={alone}
+            title={alone ? "Show the list (Escape)" : "Write without the list"}
+            data-testid="note-alone"
+            className={cn(stripButton, "-ml-2 hidden sm:inline-flex")}
+            onClick={onAlone}
+          >
+            {alone ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </Button>
+        )}
+        <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight text-ink-400 dark:text-ink-500" data-testid="note-saving">
+          {SAVING[saving] || (edited ? `Edited ${edited}` : "")}
         </p>
+        {onPin && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={note.pinned ? "Unpin note" : "Pin note"}
+            aria-pressed={!!note.pinned}
+            title={note.pinned ? "Unpin" : "Pin to the top and Home"}
+            data-testid="note-pin"
+            className={cn(stripButton, note.pinned && "text-ink-900 dark:text-ink-100")}
+            onClick={onPin}
+          >
+            <Pin className={cn("h-4 w-4", note.pinned && "fill-current")} />
+          </Button>
+        )}
+        {onCopy && (
+          <Button type="button" variant="ghost" size="icon" aria-label="Make a copy" title="Make a copy" data-testid="note-copy" className={stripButton} onClick={copy}>
+            <Copy className="h-4 w-4" />
+          </Button>
+        )}
         {onDelete && (
           <Button
             type="button"
@@ -220,7 +254,7 @@ export default function NoteCanvas({
             aria-label="Delete note"
             title="Delete note"
             data-testid="note-delete"
-            className="h-8 w-8 shrink-0 text-ink-400 hover:bg-red-50 hover:text-red-600 dark:text-ink-500 dark:hover:bg-night-danger dark:hover:text-red-400"
+            className={cn(stripButton, "hover:bg-red-50 hover:text-red-600 dark:hover:bg-night-danger dark:hover:text-red-400")}
             onClick={onDelete}
           >
             <Trash2 className="h-4 w-4" />
@@ -265,7 +299,13 @@ export default function NoteCanvas({
 
           <div className="mt-2">
             {scheduleOn ? (
-              <ScheduleBuilder schedule={schedule} editor={scheduleEditor} noteHasText={!!form.content_text.trim()} />
+              <ScheduleBuilder
+                schedule={schedule}
+                editor={scheduleEditor}
+                noteHasText={!!form.content_text.trim()}
+                justBegun={justBegun}
+                onShowText={() => setScheduleOn(false)}
+              />
             ) : (
               <EditorLoadBoundary
                 fallback={
@@ -314,7 +354,13 @@ export default function NoteCanvas({
             focused || pickerOpen ? "opacity-100" : "opacity-60 hover:opacity-100"
           )}
         >
+          {words >= NOTE_WORD_LIMIT && (
+            <p role="status" data-testid="note-full" className="px-3 pt-1.5 text-xs text-sun-700 dark:text-sun-300">
+              This note is full: it holds {NOTE_WORD_LIMIT.toLocaleString()} words. Carry on in a new one.
+            </p>
+          )}
           <Toolbar
+            sayLeft
             editor={editor}
             placement="flush"
             onPickerOpenChange={setPickerOpen}

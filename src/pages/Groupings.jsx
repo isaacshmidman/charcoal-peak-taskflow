@@ -3,9 +3,16 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
+import { useTaskActions } from "@/hooks/useTaskActions";
+import { useTaskDialogs } from "@/components/tasks/useTaskDialogs";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { searchTasks } from "@/lib/search-tasks";
+import { useHeld } from "@/lib/held-rows";
+import { SearchEverything, SearchWords } from "@/components/search/Found";
+import { Calendar } from "@/components/ui/calendar";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { truncateToastTitle } from "@/hooks/useDeleteWithUndo";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { cn } from "@/lib/utils";
 import { addDays } from "date-fns/addDays";
@@ -14,7 +21,6 @@ import { isBefore } from "date-fns/isBefore";
 import { isWithinInterval } from "date-fns/isWithinInterval";
 import { startOfDay } from "date-fns/startOfDay";
 import { subDays } from "date-fns/subDays";
-import TaskForm from "@/components/tasks/TaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
 import TasksViewSwitch from "@/components/tasks/TasksViewSwitch";
 import ExpeditionDoor from "@/components/climb/expedition/ExpeditionDoor";
@@ -23,10 +29,9 @@ import { hasTag, isOverdue } from "@/lib/task-views";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import DateBoard from "@/components/board/DateBoard";
-import TagBoard from "@/components/board/TagBoard";
+import TagBoard, { NO_TAG } from "@/components/board/TagBoard";
 import HillSection from "@/components/sky/HillSection";
-import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
-import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
+import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -71,13 +76,13 @@ const NO_TASKS = [];
 
 const VIEWS = [["date", "By date"], ["tag", "By tag"]];
 
+/** Set on a device once something has been dragged there, so the hint is said no longer. */
+const DRAGGED_KEY = "boardDragged";
+
 export default function Groupings() {
   const navigate = useNavigate();
   // Narrowed to one tag when the navigation's tag link brought us here.
   const onlyTag = useTagFilter();
-  const [showForm, setShowForm] = useState(false);
-  const [editingTask, setEditingTask] = useState(null);
-  const [addSubtaskParent, setAddSubtaskParent] = useState(null);
   const [sorts, setSorts] = useState(() => {
     try {
       const saved = localStorage.getItem("sorts_groupings");
@@ -87,9 +92,14 @@ export default function Groupings() {
       return ["date_asc", "priority_asc"];
     }
   });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePageSearch();
   const [showSearch, setShowSearch] = useState(false);
-  const [recurringDeleteTask, setRecurringDeleteTask] = useState(null);
+  const [picking, setPicking] = useState(null); // a task set down on Later, waiting for its day
+  const [dragged, setDragged] = useState(() => !!localStorage.getItem(DRAGGED_KEY));
+  const onDrag = () => {
+    setDragged(true);
+    localStorage.setItem(DRAGGED_KEY, "1");
+  };
   // One board at a time — by date or by tag — remembered between visits.
   const [savedView, setSavedView] = useState(() => {
     try { return localStorage.getItem("groupings_view") === "tag" ? "tag" : "date"; } catch { return "date"; }
@@ -104,18 +114,11 @@ export default function Groupings() {
   const pageRef = useRef(null);
   useSidewaysScroll(pageRef, scrollContainerRef);
 
-  // Keyboard shortcuts (parsed centrally in useGlobalShortcuts).
-  useShortcutEvent(SHORTCUT_EVENTS.newTask, () => {
-    setEditingTask(null); setAddSubtaskParent(null); setShowForm(true);
-  });
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
   // d and t switch the board (By date / By tag).
   useShortcutEvent(SHORTCUT_EVENTS.groupingsView, (next) => {
     if (next === "date" || next === "tag") chooseView(next);
   });
-
-  const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
-  const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -123,7 +126,8 @@ export default function Groupings() {
     // Calendar-imported events live only on /Calendar.
     select: excludeExternalEvents,
   });
-  const tasks = tasksQuery.data || NO_TASKS;
+  // A task just ticked stays a beat where it was, so its neighbours don't jump.
+  const tasks = useHeld(tasksQuery.data || NO_TASKS);
   const isLoading = awaitingFirstAnswer(tasksQuery);
 
   const { data: priorities = [] } = useQuery({
@@ -145,46 +149,36 @@ export default function Groupings() {
   // Calendar visibility + order from Settings.
   const { hidden: hiddenCalendars, indexByKey: calendarIndexByKey } = useCalendarOrderState();
 
-  // Recurring-aware toggle — same logic as TaskCard
-  const handleToggleDone = (task) => {
-    const isDone = task.status === "done";
-    if (!isDone && task.task_type === "recurring") {
-      completeRecurringTask(task);
-      return;
-    }
-    updateTask(task.id, { status: isDone ? "todo" : "done", completed_at: isDone ? "" : new Date().toISOString() });
-  };
+  // The form and everything that hangs off it, and what a row can do.
+  const ui = useTaskDialogs(tasks);
+  const actions = useTaskActions();
+  /** A new task, starting with what the place it was asked for says. */
+  const addTask = (seed = {}) => ui.openNew({ ...(onlyTag && { tags: [onlyTag] }), ...seed });
+  useShortcutEvent(SHORTCUT_EVENTS.newTask, () => addTask());
 
   const handleSortsChange = (newSorts) => {
     setSorts(newSorts);
     localStorage.setItem("sorts_groupings", JSON.stringify(newSorts));
   };
 
-  const handleEdit = (task) => { setEditingTask(task); setAddSubtaskParent(null); setShowForm(true); };
-  const handleDelete = (task) => {
-    if (task.task_type === "recurring" && !task.parent_id) {
-      setRecurringDeleteTask(task);
-      return;
-    }
-
-    deleteWithUndo(task, { isSubtask: !!task.parent_id });
-  };
-  const handleUpdate = (task, changes) => updateTask(task.id, changes);
-
   const today = startOfDay(new Date());
   const yesterday = startOfDay(subDays(today, 1));
   const tomorrow = startOfDay(addDays(today, 1));
   const nextSevenDaysEnd = startOfDay(addDays(today, 8));
 
-  const topLevel = useMemo(() => {
+  /** Everything open here, before any search. */
+  const open = useMemo(() => {
     return tasks.filter(t => {
       if (t.parent_id || t.status === "done") return false;
       // Hide tasks belonging to user-hidden calendars (Settings → Calendar order).
       if (hiddenCalendars.has(calendarKeyForTask(t))) return false;
-      if (onlyTag && !hasTag(t, onlyTag)) return false;
-      return taskMatchesSearch(t, search);
+      return !onlyTag || hasTag(t, onlyTag);
     });
-  }, [tasks, search, hiddenCalendars, onlyTag]);
+  }, [tasks, hiddenCalendars, onlyTag]);
+  const topLevel = useMemo(() => {
+    const found = new Set(searchTasks(tasks, search));
+    return open.filter((t) => found.has(t));
+  }, [open, tasks, search]);
   const getDate = (t) => t.due_date ? new Date(t.due_date + "T00:00:00") : null;
 
   const groups = useMemo(() => {
@@ -210,12 +204,17 @@ export default function Groupings() {
     const usedTags = new Set();
     tasks.filter(t => !t.parent_id && t.status !== "done").forEach(t => (t.tags || []).forEach(tag => usedTags.add(tag)));
     const allUniqueTags = [...new Set([...allTags, ...[...usedTags].sort()])].sort((a, b) => a.localeCompare(b));
-    return allUniqueTags
+    const mountains = allUniqueTags
       .map(tag => ({
         tag,
         tasks: topLevel.filter(t => t.tags?.includes(tag)),
       }))
       .filter(g => g.tasks.length > 0);
+    const untagged = topLevel.filter((t) => !t.tags?.length);
+    if (mountains.length && untagged.length) mountains.push({ tag: NO_TAG, tasks: untagged });
+    // Tags that exist and have nothing open anywhere.
+    const quiet = allUniqueTags.filter((tag) => !usedTags.has(tag)).length;
+    return { mountains, quiet };
   }, [savedTags, tasks, topLevel]);
 
   /** The day a task gets when it is set down on each hill. */
@@ -232,42 +231,49 @@ export default function Groupings() {
   // and not worth a hill. The four that look ahead are always there.
   const hills = [
     { key: "noDue", title: "No date", tasks: groups.noDue, land: "cloud", far: true, moveTo: true },
-    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.future, land: 0, seed: 3, far: true, moveTo: true },
-    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, tasks: groups.next7, land: 1, seed: 17, far: true, moveTo: true },
-    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), tasks: groups.tom, meta: "time", land: 2, seed: 29, far: true, moveTo: true },
-    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), tasks: groups.tod, today: true, meta: "time", land: 4, seed: 6, moveTo: true },
-    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), tasks: groups.yest, late: true, optional: true, land: 5, seed: 25 },
+    { key: "future", title: "Later", subtitle: `After ${format(nextSevenDaysEnd, "MMM d")}`, day: dayOf.future, tasks: groups.future, land: 0, seed: 3, far: true, moveTo: true },
+    { key: "next7", title: "Next 7 days", subtitle: `${format(addDays(tomorrow, 1), "MMM d")} – ${format(nextSevenDaysEnd, "MMM d")}`, day: dayOf.next7, tasks: groups.next7, land: 1, seed: 17, far: true, moveTo: true },
+    { key: "tom", title: "Tomorrow", subtitle: format(tomorrow, "EEE, MMM d"), day: dayOf.tom, tasks: groups.tom, meta: "time", land: 2, seed: 29, far: true, moveTo: true },
+    { key: "tod", title: "Today", subtitle: format(today, "EEE, MMM d"), day: dayOf.tod, tasks: groups.tod, today: true, meta: "time", land: 4, seed: 6, moveTo: true },
+    { key: "yest", title: "Yesterday", subtitle: format(yesterday, "EEE, MMM d"), day: toDateStr(yesterday), tasks: groups.yest, late: true, optional: true, land: 5, seed: 25 },
     { key: "past", title: "Past", subtitle: `Before ${format(yesterday, "MMM d")}`, tasks: groups.past, late: true, optional: true, land: 5, seed: 12 },
   ].filter((group) => !group.optional || group.tasks.length > 0);
 
   /** A task set down on another hill takes that hill's date, with a way back. */
   const moveTo = (task, key) => {
     if (!(key in dayOf) || groups[key].some((t) => t.id === task.id)) return;
+    // "Later" is no one day, so the day is asked for.
+    if (key === "future") {
+      setPicking(task);
+      return;
+    }
     const due = dayOf[key];
     if (!due && task.task_type === "recurring") {
       showDeleteToast({ label: "A repeating task needs a date.", hideUndo: true });
       return;
     }
-    updateTask(task.id, { due_date: due });
-    showDeleteToast({
-      label: due ? `Moved to ${key === "tod" ? "today" : key === "tom" ? "tomorrow" : format(fromDateStr(due), "EEEE, MMMM d")}` : "Date taken away",
-      onUndo: () => updateTask(task.id, { due_date: task.due_date || "" }),
-      duration: 5000,
-    });
+    actions.moveDate(task, due);
   };
 
   /** Everything late on one hill, dated today, with a way back. */
-  const bringToToday = (late) => {
-    const before = late.map((task) => ({ id: task.id, due_date: task.due_date }));
-    before.forEach(({ id }) => updateTask(id, { due_date: dayOf.tod }));
+  const bringToToday = (late) => actions.many.date(late, dayOf.tod);
+
+  /** A task set down on another mountain trades one tag for the other. */
+  const swapTag = (task, from, to) => {
+    const before = task.tags || [];
+    const kept = before.filter((tag) => tag !== from && tag !== to);
+    actions.updateTask(task.id, { tags: to === NO_TAG ? kept : [...kept, to] });
+    const what = `“${truncateToastTitle(task.title)}”`;
     showDeleteToast({
-      label: `${before.length} task${before.length === 1 ? "" : "s"} moved to today`,
-      onUndo: () => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))),
+      label: to === NO_TAG ? `Took ${from} off ${what}` : `Moved ${what} to ${to}`,
+      onUndo: () => actions.updateTask(task.id, { tags: before }),
     });
   };
 
   const sorting = useMemo(() => ({ sorts, priorityOrderMap, calendarIndexByKey }), [sorts, priorityOrderMap, calendarIndexByKey]);
-  const cardProps = { priorities, onToggleDone: handleToggleDone, onEdit: handleEdit, onUpdate: handleUpdate };
+  const cardProps = { priorities, onToggleDone: ui.toggleDone, onEdit: ui.edit, onUpdate: ui.update };
+  const words = search.trim();
+  const counted = `${topLevel.length} task${topLevel.length !== 1 ? "s" : ""}`;
 
   return (
     // By date the page is the land, as long as it is. By tag it is exactly
@@ -283,7 +289,9 @@ export default function Groupings() {
     >
       <PageHeader
         title={onlyTag || "Tasks"}
-        sub={isLoading ? NO_COUNT_YET : <>{topLevel.length} task{topLevel.length !== 1 ? "s" : ""}{onlyTag ? " with this tag" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET
+          : words ? `${topLevel.length} of ${open.length} task${open.length !== 1 ? "s" : ""}`
+          : `${counted}${onlyTag ? " with this tag" : ""}${view === "date" && !dragged && topLevel.length ? ", drag a task to another day" : ""}`}
         back={onlyTag ? () => navigate("/Groupings") : undefined}
         backLabel="All tasks"
         below={
@@ -310,70 +318,56 @@ export default function Groupings() {
           </div>
         }
       >
-        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search title or tag" />
+        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search tasks" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="groupings" />
       </PageHeader>
 
-      {view === "date" ? (
-        <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onBring={bringToToday} ready={!isLoading} {...cardProps} />
-      ) : tagGroups.length > 0 ? (
-        <TagBoard ref={scrollContainerRef} groups={tagGroups} sorting={sorting} isLate={(task) => isOverdue(task, today)} {...cardProps} />
-      ) : isLoading ? null : (
-        <div className="on-sky relative -mx-[var(--gutter)] mt-44 flex flex-1 flex-col" data-testid="groupings-no-tags">
-          <HillSection title={search ? "No tagged tasks match your search" : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
-            <p className="max-w-md text-[17px] text-ink-200">
-              {search ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more there is to do, the taller it stands."}
-            </p>
-          </HillSection>
-        </div>
-      )}
+      <SearchWords words={search}>
+        {view === "date" ? (
+          <>
+            {words && !isLoading && topLevel.length === 0 && (
+              <div className="on-sky relative pt-3">
+                <p className="text-[15px] text-ink-800 dark:text-ink-200">Nothing by that name.</p>
+                <SearchEverything words={search} />
+              </div>
+            )}
+            <DateBoard groups={hills} sorting={sorting} onMove={moveTo} onBring={bringToToday} onAdd={(due_date) => addTask({ due_date })} onDrag={onDrag} ready={!isLoading} {...cardProps} />
+          </>
+        ) : tagGroups.mountains.length > 0 ? (
+          <TagBoard ref={scrollContainerRef} groups={tagGroups.mountains} quiet={words ? 0 : tagGroups.quiet} sorting={sorting} isLate={(task) => isOverdue(task, today)} onSwap={swapTag} onAdd={(tag) => addTask(tag ? { tags: [tag] } : {})} {...cardProps} />
+        ) : isLoading ? null : (
+          <div className="on-sky relative -mx-[var(--gutter)] mt-44 flex flex-1 flex-col" data-testid="groupings-no-tags">
+            <HillSection title={words ? "No tagged tasks match your search" : "No tagged tasks yet"} on={4} seed={6} trees={18} last>
+              <p className="max-w-md text-[17px] text-ink-200">
+                {words ? "Try a different word, or clear the search." : "Add a tag to a task and a mountain rises here for it. The more there is to do, the taller it stands."}
+              </p>
+              <SearchEverything words={search} />
+            </HillSection>
+          </div>
+        )}
+      </SearchWords>
 
-      <TaskForm
-        open={showForm}
-        onOpenChange={(o) => { setShowForm(o); if (!o) { setEditingTask(null); setAddSubtaskParent(null); } }}
-        task={editingTask}
-        parentId={addSubtaskParent?.id}
-        existingSubtasks={editingTask ? (tasks.filter(t => t.parent_id === editingTask.id).sort((a, b) => (a.order ?? 999) - (b.order ?? 999))) : []}
-        onToggleSubtask={(sub) => updateTask(sub.id, { status: sub.status === "done" ? "todo" : "done", completed_at: sub.status === "done" ? "" : new Date().toISOString() })}
-        onDeleteSubtask={(sub) => deleteWithUndo(sub, { isSubtask: true })}
-        onDelete={handleDelete}
-        onSubmit={async (data, subtaskTitles = [], existingId = null) => {
-          // Upsert for autosave (editing reset lives in onOpenChange).
-          const id = editingTask?.id ?? existingId;
-          if (id) {
-            await updateTask(id, data);
-            const existingSubCount = tasks.filter(t => t.parent_id === id).length;
-            for (let i = 0; i < subtaskTitles.length; i++) {
-              await createTask({ title: subtaskTitles[i], status: "todo", task_type: "one_time", parent_id: id, order: existingSubCount + i });
-            }
-            return { id };
-          }
-          const created = await createTask(data);
-          for (let i = 0; i < subtaskTitles.length; i++) {
-            await createTask({ title: subtaskTitles[i], status: "todo", task_type: "one_time", parent_id: created.id, order: i });
-          }
-          return created;
-        }}
-      />
+      {ui.dialogs}
+      {actions.dialogs}
 
-      <RecurringDeleteDialog
-        open={!!recurringDeleteTask}
-        onOpenChange={(open) => { if (!open) setRecurringDeleteTask(null); }}
-        task={recurringDeleteTask}
-        onDeleteThis={() => {
-          const target = recurringDeleteTask;
-          skipRecurringTask(target);
-          showDeleteToast({
-            label: formatDeleteLabel({ scenario: "recurring_instance", title: target?.title || "" }),
-            hideUndo: true,
-          });
-          setRecurringDeleteTask(null);
-        }}
-        onDeleteAll={() => {
-          deleteWithUndo(recurringDeleteTask, {});
-          setRecurringDeleteTask(null);
-        }}
-      />
+      <Dialog open={!!picking} onOpenChange={(o) => { if (!o) setPicking(null); }}>
+        <DialogContent className="w-auto max-w-[calc(100vw-2rem)]">
+          <DialogHeader>
+            <DialogTitle>Which day?</DialogTitle>
+            <DialogDescription>{picking ? `For “${truncateToastTitle(picking.title)}”` : ""}</DialogDescription>
+          </DialogHeader>
+          <Calendar
+            mode="single"
+            defaultMonth={fromDateStr(dayOf.future)}
+            disabled={{ before: fromDateStr(dayOf.future) }}
+            onSelect={(date) => {
+              if (!date) return;
+              ui.update(picking, { due_date: toDateStr(date) });
+              setPicking(null);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

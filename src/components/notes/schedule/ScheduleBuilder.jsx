@@ -64,9 +64,11 @@ import { indexOf } from "./useScheduleEditor";
  *   schedule: import("@/lib/schedule").Schedule,
  *   editor: ReturnType<typeof import("./useScheduleEditor").useScheduleEditor>,
  *   noteHasText?: boolean,
+ *   justBegun?: boolean,  turned on over the words just now, for the first time
+ *   onShowText?: () => void,
  * }} props
  */
-export default function ScheduleBuilder({ schedule, editor, noteHasText }) {
+export default function ScheduleBuilder({ schedule, editor, noteHasText, justBegun, onShowText }) {
   const sky = useSky();
   const { isDark } = useTheme();
   const textRefs = useRef(new Map());
@@ -89,6 +91,16 @@ export default function ScheduleBuilder({ schedule, editor, noteHasText }) {
 
   return (
     <div className="px-2 pb-8 pt-1 sm:px-3" data-testid="schedule-builder">
+      {noteHasText && justBegun && (
+        <div role="status" className="mb-2 flex flex-wrap items-center gap-x-3 rounded-lg bg-selected px-3 py-2 text-sm text-ink-700 dark:text-ink-200">
+          <p>This note’s text is kept. Turn Schedule off to see it.</p>
+          {onShowText && (
+            <button type="button" onClick={onShowText} className="min-h-8 font-semibold underline underline-offset-4 [@media(pointer:coarse)]:min-h-10">
+              Show it now
+            </button>
+          )}
+        </div>
+      )}
       <ol aria-label="Schedule">
         {schedule.slots.map((slot, index) => {
           const day = dayOf(slot.start);
@@ -131,13 +143,13 @@ export default function ScheduleBuilder({ schedule, editor, noteHasText }) {
           type="button"
           data-testid="schedule-add-day"
           onClick={() => reshape((s) => setDays(s, days + 1), days === 1 ? "It goes on into the next day." : `It’s ${days + 1} days long.`)}
-          className="mt-2 flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm text-ink-500 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100"
+          className="mt-2 flex h-9 [@media(pointer:coarse)]:h-11 items-center gap-2 rounded-lg px-2.5 text-sm text-ink-500 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100"
         >
           <Plus className="h-4 w-4" />
           {days === 1 ? "Go on into the next day" : "Add another day"}
         </button>
       )}
-      {noteHasText && (
+      {noteHasText && !justBegun && (
         <p className="px-2 pt-4 text-xs text-ink-400 dark:text-ink-500">
           This note’s text is kept. Turn Schedule off to see it.
         </p>
@@ -161,7 +173,7 @@ function DayHeading({ day, days, schedule, editor, onRemove }) {
     setPicking(false);
   };
   return (
-    <li data-testid="schedule-day" className={cn("flex h-11 items-end gap-2 pb-1.5 pl-4", day > 0 && "mt-1")}>
+    <li data-testid="schedule-day" className={cn("flex h-11 items-end gap-2 pb-1.5 pl-4 [@media(pointer:coarse)]:h-14", day > 0 && "mt-1")}>
       <h3 className="text-base font-semibold leading-none tracking-tight text-ink-900 dark:text-ink-100">{name}</h3>
       {day === 0 && (
         <Popover open={picking} onOpenChange={setPicking}>
@@ -169,7 +181,7 @@ function DayHeading({ day, days, schedule, editor, onRemove }) {
             <button
               type="button"
               data-testid="schedule-date"
-              className="-mb-1 flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-ink-500 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100"
+              className="-mb-1 flex h-6 [@media(pointer:coarse)]:h-10 items-center gap-1 rounded-md px-1.5 text-xs text-ink-500 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-400 dark:hover:text-ink-100"
             >
               <CalendarDays className="h-3.5 w-3.5" />
               {date ? "Change the date" : "Set a date"}
@@ -203,7 +215,7 @@ function DayHeading({ day, days, schedule, editor, onRemove }) {
           aria-label={`Remove ${name}`}
           title="Take this day off"
           data-testid="schedule-remove-day"
-          className="-mb-1 ml-auto flex h-7 w-7 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-500 dark:hover:text-ink-100"
+          className="-mb-1 ml-auto flex h-7 w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-selected hover:text-ink-900 dark:text-ink-500 dark:hover:text-ink-100"
         >
           <X className="h-4 w-4" />
         </button>
@@ -230,7 +242,7 @@ function Slot({ slot, now, sunUp, sky, first, last, until, editor, textRef, onNe
       // On a phone the times fill the width, so what's happening gets a
       // line of its own under them; wider, it all sits on one line.
       className={cn(
-        "group relative flex flex-wrap items-center gap-x-2 border-b border-border-hairline py-1 pl-4 pr-0.5 sm:flex-nowrap sm:gap-x-3",
+        "group relative flex flex-wrap items-center gap-x-2 border-b border-border-hairline py-1 pl-4 pr-0.5 sm:flex-nowrap sm:gap-x-3 [@media(pointer:coarse)]:min-h-11",
         isNow && "bg-selected"
       )}
     >
@@ -298,7 +310,7 @@ function Slot({ slot, now, sunUp, sky, first, last, until, editor, textRef, onNe
         className={cn(
           "order-last min-w-0 basis-full bg-transparent pb-1 pl-0.5 text-base text-ink-900 outline-none dark:text-ink-100",
           "placeholder:text-ink-300/60 focus:placeholder:text-ink-300 dark:placeholder:text-ink-600/50 dark:focus:placeholder:text-ink-600",
-          "sm:order-none sm:flex-1 sm:basis-auto sm:py-1 sm:pl-0 md:text-sm",
+          "sm:order-none sm:flex-1 sm:basis-auto sm:py-1 sm:pl-0 md:text-sm [@media(pointer:coarse)]:h-10",
           "sm:placeholder:text-transparent sm:group-hover:placeholder:text-ink-300 sm:focus:placeholder:text-ink-300",
           "dark:sm:placeholder:text-transparent dark:sm:group-hover:placeholder:text-ink-600 dark:sm:focus:placeholder:text-ink-600"
         )}
@@ -309,7 +321,7 @@ function Slot({ slot, now, sunUp, sky, first, last, until, editor, textRef, onNe
             type="button"
             aria-label={`More for ${range}`}
             data-testid="slot-menu"
-            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md sm:ml-0 text-ink-400 opacity-0 transition-opacity hover:bg-ink-100 hover:text-ink-700 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 dark:text-ink-500 dark:hover:bg-night-raised dark:hover:text-ink-200 [@media(hover:none)]:opacity-60"
+            className="ml-auto flex h-7 w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10 shrink-0 items-center justify-center rounded-md sm:ml-0 text-ink-400 opacity-0 transition-opacity hover:bg-ink-100 hover:text-ink-700 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 dark:text-ink-500 dark:hover:bg-night-raised dark:hover:text-ink-200 [@media(hover:none)]:opacity-60"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>

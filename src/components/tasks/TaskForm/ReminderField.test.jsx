@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ReminderField, { describeDefaultReminder, reminderFits } from "./ReminderField";
 
@@ -10,13 +10,13 @@ vi.mock("@/api/apiClient", () => ({
   apiClient: { notifications: { getSettings: async () => ({ settings: serverSettings }) } },
 }));
 
-/** @param {{ initial: any, onForm?: (form: any) => void }} props */
-function Harness({ initial, onForm }) {
+/** @param {{ initial: any, onForm?: (form: any) => void, extra?: any }} props */
+function Harness({ initial, onForm, extra = {} }) {
   const [form, setForm] = useState(initial);
   onForm?.(form);
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ReminderField form={form} setForm={setForm} />
+      <ReminderField form={form} setForm={setForm} {...extra} />
     </QueryClientProvider>
   );
 }
@@ -69,5 +69,14 @@ describe("ReminderField", () => {
     serverSettings = { enabled: false };
     render(<Harness initial={{ due_date: "2026-09-30", task_time: "2:00PM", reminder: "" }} />);
     expect(await screen.findByText(/Notifications are off/)).toBeTruthy();
+  });
+
+  it("with reminders off says Off, with the way to turn them on", async () => {
+    serverSettings = { enabled: false };
+    const onTurnOn = vi.fn();
+    render(<Harness initial={{ due_date: "2026-09-30", task_time: "2:00PM", reminder: "" }} extra={{ onTurnOn }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    expect(screen.getByText("Off")).toBeTruthy();
+    expect(onTurnOn).toHaveBeenCalled();
   });
 });

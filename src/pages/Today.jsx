@@ -1,25 +1,27 @@
 // @ts-nocheck
-import { useState, useMemo, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useState, useMemo } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
 import { useGrowingList } from "@/hooks/useGrowingList";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
-import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { useTaskActions } from "@/hooks/useTaskActions";
+import { useChoosing } from "@/hooks/useChoosing";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { useHeld } from "@/lib/held-rows";
 import { Button } from "@/components/ui/button";
 import OverdueDialog from "@/components/OverdueDialog";
 import { computeOverdue } from "@/lib/reviewStats";
 import { Plus, Sunrise } from "lucide-react";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { searchTasks } from "@/lib/search-tasks";
+import { SearchEverything, SearchWords } from "@/components/search/Found";
 import PageHeader, { PageSearch, headerIconButton } from "@/components/PageHeader";
 import { RowPresence } from "@/components/ui/row-presence";
 import TaskCard from "@/components/tasks/TaskCard";
 import TaskForm from "@/components/tasks/TaskForm";
 import SubtaskForm from "@/components/tasks/SubtaskForm";
 import MultiSortPanel from "@/components/tasks/MultiSortPanel";
-import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { compareTasks } from "@/lib/task-sort";
-import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
+import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
@@ -37,6 +39,8 @@ import VillageRow, { VILLAGE } from "@/components/day/VillageRow";
 import { useMedia } from "@/hooks/useMedia";
 import { flagColour } from "@/lib/colors";
 import DayColumn from "@/components/day/DayColumn";
+import TodaySub from "@/components/today/TodaySub";
+import NextUp from "@/components/today/NextUp";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
@@ -45,9 +49,9 @@ import { TaskRowsPlaceholder } from "@/components/ui/placeholders";
 const NO_TASKS = [];
 
 /** The hill with nothing on it. */
-function ClearSkies({ search, later, late }) {
+function ClearSkies({ search, later, late, onAdd }) {
   const [title, text] = search
-    ? ["Nothing here by that name", "Try another word, or search everything from the top."]
+    ? ["Nothing here by that name", "Try another word, or clear the search."]
     : late
       ? ["Nothing new today", "Only what is still with you, below."]
       : later
@@ -57,6 +61,9 @@ function ClearSkies({ search, later, late }) {
     <div className="py-6">
       <h2 className="text-[1.45rem] font-semibold tracking-[-0.02em] text-ink-50">{title}</h2>
       <p className="mt-1 text-[15px] text-ink-200">{text}</p>
+      <SearchEverything words={search} />
+      {/* The very first open, with nothing anywhere yet. */}
+      {onAdd && <Button type="button" className="mt-4 h-10 px-5" onClick={onAdd}>Add your first task</Button>}
     </div>
   );
 }
@@ -67,8 +74,7 @@ export default function Today() {
   const [addSubtaskParent, setAddSubtaskParent] = useState(null);
   const [editingSubtask, setEditingSubtask] = useState(null);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
-  const [recurringDeleteTask, setRecurringDeleteTask] = useState(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePageSearch();
   const [showSearch, setShowSearch] = useState(false);
   const [showReview, setShowReview] = useState(false);
 
@@ -79,16 +85,6 @@ export default function Today() {
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
   useShortcutEvent(SHORTCUT_EVENTS.review, () => { if (overdueTasks.length) setShowReview(true); });
 
-  // The phone's + button, pressed on a page with no task form of its own
-  // (Settings, Completed), lands here asking for a new task.
-  const location = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!location.state?.newTask) return;
-    setEditingTask(null); setAddSubtaskParent(null); setShowForm(true);
-    // Asked once: a reload or Back must not open the form again.
-    navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, location.pathname, navigate]);
   const [sorts, setSorts] = useState(() => {
     try {
       const saved = localStorage.getItem("sorts_today");
@@ -104,8 +100,8 @@ export default function Today() {
     localStorage.setItem("sorts_today", JSON.stringify(newSorts));
   };
 
-  const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
-  const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
+  const actions = useTaskActions();
+  const { createTask, updateTask, deleteWithUndo } = actions;
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -113,7 +109,8 @@ export default function Today() {
     // Calendar-imported events live only on /Calendar.
     select: excludeExternalEvents,
   });
-  const tasks = tasksQuery.data || NO_TASKS;
+  // A just-ticked row is still drawn as it was, for a beat.
+  const tasks = useHeld(tasksQuery.data || NO_TASKS);
   const isLoading = awaitingFirstAnswer(tasksQuery);
   // The same answer whole, calendar events included: the day beside the
   // list shows them, the list doesn't.
@@ -137,25 +134,8 @@ export default function Today() {
   // Updates here re-render automatically when the user toggles or reorders.
   const { hidden: hiddenCalendars, indexByKey: calendarIndexByKey } = useCalendarOrderState();
 
-  const handleToggleDone = (task) => {
-    const isDone = task.status === "done";
-    if (!isDone && task.task_type === "recurring") {
-      completeRecurringTask(task);
-      return;
-    }
-    updateTask(task.id, { status: isDone ? "todo" : "done", completed_at: isDone ? "" : new Date().toISOString() });
-  };
-
   const handleEdit = (task) => { setEditingTask(task); setAddSubtaskParent(null); setShowForm(true); };
-  const handleDelete = (task) => {
-    if (task.task_type === "recurring" && !task.parent_id) {
-      setRecurringDeleteTask(task);
-    } else {
-      deleteWithUndo(task, { isSubtask: !!task.parent_id });
-    }
-  };
   const handleAddSubtask = (parent) => { setAddSubtaskParent(parent); setEditingSubtask(null); setShowSubtaskForm(true); };
-  const handleUpdate = (task, changes) => updateTask(task.id, changes);
   const handleEditSubtask = (sub) => { setEditingSubtask(sub); setShowSubtaskForm(true); };
   const handleReorderSubtasks = (reordered) => {
     reordered.forEach((sub, i) => updateTask(sub.id, { order: i }));
@@ -184,10 +164,10 @@ export default function Today() {
     // Settings. The same two questions the navigation's count asks
     // (lib/task-views.js), so the number beside "Today" is this list.
     const base = openTasks(tasks, hiddenCalendars)
-      .filter(t => isDueByToday(t, todayStart))
-      .filter(t => taskMatchesSearch(t, search));
+      .filter(t => isDueByToday(t, todayStart));
+    const found = new Set(searchTasks(tasks, search));
 
-    return base.sort((a, b) => {
+    return base.filter((t) => found.has(t)).sort((a, b) => {
       for (const sortValue of sorts) {
         const result = compareFn(a, b, sortValue);
         if (result !== 0) return result;
@@ -195,6 +175,8 @@ export default function Today() {
       return 0;
     });
   }, [tasks, search, priorityOrderMap, todayStart, sorts, hiddenCalendars, calendarIndexByKey]);
+  /** How many there are with no search on. */
+  const dueCount = useMemo(() => openTasks(tasks, hiddenCalendars).filter((t) => isDueByToday(t, todayStart)).length, [tasks, hiddenCalendars, todayStart]);
   // Today's own first, then what is left from before, each in the chosen
   // order. Drawn a couple of screens at a time; the rest as the page is scrolled.
   const inOrder = useMemo(() => {
@@ -202,6 +184,7 @@ export default function Today() {
     return late.length ? [...todayAndPast.filter((t) => !isOverdue(t, todayStart)), ...late] : todayAndPast;
   }, [todayAndPast, todayStart]);
   const list = useGrowingList(inOrder);
+  const picked = useChoosing(todayAndPast);
   const lateCount = useMemo(() => todayAndPast.filter((t) => isOverdue(t, todayStart)).length, [todayAndPast, todayStart]);
   const todayCount = todayAndPast.length - lateCount;
 
@@ -241,38 +224,29 @@ export default function Today() {
   }, [route.stops, priorities]);
   const way = { doing: "trail", stops, at: route.at };
 
-  /** Everything late, dated today, with a way back to where each one was. */
-  const bringToToday = () => {
-    const before = overdueTasks.map((task) => ({ id: task.id, due_date: task.due_date }));
-    const today = toDateStr(todayStart);
-    before.forEach(({ id }) => updateTask(id, { due_date: today }));
-    showDeleteToast({
-      label: `${before.length} task${before.length === 1 ? "" : "s"} moved to today`,
-      onUndo: () => Promise.all(before.map(({ id, due_date }) => updateTask(id, { due_date }))),
-    });
-  };
-
   /** Tasks standing on a hill. */
   const rows = (shown) => (
     <div className="ds-list max-w-5xl">
-      <RowPresence mode="popLayout">
+      <SearchWords words={search}><RowPresence mode="popLayout">
         {shown.map((task) => (
           <TaskCard
             key={task.id}
             task={task}
             priorities={priorities}
             subtasks={subtaskMap[task.id] || []}
-            onToggleDone={handleToggleDone}
+            onToggleDone={actions.toggleDone}
             onEdit={handleEdit}
-            onDelete={handleDelete}
+            onDelete={actions.remove}
             onAddSubtask={handleAddSubtask}
-            onUpdate={handleUpdate}
+            onAddPart={actions.addPart}
+            onUpdate={actions.update}
             onEditSubtask={handleEditSubtask}
             onReorderSubtasks={handleReorderSubtasks}
             hideMenu
+            {...picked.rowProps(task)}
           />
         ))}
-      </RowPresence>
+      </RowPresence></SearchWords>
     </div>
   );
   const marker = list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />;
@@ -281,7 +255,9 @@ export default function Today() {
     <div className="flex flex-1 flex-col">
       <PageHeader
         title="Today"
-        sub={isLoading ? NO_COUNT_YET : <>{todayAndPast.length} task{todayAndPast.length !== 1 ? "s" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET
+          : search.trim() ? `${todayAndPast.length} of ${dueCount} task${dueCount !== 1 ? "s" : ""}`
+          : <TodaySub open={todayAndPast.length} done={doneToday} />}
         // Under the title on a phone or a tablet, the same day as an arc.
         band={
           <div className="on-sky relative !mt-0 -mx-[var(--gutter)] overflow-hidden lg:hidden" style={{ background: "linear-gradient(var(--sky-top), var(--sky-mid) 55%, var(--sky-low))" }}>
@@ -295,18 +271,18 @@ export default function Today() {
       >
         <ClimbDoor small />
         {overdueTasks.length > 0 && (
-          <Button aria-label="Overdue tasks"
+          <Button aria-label="Choose what comes to today (v)"
             variant="ghost"
             size="icon"
             className={headerIconButton}
-            title="Overdue tasks (v)"
+            title="Choose what comes to today (v)"
             data-testid="overdue-button"
             onClick={() => setShowReview(true)}
           >
             <Sunrise className="w-4 h-4" />
           </Button>
         )}
-        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
+        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search today" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="today" />
       </PageHeader>
 
@@ -325,7 +301,10 @@ export default function Today() {
           ) : todayCount > 0 ? (
             rows(list.shown.filter((task) => !isOverdue(task, todayStart)))
           ) : (
-            <ClearSkies search={search} later={tasks.some((t) => !t.parent_id && t.status !== "done")} late={lateCount} />
+            <>
+              <ClearSkies search={search} later={tasks.some((t) => !t.parent_id && t.status !== "done")} late={lateCount} onAdd={tasks.length || search ? null : () => setShowForm(true)} />
+              {!search && <NextUp tasks={openTasks(tasks, hiddenCalendars)} todayStart={todayStart} onOpen={handleEdit} />}
+            </>
           )}
           {lateCount === 0 && marker}
         </section>
@@ -339,8 +318,8 @@ export default function Today() {
               </h2>
               {/* Not while searching: this is about all of them. */}
               {!search && (
-                <Button type="button" variant="outline" className="h-9" onClick={bringToToday}>
-                  Bring to today
+                <Button type="button" variant="outline" className="h-9" onClick={() => actions.many.date(overdueTasks, toDateStr(todayStart))}>
+                  {overdueTasks.length > 1 ? `Bring all ${overdueTasks.length} to today` : "Bring to today"}
                 </Button>
               )}
             </div>
@@ -371,32 +350,16 @@ export default function Today() {
         onDelete={(sub) => { deleteWithUndo(sub, { isSubtask: true }); setEditingSubtask(null); }}
       />
 
-      <RecurringDeleteDialog
-        open={!!recurringDeleteTask}
-        onOpenChange={(o) => { if (!o) setRecurringDeleteTask(null); }}
-        task={recurringDeleteTask}
-        onDeleteThis={() => {
-          const target = recurringDeleteTask;
-          skipRecurringTask(target);
-          showDeleteToast({
-            label: formatDeleteLabel({ scenario: "recurring_instance", title: target?.title || "" }),
-            hideUndo: true,
-          });
-          setRecurringDeleteTask(null);
-        }}
-        onDeleteAll={() => { deleteWithUndo(recurringDeleteTask, {}); setRecurringDeleteTask(null); }}
-      />
+      {actions.dialogs}
+      <ChooseBar picked={picked} actions={actions} />
 
       <OverdueDialog
         open={showReview}
         onOpenChange={setShowReview}
         overdueTasks={overdueTasks}
         priorities={priorities}
-        onMoveToToday={(ids) => {
-          const today = new Date();
-          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-          ids.forEach((id) => updateTask(id, { due_date: todayStr }));
-        }}
+        onMoveToToday={(ids) => actions.many.date(overdueTasks.filter((task) => ids.includes(task.id)), toDateStr(new Date()))}
+        onClearDate={(ids) => actions.many.date(overdueTasks.filter((task) => ids.includes(task.id)), "")}
       />
 
       <TaskForm
@@ -404,10 +367,10 @@ export default function Today() {
         onOpenChange={(o) => { setShowForm(o); if (!o) setEditingTask(null); }}
         task={editingTask}
         existingSubtasks={editingTask ? (subtaskMap[editingTask.id] || []) : []}
-        onToggleSubtask={handleToggleDone}
+        onToggleSubtask={actions.toggleDone}
         onDeleteSubtask={(sub) => deleteWithUndo(sub, { isSubtask: true })}
         onEditSubtask={(sub) => { setShowForm(false); setEditingSubtask(sub); setShowSubtaskForm(true); }}
-        onDelete={handleDelete}
+        onDelete={actions.remove}
         onSubmit={async (data, subtaskTitles = [], existingId = null) => {
           // Upsert for autosave (editing reset lives in onOpenChange).
           const id = editingTask?.id ?? existingId;

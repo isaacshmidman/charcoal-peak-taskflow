@@ -11,7 +11,8 @@
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { getNextRecurrenceDate } from "@/lib/recurrence";
-import { toDateStr } from "@/lib/dates";
+import { fromDateStr, toDateStr } from "@/lib/dates";
+import { repeatLine } from "@/lib/repeat-words";
 import { DateField, Field } from "./parts.jsx";
 
 const WEEKDAYS = [
@@ -34,11 +35,12 @@ const PATTERNS = [
   ["yearly", "Every year"],
 ];
 
-export default function RepeatFields({ form, setForm, showEndDate, setShowEndDate, disabled = false }) {
+export default function RepeatFields({ form, setForm, showEndDate, setShowEndDate, disabled = false, seriesNote = false }) {
   const recurring = form.task_type === "recurring";
   const value = recurring ? (form.recurrence && form.recurrence !== "none" ? form.recurrence : "weekly") : "none";
   const days = form.recurrence_days || [];
   const needsDay = recurring && form.recurrence === "custom_days" && days.length === 0;
+  const line = repeatLine(form);
 
   const choose = (next) => {
     // Radix's hidden native <select> can report "" as the form opens.
@@ -49,7 +51,14 @@ export default function RepeatFields({ form, setForm, showEndDate, setShowEndDat
       setForm((f) => ({ ...f, task_type: "one_time" }));
       return;
     }
-    setForm((f) => ({ ...f, task_type: "recurring", recurrence: next }));
+    setForm((f) => {
+      const changed = { ...f, task_type: "recurring", recurrence: next };
+      // Chosen days start with the weekday of its own date, never with none.
+      if (next === "custom_days" && !f.recurrence_days?.length) {
+        changed.recurrence_days = [(f.due_date ? fromDateStr(f.due_date) : new Date()).getDay()];
+      }
+      return changed;
+    });
   };
 
   const toggleDay = (day) =>
@@ -81,7 +90,18 @@ export default function RepeatFields({ form, setForm, showEndDate, setShowEndDat
 
   return (
     <>
-      <Field label="Repeat" hint={needsDay ? <span className="text-red-600 dark:text-red-400">Pick at least one day.</span> : null}>
+      <Field
+        label="Repeat"
+        hint={
+          needsDay ? <span className="text-red-600 dark:text-red-400">Pick at least one day.</span>
+            : line || seriesNote ? (
+              <>
+                {line && <span className="block text-ink-500 dark:text-ink-400" data-testid="repeat-line">{line}</span>}
+                {seriesNote && recurring && <span className="block">Changes are for this one and those to come.</span>}
+              </>
+            ) : null
+        }
+      >
         <Select value={value} onValueChange={choose} disabled={disabled}>
           <SelectTrigger aria-label="Repeat" data-testid="task-form-repeat"><SelectValue /></SelectTrigger>
           <SelectContent>

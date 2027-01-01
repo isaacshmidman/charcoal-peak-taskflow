@@ -25,6 +25,7 @@ export default function TimedEventBlock({
   onTaskClick,
   onToggleDone,
   onResize, // (task, endMinutes) => void
+  widenTo = "right", // which way a narrow one grows when pointed at
 }) {
   const { task, startMin, endMin, col, cols, colSpan, goesOn, began } = layout;
   const canResize = Boolean(onResize) && !began && !isReadOnlyTask(task);
@@ -42,16 +43,24 @@ export default function TimedEventBlock({
   // adjacent columns. See layoutTimedTasks.
   const widthPct = ((colSpan || 1) / cols) * 100;
   const leftPct = (col / cols) * 100;
+  // One squeezed by others comes to the front, wide enough to read, while
+  // the pointer or the keyboard is on it. The edge it grows from stays put.
+  const narrow = widthPct < 100;
+  const fromRight = narrow && widenTo === "left";
 
   return (
     <div
       data-testid={`calendar-event-${task.id}${began ? "-rest" : ""}`}
       data-goes-on={goesOn ? "" : undefined}
-      className={cn("group/event absolute px-0.5", resizing && "z-30")}
+      className={cn(
+        "group/event absolute px-0.5",
+        narrow && "hover:z-20 hover:min-w-[10rem] focus-within:z-20 focus-within:min-w-[10rem]",
+        resizing && "z-30",
+      )}
       style={{
         top: (startMin / 60) * hourHeight,
         height: Math.max(minHeight, ((shownEnd - startMin) / 60) * hourHeight),
-        left: `${leftPct}%`,
+        ...(fromRight ? { right: `${100 - leftPct - widthPct}%` } : { left: `${leftPct}%` }),
         width: `${widthPct}%`,
       }}
     >
@@ -82,14 +91,14 @@ export default function TimedEventBlock({
           title="Drag (or use ↑/↓) to change the end time"
           data-testid={`calendar-resize-${task.id}`}
           data-no-create=""
-          // A strip across the bottom edge: easy to grab, invisible until
-          // hovered or focused. touch-none so a finger drags it instead of
+          // A strip across the bottom edge, 8 pixels of it: easy to grab, its
+          // grip shown when hovered or focused. touch-none so a finger drags it instead of
           // scrolling.
-          className="group/handle absolute inset-x-1 bottom-0 flex h-2 cursor-ns-resize touch-none items-end justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ink-500 dark:focus-visible:ring-ink-300"
+          className="group/handle absolute inset-x-0.5 bottom-0 flex h-[8px] cursor-ns-resize touch-none items-end justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ink-500 dark:focus-visible:ring-ink-300"
         >
           <span
             className={cn(
-              "mb-0.5 h-0.5 w-6 rounded-full bg-ink-500/70 transition-opacity dark:bg-ink-300/70",
+              "mb-0.5 h-1 w-8 rounded-full bg-ink-600 transition-opacity dark:bg-ink-200",
               resizing ? "opacity-100" : "opacity-0 group-hover/event:opacity-100 group-focus-visible/handle:opacity-100"
             )}
           />

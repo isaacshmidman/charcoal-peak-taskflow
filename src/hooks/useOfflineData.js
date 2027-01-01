@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { STORAGE_FULL_EVENT, saveSnapshot } from '@/lib/offlineCache';
 import { registeredCacheKeys, replayRegisteredEntities } from '@/lib/offlineEntityRegistry';
 import { showDeleteToast } from '@/components/tasks/DeleteToast';
+import { changes, waitingCount } from '@/lib/waiting';
+import { openNewTask } from '@/lib/task-window';
 
 // Registered entities contribute their own cache keys; these are the
 // remaining non-entity caches the app persists.
@@ -42,7 +44,11 @@ async function oneTabAtATime(run) {
 /** @param {Array<{ entity: string, type: string, title: string, message: string }>} refused */
 export function refusedNotice(refused) {
   const [first] = refused;
-  if (refused.length > 1) return `${refused.length} changes made offline couldn't be saved.`;
+  if (refused.length > 1) {
+    const names = refused.filter((each) => each.title).map((each) => `“${each.title}”`);
+    const named = names.length ? `: ${names.slice(0, 3).join(', ')}${refused.length > names.slice(0, 3).length ? ' and more' : ''}` : '';
+    return `${refused.length} changes made offline couldn't be saved${named}.`;
+  }
   const what = first.title ? `“${first.title}”` : 'A change made offline';
   return `${what} couldn't be saved${first.message ? `: ${first.message}` : '.'}`;
 }
@@ -114,9 +120,22 @@ export function useOfflineData() {
         // (Task first, so later entities resolve their task references).
         // This must stay inside the re-entrancy guards above — the registry
         // installs no listeners of its own.
+        const before = waitingCount();
         const result = await oneTabAtATime(() => replayRegisteredEntities(queryClient));
         const refused = result?.refused || [];
-        if (refused.length) showDeleteToast({ label: refusedNotice(refused), hideUndo: true, duration: 8000 });
+        const sent = result ? before - waitingCount() - refused.length : 0;
+        if (refused.length) {
+          // A new task's words are still here: they can go back into the form.
+          const lost = refused.find((each) => each.data && !each.data.parent_id);
+          showDeleteToast({
+            label: refusedNotice(refused),
+            hideUndo: true,
+            duration: 9000,
+            action: lost ? { label: 'Try again', run: () => openNewTask(lost.data) } : undefined,
+          });
+        } else if (sent > 0) {
+          showDeleteToast({ label: `Back online. ${changes(sent)} sent`, hideUndo: true });
+        }
       } finally {
         replayInFlightRef.current = false;
         if (replayRequestedRef.current) {

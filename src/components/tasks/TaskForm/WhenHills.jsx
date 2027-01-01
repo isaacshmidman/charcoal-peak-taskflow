@@ -4,7 +4,8 @@
  * land. Today is the ground you stand on and each hill behind it is
  * further off; the flag is where the task is. The Date row in the form
  * says and sets the same thing. On a phone and a tablet a shorter view of
- * the same hills is at the top of the form (WhenBand).
+ * the same hills comes right under the title (WhenBand). Each day says how
+ * many tasks it already has.
  */
 import { forwardRef } from "react";
 import { addDays } from "date-fns/addDays";
@@ -12,6 +13,7 @@ import { format } from "date-fns/format";
 import { OpenSky } from "@/components/sky/Outdoors";
 import { Ridge } from "@/components/sky/Scene";
 import { fromDateStr, toDateStr } from "@/lib/dates";
+import { comingMonday } from "@/lib/title-when";
 import { cn } from "@/lib/utils";
 import { DatePopover } from "./parts.jsx";
 
@@ -27,9 +29,9 @@ function Flag({ small = false }) {
 
 /**
  * One place to plant it. Takes a ref: one of them opens the pop-up month.
- * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, big?: boolean } & import("react").RefAttributes<HTMLButtonElement>>}
+ * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, big?: boolean, count?: string } & import("react").RefAttributes<HTMLButtonElement>>}
  */
-const Place = forwardRef(function Place({ label, says, chosen, onClick, big = false, ...rest }, ref) {
+const Place = forwardRef(function Place({ label, says, chosen, onClick, big = false, count = "", ...rest }, ref) {
   return (
     <button
       ref={ref}
@@ -43,7 +45,7 @@ const Place = forwardRef(function Place({ label, says, chosen, onClick, big = fa
       {chosen && <Flag />}
       <span className="min-w-0">
         <span className={cn("block truncate font-medium leading-tight", big ? "text-2xl tracking-[-0.02em]" : "text-base")}>{label}</span>
-        <span className="block truncate text-xs leading-tight opacity-80">{says}</span>
+        <span className="block truncate text-xs leading-tight opacity-80">{count ? `${says} · ${count}` : says}</span>
       </span>
     </button>
   );
@@ -60,10 +62,17 @@ function howFar(days) {
   return days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
-/** @typedef {{ value: string, onChange: (day: string) => void }} WhenProps  `value`: "yyyy-MM-dd", or "" for no date */
+/**
+ * `value`: "yyyy-MM-dd", or "" for no date. `counts`: tasks already on each
+ * day. `noDate`: whether the task may be without one.
+ * @typedef {{ value: string, onChange: (day: string) => void, counts?: Record<string, number>, noDate?: boolean }} WhenProps
+ */
+
+/** "3 tasks", or nothing. @param {number | undefined} n */
+const busy = (n) => (n ? `${n} ${n === 1 ? "task" : "tasks"}` : "");
 
 /** The days these hills have, and whether the task is on one. @param {WhenProps} props */
-function daysAhead({ value, onChange }) {
+function daysAhead({ value, onChange, counts = {} }) {
   const today = new Date();
   const day = (/** @type {number} */ n) => addDays(today, n);
   return {
@@ -71,22 +80,22 @@ function daysAhead({ value, onChange }) {
     day,
     away: value ? daysFromToday(value, today) : null,
     /** @param {number} n */
-    place: (n) => ({ chosen: value === toDateStr(day(n)), onClick: () => onChange(toDateStr(day(n))) }),
+    place: (n) => ({ chosen: value === toDateStr(day(n)), onClick: () => onChange(toDateStr(day(n))), count: busy(counts[toDateStr(day(n))]) }),
   };
 }
 
 /**
  * A place small enough for a phone: a day of the week over its date.
- * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void } & import("react").RefAttributes<HTMLButtonElement>>}
+ * @type {import("react").ForwardRefExoticComponent<{ label: string, says: string, chosen: boolean, onClick?: () => void, count?: string } & import("react").RefAttributes<HTMLButtonElement>>}
  */
-const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick, ...rest }, ref) {
+const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick, count = "", ...rest }, ref) {
   return (
     <button
       ref={ref}
       type="button"
       onClick={onClick}
       aria-pressed={chosen}
-      className="relative flex h-11 min-w-0 items-center gap-2.5 rounded-xl px-1 text-left outline-none focus-visible:bg-ink-900/10 dark:focus-visible:bg-white/15"
+      className="relative flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl px-1 text-left outline-none focus-visible:bg-ink-900/10 dark:focus-visible:bg-white/15"
       {...rest}
     >
       <span className={cn("h-3.5 w-3.5 shrink-0 rounded-full border-2", chosen ? "border-sun-400 bg-sun-400" : "border-current opacity-80")} />
@@ -94,14 +103,15 @@ const SmallPlace = forwardRef(function SmallPlace({ label, says, chosen, onClick
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-medium leading-tight">{label}</span>
         <span className="block truncate text-xs leading-tight opacity-80">{says}</span>
+        {count && <span className="block truncate text-[11px] leading-tight opacity-80">{count}</span>}
       </span>
     </button>
   );
 });
 
 /** The same hills in the height of a phone's form. @param {WhenProps} props */
-export function WhenBand({ value, onChange }) {
-  const { today, day, away, place } = daysAhead({ value, onChange });
+export function WhenBand({ value, onChange, counts, noDate = true }) {
+  const { today, day, away, place } = daysAhead({ value, onChange, counts });
   const elsewhere = away !== null && !(away >= 0 && away <= 4);
   return (
     <div role="group" aria-label="When" data-testid="when-band" className="on-sky relative isolate overflow-hidden text-ink-900 dark:text-ink-100">
@@ -122,17 +132,21 @@ export function WhenBand({ value, onChange }) {
       </div>
       <div className="dark land land-5 relative px-4 pb-1.5 text-ink-100">
         <Ridge on={5} seed={13} width={420} height={24} trees={7} treeHeight={12} />
-        <SmallPlace label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <SmallPlace label="Today" says={format(today, "EEEE, MMM d")} {...place(0)} />
+          {noDate && <SmallPlace label="No date" says="Decide later" chosen={!value} onClick={() => onChange("")} />}
+        </div>
       </div>
     </div>
   );
 }
 
 /** @param {WhenProps} props */
-export default function WhenHills({ value, onChange }) {
-  const { today, day, away, place } = daysAhead({ value, onChange });
+export default function WhenHills({ value, onChange, counts, noDate = true }) {
+  const { today, day, away, place } = daysAhead({ value, onChange, counts });
+  const monday = daysFromToday(toDateStr(comingMonday(today)), today);
   // A day with no place of its own on these hills, such as a late task's.
-  const elsewhere = away !== null && !(away >= 0 && away <= 5) && away !== 7;
+  const elsewhere = away !== null && !(away >= 0 && away <= 5) && away !== monday;
 
   return (
     <div role="group" aria-label="When" data-testid="when-hills" className="on-sky relative isolate flex h-full flex-col justify-end overflow-hidden text-ink-900 dark:text-ink-100">
@@ -142,10 +156,11 @@ export default function WhenHills({ value, onChange }) {
       <div className="land land-0 relative px-4 pb-9 pt-1">
         <Ridge on={0} seed={31} width={420} height={54} />
         <div className="grid grid-cols-2 gap-x-1">
-          <Place label="Next week" says={format(day(7), "EEE, MMM d")} {...place(7)} />
+          <Place label="Next week" says={format(day(monday), "EEE, MMM d")} {...place(monday)} />
           <DatePopover value={value} onChange={(next) => next && onChange(next)} shortcuts={false}>
             <Place label="Another day" says={elsewhere ? `${format(fromDateStr(value), "EEE, MMM d")}, ${howFar(away)}` : "Pick from a month"} chosen={elsewhere} />
           </DatePopover>
+          {noDate && <Place label="No date" says="Decide later" chosen={!value} onClick={() => onChange("")} />}
         </div>
       </div>
       <div className="land land-1 relative px-4 pb-9 pt-1">

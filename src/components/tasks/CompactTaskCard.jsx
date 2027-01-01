@@ -6,7 +6,7 @@ import ClimbIt from "@/components/tasks/ClimbIt";
 import Flag, { FlaggedTitle } from "@/components/tasks/Flag";
 import { CalendarDays, Repeat } from "lucide-react";
 import { dayLabel, dayTimeLabel, lateLabel } from "@/lib/dates";
-import { DatePopover } from "@/components/tasks/TaskForm/parts";
+import RowDatePopover from "@/components/tasks/RowDatePopover";
 import { spacedTime } from "@/components/tasks/TaskForm/TimeInput";
 
 /** @typedef {import("@/types/tasks").TaskRecord} TaskRecord */
@@ -60,7 +60,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
   const dateText = dayLabel(task.due_date);
   const metaText = meta === "time" ? (task.task_time ? spacedTime(task.task_time) : "") : dateText;
 
-  const toggle = () => { if (task.status !== "done") setOptimisticDone(true); onToggleDone(task); };
+  const toggle = () => { if (task.status !== "done") setOptimisticDone((done) => !done); onToggleDone(task); };
   const dateButton = `Change the date of ${task.title}${dateText ? ` (${dateText})` : ""}`;
 
   if (standing) {
@@ -101,20 +101,20 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
           </button>
           {priority?.name && <span className="sr-only">{priority.name} priority</span>}
           <div className="flex min-h-5 items-center gap-1.5 text-[13px] leading-tight">
-            <DatePopover value={task.due_date || ""} onChange={(next) => { if (next) onUpdate?.(task, { due_date: next }); }} align="start">
+            <RowDatePopover value={task.due_date || ""} onChange={(next) => onUpdate?.(task, { due_date: next })} align="start">
               <button
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 aria-label={dateButton}
                 title="Change the date"
                 className={cn(
-                  "-mx-1 rounded px-1 py-0.5 tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/40",
+                  "-mx-1 whitespace-nowrap rounded px-1 py-0.5 tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/40",
                   late ? "font-medium text-red-600 dark:text-sun-300" : "text-ink-500 dark:text-ink-300"
                 )}
               >
                 {when || (task.due_date ? "Any time" : noDate)}
               </button>
-            </DatePopover>
+            </RowDatePopover>
             {isRecurring && (
               <span title="Repeats" className="shrink-0 text-ink-500 dark:text-ink-400"><Repeat className="h-3 w-3" /></span>
             )}
@@ -171,9 +171,9 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
           </span>
         )}
 
-        <DatePopover
+        <RowDatePopover
           value={task.due_date || ""}
-          onChange={(next) => { if (next) onUpdate?.(task, { due_date: next }); }}
+          onChange={(next) => onUpdate?.(task, { due_date: next })}
           align="end"
         >
           <button
@@ -191,7 +191,7 @@ const CompactTaskCard = forwardRef(function CompactTaskCard(
           >
             {metaText || <CalendarDays className="h-3.5 w-3.5 text-ink-300 group-hover/row:text-ink-500 dark:text-ink-600 dark:group-hover/row:text-ink-400" />}
           </button>
-        </DatePopover>
+        </RowDatePopover>
       </div>
     </motion.div>
   );

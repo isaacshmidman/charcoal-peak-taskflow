@@ -17,16 +17,16 @@ export function truncateToastTitle(title) {
 export function formatDeleteLabel({ scenario, title = "", count = 0 }) {
   const t = truncateToastTitle(title);
   switch (scenario) {
-    case "task_single": return `Task "${t}" was deleted`;
+    case "task_single": return `“${t}” deleted`;
     case "task_bulk": return `${count} tasks deleted`;
-    case "subtask_single": return `Subtask "${t}" was deleted`;
-    case "recurring_instance": return `Recurring instance of "${t}" deleted`;
-    case "recurring_series": return `Recurring series "${t}" deleted`;
-    case "restore_single": return `"${t}" restored`;
+    case "subtask_single": return `“${t}” deleted`;
+    case "recurring_instance": return `“${t}” deleted, this time only`;
+    case "recurring_series": return `“${t}” and its repeats deleted`;
+    case "restore_single": return `“${t}” restored`;
     case "restore_bulk": return `${count} tasks restored`;
-    case "permanent_single": return `"${t}" permanently deleted`;
-    case "permanent_bulk": return `${count} tasks permanently deleted`;
-    default: return t ? `"${t}" was deleted` : "Deleted";
+    case "permanent_single": return `“${t}” deleted for good`;
+    case "permanent_bulk": return `${count} tasks deleted for good`;
+    default: return t ? `“${t}” deleted` : "Deleted";
   }
 }
 

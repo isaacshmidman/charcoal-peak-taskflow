@@ -1,0 +1,174 @@
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import TaskForm from "./index";
+
+const priorities = [{ id: "p1", name: "Normal", order: 1 }];
+vi.mock("@/api/apiClient", () => ({
+  apiClient: {
+    entities: {
+      Priority: { list: async () => priorities },
+      SavedTag: { list: async () => [], create: async () => ({}) },
+    },
+    notifications: { getSettings: async () => ({ settings: { enabled: true } }) },
+    attachments: { list: async () => [], urlFor: () => "" },
+  },
+}));
+const toasts = vi.fn();
+vi.mock("@/components/tasks/DeleteToast", () => ({ showDeleteToast: (/** @type {any} */ t) => toasts(t) }));
+vi.mock("@/components/tasks/DeleteToast.jsx", () => ({ showDeleteToast: (/** @type {any} */ t) => toasts(t) }));
+const update = vi.fn();
+const createTask = vi.fn(async () => ({ id: "made" }));
+vi.mock("@/hooks/useOfflineMutation", () => ({
+  useOfflineMutation: () => ({ createTask: (/** @type {any} */ d) => createTask(d), updateTask: update, deleteTask: vi.fn(), completeRecurringTask: vi.fn() }),
+}));
+const asked = vi.fn();
+vi.mock("@/lib/task-window", () => ({ openTask: vi.fn(), openNewTask: (/** @type {any} */ d) => asked(d) }));
+
+const stored = { id: "t1", title: "Buy milk", status: "todo", due_date: "", task_time: "", priority_id: "p1", tags: [] };
+
+/** A page that closes and reopens the form, as the real ones do. */
+function Page({ task = null, onSubmit, draft = null, parts = [] }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        {!open && <button type="button" onClick={() => setOpen(true)}>again</button>}
+        <TaskForm open={open} onOpenChange={setOpen} task={open ? task : null} onSubmit={onSubmit} initialDraft={draft} existingSubtasks={parts} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+const title = () => /** @type {HTMLTextAreaElement} */ (screen.getByTestId("task-form-title"));
+const type = (/** @type {string} */ text) => fireEvent.change(title(), { target: { value: text, selectionStart: text.length } });
+const press = (/** @type {string} */ testid) => fireEvent.click(screen.getByTestId(testid));
+const wait = (ms = 500) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+beforeEach(() => { toasts.mockClear(); update.mockClear(); asked.mockClear(); createTask.mockClear(); });
+afterEach(() => vi.useRealTimers());
+
+describe("editing a task", () => {
+  it("saves a task that has no date, and says so", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "t1" }));
+    render(<Page task={stored} onSubmit={onSubmit} />);
+    expect(screen.queryByText("Saved")).toBeNull();
+    type("Buy oat milk");
+    await wait();
+    // Only what changed is written.
+    expect(onSubmit).toHaveBeenCalledWith({ title: "Buy oat milk" }, [], "t1");
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("Cancel puts back every field, and offers the changes back", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "t1" }));
+    render(<Page task={stored} onSubmit={onSubmit} />);
+    type("Buy oat milk");
+    await wait();
+    type("Buy goat milk"); // not yet saved when Cancel is pressed
+    press("task-form-cancel");
+    await wait();
+    expect(onSubmit.mock.calls.map((c) => c[0])).toEqual([{ title: "Buy oat milk" }, { title: "Buy milk" }]);
+    act(() => toasts.mock.calls[0][0].onUndo());
+    expect(update).toHaveBeenCalledWith("t1", { title: "Buy goat milk" });
+  });
+
+  it("Cancel before anything was saved writes nothing", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "t1" }));
+    render(<Page task={stored} onSubmit={onSubmit} />);
+    type("Buy oat milk");
+    press("task-form-cancel");
+    await wait();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("a new task", () => {
+  it("Create pressed too soon says what is missing and moves there", () => {
+    render(<Page onSubmit={vi.fn()} />);
+    press("task-form-submit");
+    expect(screen.getByRole("alert").textContent).toBe("Give it a name first.");
+    expect(document.activeElement).toBe(title());
+  });
+
+  it("closed with words in it, it can be brought back", async () => {
+    render(<Page onSubmit={vi.fn()} />);
+    type("Call mum");
+    press("task-form-cancel");
+    const toast = toasts.mock.calls[0][0];
+    expect(toast.label).toBe("Task not saved");
+    toast.action.run();
+    const seed = asked.mock.calls[0][0];
+    render(<Page onSubmit={vi.fn()} draft={seed} />);
+    await waitFor(() => expect(title().value).toBe("Call mum"));
+  });
+
+  it("offers the day in the words and takes it only when asked", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} />);
+    type("call mum tomorrow 5pm");
+    expect(screen.getByTestId("title-offer").textContent).toMatch(/at 5:00 PM$/);
+    expect(title().value).toBe("call mum tomorrow 5pm");
+    fireEvent.keyDown(title(), { key: "Tab" });
+    expect(title().value).toBe("call mum");
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: "call mum", task_time: "5:00PM", task_end_time: "6:00PM" });
+  });
+
+  it("Shift Enter creates it and leaves a fresh form with the same day and tags", async () => {
+    const onSubmit = vi.fn(async () => ({ id: "n1" }));
+    render(<Page onSubmit={onSubmit} draft={{ due_date: "2027-03-02", tags: ["home"] }} />);
+    type("Water plants");
+    fireEvent.keyDown(title(), { key: "Enter", shiftKey: true });
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(title().value).toBe("");
+    type("Feed cat");
+    press("task-form-submit");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({ title: "Feed cat", due_date: "2027-03-02", tags: ["home"] });
+  });
+
+  it("offers one task for each pasted line", async () => {
+    let n = 0;
+    const onSubmit = vi.fn(async () => ({ id: `n${(n += 1)}` }));
+    render(<Page onSubmit={onSubmit} />);
+    fireEvent.paste(title(), { clipboardData: { getData: () => "- one\n- two\n\n- three", files: [] } });
+    type("- one - two - three");
+    fireEvent.click(screen.getByRole("button", { name: "Make 3 tasks" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(3));
+    expect(onSubmit.mock.calls.map((c) => c[0].title)).toEqual(["one", "two", "three"]);
+  });
+
+  it("adds a pasted picture to Files", () => {
+    render(<Page onSubmit={vi.fn()} />);
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+    fireEvent.paste(title(), { clipboardData: { getData: () => "", files: [file] } });
+    expect(screen.getByText("shot.png")).toBeTruthy();
+  });
+});
+
+describe("a finished task", () => {
+  const done = { ...stored, status: "done", completed_at: "2026-03-05T12:00:00.000Z", due_date: "2026-03-05", created_date: "2026-03-01T12:00:00.000Z" };
+
+  it("shows its box ticked, when it was finished and when it was added", () => {
+    render(<Page task={done} onSubmit={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Mark not done" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/^Finished Mar 5/)).toBeTruthy();
+    expect(screen.getByText(/^Added Mar 1/)).toBeTruthy();
+  });
+
+  it("its copy starts open and dated today, with its parts", async () => {
+    render(<Page task={done} onSubmit={vi.fn()} parts={[{ id: "s", title: "Get bags", status: "done" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy task" }));
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(2));
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const [[copy], [part]] = /** @type {any} */ (createTask.mock.calls);
+    expect(copy).toMatchObject({ title: "Buy milk", status: "todo", completed_at: "", due_date: today });
+    expect(copy.id).toBeUndefined();
+    expect(part).toMatchObject({ title: "Get bags", status: "todo", parent_id: "made" });
+  });
+});

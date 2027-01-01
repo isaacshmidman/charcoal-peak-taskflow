@@ -7,8 +7,8 @@
  *
  * `grammar` subsets what each form honors: { tags, priority }.
  *
- * Titles are NOT read for dates, times or recurrence. That used to happen
- * and was removed deliberately — see titleTokens.js.
+ * Titles are NOT rewritten for dates, times or recurrence. That used to
+ * happen and was removed deliberately — see titleTokens.js.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { completedTokenAt } from "./titleTokens";

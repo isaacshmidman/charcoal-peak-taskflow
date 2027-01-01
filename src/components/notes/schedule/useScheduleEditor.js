@@ -8,8 +8,9 @@
  * Refusals come back as a sentence for the caller to show where the change
  * was made. Undo history is per note and lasts while the note is open.
  */
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useEffect } from "react";
 import { describeChange, setSlotText } from "@/lib/schedule";
+import { forgetUndos } from "@/lib/undo-history";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
 
 const HISTORY = 30;
@@ -38,6 +39,8 @@ export function useScheduleEditor(schedule, onChange) {
     put(previous.schedule);
     previous.alsoUndo?.();
   }, [put]);
+  // Once this note is left, its ways back have nothing to change.
+  useEffect(() => () => forgetUndos(undo), [undo]);
 
   /**
    * @param {(s: any) => { schedule?: any, error?: string }} change

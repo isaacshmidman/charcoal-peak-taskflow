@@ -70,7 +70,7 @@ export default function SubtaskForm({ open, onOpenChange, task, parentId, onSubm
 
   // Autosave is for EDITS only — creating writes nothing until the button,
   // so Cancel can promise no subtask was created. Mirrors TaskForm.
-  const { flush, reset } = useAutosave({ payload, valid: isValid && isEditMode, onSave: saveSubtask });
+  const { flush, reset, revert } = useAutosave({ payload, valid: isValid && isEditMode, onSave: saveSubtask });
 
   const initedRef = useRef(false);
   useEffect(() => {
@@ -129,11 +129,10 @@ export default function SubtaskForm({ open, onOpenChange, task, parentId, onSubm
         ) : null
       }
       footerEnd={
-        // Cancel in both modes, matching TaskForm. Creating, nothing has
-        // been written yet so it discards; editing, autosave has already
-        // persisted the fields, so it just closes.
+        // Cancel in both modes, matching TaskForm: "as it was". Creating,
+        // nothing has been written; editing, what autosave wrote is put back.
         <>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} data-testid="subtask-form-cancel">
+          <Button type="button" variant="ghost" onClick={() => { revert(); onOpenChange(false); }} data-testid="subtask-form-cancel">
             Cancel
           </Button>
           <Button type="button" disabled={!isValid} onClick={commitAndClose} data-testid="subtask-form-submit">

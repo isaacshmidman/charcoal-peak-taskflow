@@ -44,6 +44,11 @@
             var minutes = now.getHours() * 60 + now.getMinutes();
             dark = sun.always ? sun.always === "night" : minutes < sun.sunrise || minutes >= sun.sunset;
           }
+          // Text size and rows (src/lib/device-prefs.js), so words don't
+          // change size after the first paint.
+          var size = localStorage.getItem("pref:textSize");
+          if (size === "large" || size === "larger") document.documentElement.setAttribute("data-text-size", size);
+          if (localStorage.getItem("pref:rows") === "close") document.documentElement.setAttribute("data-rows", "close");
           if (dark) document.documentElement.classList.add("dark");
           var theme = document.querySelector('meta[name="theme-color"]');
           if (theme && (dark || earlier)) theme.setAttribute("content", earlier ? (dark ? "#131311" : "#fafaf7") : "#04111b");

@@ -26,6 +26,7 @@ import TimeInput from "@/components/tasks/TaskForm/TimeInput.jsx";
 import SettingsToggle from "@/components/settings/SettingsToggle";
 import { SettingRow, SettingsLink, SettingsSection, settingsHint } from "@/components/settings/parts";
 import { apiClient } from "@/api/apiClient";
+import { blockedSteps } from "@/lib/browser-help";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useIntegrationsConnected } from "@/hooks/useIntegrations";
 import {
@@ -167,6 +168,17 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
     onError: (err) => setStatusMessage(err?.message || "Couldn't block notifications on this device."),
   });
 
+  // A real reminder, sent the way the others are, to see that they arrive.
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      setStatusMessage("");
+      const result = await apiClient.notifications.sendTest();
+      if (!result?.sent) throw new Error("not sent");
+    },
+    onSuccess: () => setStatusMessage("Sent. If nothing shows within a minute, check that your device lets this browser show notifications, and that Focus or Do not disturb is off."),
+    onError: () => setStatusMessage("The test couldn't be sent. Check your connection, then turn notifications off and on again here."),
+  });
+
   const customParts = useMemo(
     () => offsetToCustomParts(draft.timedOffsetMinutes),
     [draft.timedOffsetMinutes]
@@ -231,13 +243,18 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
             </p>
           ) : permission === "denied" ? (
             <p className="px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
-              Notifications are blocked in this browser. Allow them in the browser's site settings to continue.
+              Notifications are blocked here. {blockedSteps()}
             </p>
           ) : (
             <SettingRow
               label="This device"
               hint={deviceSubscribed ? "Gets your reminders" : "Doesn't get reminders yet"}
             >
+              {deviceSubscribed && (
+                <Button type="button" variant="outline" size="sm" disabled={testMutation.isPending || offline} onClick={() => testMutation.mutate()}>
+                  Send me a test
+                </Button>
+              )}
               {deviceSubscribed ? (
                 <Button
                   type="button"
@@ -405,7 +422,7 @@ export default function NotificationsPanel({ onOpenAdvanced }) {
       )}
 
       {statusMessage && (
-        <p className={settingsHint}>{statusMessage}</p>
+        <p role="status" className={settingsHint}>{statusMessage}</p>
       )}
     </section>
   );

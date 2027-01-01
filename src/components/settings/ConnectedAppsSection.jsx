@@ -76,12 +76,13 @@ export function endedMessage(grant) {
   return `Zephyrly ended this connection on ${shortDate(grant.ended_at)} to be safe: a one-time sign-in code was used twice. Connect it again from ${name}.`;
 }
 
-function CopyButton({ text, label }) {
+function CopyButton({ text, label, onCopied }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopied?.(text);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard refused (e.g. not a secure context); the text is selectable.
@@ -107,11 +108,11 @@ function Mono({ children, testId }) {
 }
 
 /** A value to paste into Shortcuts, with its own copy button. */
-function Paste({ label, value, testId }) {
+function Paste({ label, value, testId, onCopied }) {
   return (
     <div className="flex items-start gap-2">
       <Mono testId={testId}>{value}</Mono>
-      <CopyButton text={value} label={`Copy ${label}`} />
+      <CopyButton text={value} label={`Copy ${label}`} onCopied={onCopied} />
     </div>
   );
 }
@@ -120,7 +121,7 @@ function Paste({ label, value, testId }) {
  * Siri can't use MCP: it runs Shortcuts, which call the plain HTTP tools
  * (/api/v1) and read out the answer's "spoken" sentence.
  */
-function SiriSteps({ created }) {
+function SiriSteps({ created, onCopied }) {
   const siri = siriSetup(created.mcp_url, created.token);
   const step = "text-xs leading-5 text-ink-600 dark:text-ink-300";
   return (
@@ -139,7 +140,7 @@ function SiriSteps({ created }) {
           <li>
             Open its options: Method <strong>POST</strong>; under Headers add <strong>Authorization</strong> with this value;
             Request Body <strong>JSON</strong>, left empty.
-            <Paste label="Authorization value" value={siri.authorization} testId="ai-siri-authorization" />
+            <Paste onCopied={onCopied} label="Authorization value" value={siri.authorization} testId="ai-siri-authorization" />
           </li>
           <li>
             Add <strong>Get Dictionary Value</strong>: the value for <strong>spoken</strong> in Contents of URL.
@@ -179,16 +180,24 @@ function SiriSteps({ created }) {
 }
 
 function NewToken({ created, onDone }) {
+  // Whether the token has left this page, by a Copy button or by hand.
+  const [kept, setKept] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const heed = (text) => { if (String(text).includes(created.token)) setKept(true); };
   const snippets = [...setupSnippets(created.mcp_url, created.token), { id: "siri", label: "Siri" }];
   const [app, setApp] = useState(snippets[0].id);
   const chosen = snippets.find((s) => s.id === app) || snippets[0];
   return (
-    <div className="space-y-4 rounded-lg bg-ink-50 px-3 py-3 dark:bg-night-high" data-testid="ai-new-token">
+    <div
+      className="space-y-4 rounded-lg bg-ink-50 px-3 py-3 dark:bg-night-high"
+      data-testid="ai-new-token"
+      onCopy={() => heed(window.getSelection?.()?.toString() || "")}
+    >
       <div className="space-y-1.5">
         <p className="text-sm font-medium text-ink-900 dark:text-ink-100">Copy this token now. It won't be shown again.</p>
         <div className="flex items-start gap-2">
           <Mono testId="ai-token-value">{created.token}</Mono>
-          <CopyButton text={created.token} label="Copy token" />
+          <CopyButton text={created.token} label="Copy token" onCopied={heed} />
         </div>
       </div>
       <div className="space-y-1.5">
@@ -219,20 +228,32 @@ function NewToken({ created, onDone }) {
           ))}
         </div>
         {chosen.id === "siri" ? (
-          <SiriSteps created={created} />
+          <SiriSteps created={created} onCopied={heed} />
         ) : (
           <>
             <p className="text-xs text-ink-600 dark:text-ink-300">{chosen.where}</p>
             <div className="flex items-start gap-2">
               <Mono testId="ai-setup-snippet">{chosen.text}</Mono>
-              <CopyButton text={chosen.text} label={`Copy ${chosen.label} setup`} />
+              <CopyButton text={chosen.text} label={`Copy ${chosen.label} setup`} onCopied={heed} />
             </div>
           </>
         )}
       </div>
-      <Button type="button" variant="outline" className="w-full" onClick={onDone}>
+      <Button type="button" variant="outline" className="w-full" onClick={() => (kept ? onDone() : setAsking(true))}>
         Done
       </Button>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Have you copied it?</AlertDialogTitle>
+            <AlertDialogDescription>It can't be shown again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Not yet</AlertDialogCancel>
+            <AlertDialogAction onClick={onDone}>Yes, done</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

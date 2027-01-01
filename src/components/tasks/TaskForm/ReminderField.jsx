@@ -57,7 +57,7 @@ export function reminderFits(value, isTimed) {
   return isTimed ? value.startsWith("before:") : value.startsWith("at:");
 }
 
-export default function ReminderField({ form, setForm }) {
+export default function ReminderField({ form, setForm, onTurnOn }) {
   const isTimed = parseTaskTime(form.task_time) != null;
   const value = form.reminder || "";
   const fits = reminderFits(value, isTimed);
@@ -72,6 +72,8 @@ export default function ReminderField({ form, setForm }) {
     queryFn: () => apiClient.notifications.getSettings(),
   });
   const settings = normalizeNotificationSettings(data?.settings || {}, { defaulted: !data?.settings });
+  // Only once the server has said so: not while it is still being asked.
+  const off = !!data && !settings.enabled;
 
   // Radix Select can't use "" as a value.
   const selected = !fits || !value ? "default" : value.startsWith("at:") ? "at" : value;
@@ -88,11 +90,24 @@ export default function ReminderField({ form, setForm }) {
     }));
   };
 
+  if (off && onTurnOn) {
+    return (
+      <Field label="Reminder" data-testid="task-form-reminder">
+        <div className="flex min-h-9 flex-wrap items-center gap-x-3">
+          <span className="text-sm text-ink-400 dark:text-ink-500">Off</span>
+          <button type="button" onClick={onTurnOn} className="text-sm font-medium text-ink-800 underline underline-offset-2 dark:text-ink-100">
+            Turn on reminders
+          </button>
+        </div>
+      </Field>
+    );
+  }
+
   return (
     <Field
       label="Reminder"
       data-testid="task-form-reminder"
-      hint={!settings.enabled ? "Notifications are off, so nothing will be sent. Turn them on in Settings." : null}
+      hint={off ? "Notifications are off, so nothing will be sent. Turn them on in Settings." : null}
     >
       <div className="flex items-center gap-2">
         <Select value={selected} onValueChange={choose}>

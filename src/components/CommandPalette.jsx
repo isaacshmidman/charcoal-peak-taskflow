@@ -3,16 +3,14 @@
  * @file ⌘K command palette — the deferred half of the keyboard-shortcut
  * system, built on the same event bus. One input: actions (emitted as
  * SHORTCUT_EVENTS the current page already subscribes to), navigation
- * (the same map the g-sequences use), and task search (fuzzy over the
- * live ["tasks"] cache — no network), and notes by title and words.
+ * (the same map the g-sequences use), and everything a person keeps: open
+ * and finished tasks, calendar events, tags, notes, and the sections of
+ * Settings. Whatever was typed can also be made into a new task or note.
  *
  * It looks like what it does: a lighthouse at night, its beam on whatever
  * is being looked for.
  *
- * Opening a task: pages own their TaskForm state, so the palette hands
- * off — on /Active it emits SHORTCUT_EVENTS.editTask; anywhere else it
- * navigates to /Active with sessionStorage.paletteOpenTask, which Active
- * consumes on mount. Avoids a global-dialog rework.
+ * A task opens over whatever page is open (lib/task-window.js).
  *
  * Recents: the last 8 executed command keys in localStorage. Task
  * selections are not recented (ids go stale).
@@ -20,25 +18,39 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, Circle, Dog, Flag as FlagIcon, House, LayoutGrid, ListTodo, Map as MapIcon, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, Sun, Tent, Trash2 } from "lucide-react";
+import { CalendarDays, CalendarRange, CheckCircle2, Circle, Dog, Flag as FlagIcon, Hash, House, LayoutGrid, ListTodo, Map as MapIcon, Mountain, MountainSnow, NotebookPen, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Sun, Tent, Trash2 } from "lucide-react";
+import { format } from "date-fns/format";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ClearButton } from "@/components/ui/clear-button";
 import { SHORTCUT_EVENTS, emitShortcut } from "@/lib/shortcuts";
-import { fuzzyFilter } from "@/lib/fuzzy";
-import { isGoToShown, isViewShown, placePath, readHiddenViews } from "@/lib/navigation";
-import { excludeExternalEvents } from "@/lib/task-filters";
+import { fuzzyFilter, fuzzyScore } from "@/lib/fuzzy";
+import { isGoToShown, isViewShown, placePath, readHiddenViews, tagsPath, tagsShown } from "@/lib/navigation";
+import { excludeExternalEvents, isExternalEvent } from "@/lib/task-filters";
+import { searchTasks } from "@/lib/search-tasks";
+import { settingsPath, SETTINGS_SECTIONS } from "@/lib/settings-sections";
+import { newNote, newTask } from "@/lib/new-thing";
+import { openNewTask, openTask } from "@/lib/task-window";
+import { useNavCounts } from "@/components/nav/useNav";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
+import { useTodayStart } from "@/hooks/useTodayStart";
+import { taskPagePath } from "@/hooks/useTagFilter";
+import { skyNow } from "@/hooks/useSky";
 import { apiClient } from "@/api/apiClient";
 import Flag from "@/components/tasks/Flag";
 import { Ridge, Stars } from "@/components/sky/Scene";
-import { askDog } from "@/lib/climb/fetch";
+import { askDog, findsFor, notToday } from "@/lib/climb/fetch";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { climbShown } from "@/lib/climb/shown";
 import { BOARD_PATH, CAMP_PATH, climbPath, RANGE_PATH, setOffPath, TODAY_PATH } from "@/lib/world/parts";
+import { onSearchEverything } from "@/lib/search-everything";
 import { dayLabel, lateLabel, toDateStr } from "@/lib/dates";
 import { skyVars } from "@/lib/sky";
 import { cn } from "@/lib/utils";
 
 const RECENTS_KEY = "commandPaletteRecents";
+/** Opened again within this long, the last words are still there, selected. */
+const WORDS_KEPT_MS = 2 * 60 * 1000;
 
 const NAV_COMMANDS = [
   { key: "nav:/Mountain", label: "Go to the mountain", icon: MountainSnow, path: "/Mountain" },
@@ -66,15 +78,23 @@ const ACTION_COMMANDS = [
     key: "action:new-task",
     label: "New task",
     icon: Plus,
-    routes: ["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Mountain"],
-    run: () => emitShortcut(SHORTCUT_EVENTS.newTask),
+    shown: () => true,
+    run: ({ path }) => newTask(path),
   },
   {
+    key: "action:new-note",
+    label: "New note",
+    icon: NotebookPen,
+    shown: () => isViewShown("/Notes"),
+    run: ({ navigate, path }) => newNote(navigate, path),
+  },
+  {
+    // With the climb off there is no dog to bring it: the first pick opens.
     key: "action:fetch",
-    label: "What next? Ask the dog",
+    label: "What next?",
     icon: Dog,
-    shown: climbShown,
-    run: askDog,
+    shown: () => true,
+    run: ({ pickNext }) => (climbShown() ? askDog() : pickNext()),
   },
   {
     key: "action:map",
@@ -82,13 +102,6 @@ const ACTION_COMMANDS = [
     icon: MapIcon,
     shown: () => true,
     run: unfoldMap,
-  },
-  {
-    key: "action:new-note",
-    label: "New note",
-    icon: NotebookPen,
-    routes: ["/Notes"],
-    run: () => emitShortcut(SHORTCUT_EVENTS.newTask), // Notes maps n/new to a note
   },
   {
     key: "action:search",
@@ -105,6 +118,39 @@ const ACTION_COMMANDS = [
     run: () => emitShortcut(SHORTCUT_EVENTS.calendarSync),
   },
 ];
+
+/**
+ * The sections of Settings that answer to what was typed, by name or by the
+ * plain words for what is in them.
+ */
+function settingsFor(query) {
+  if (query.length < 2) return [];
+  return SETTINGS_SECTIONS.map((section) => ({
+    section,
+    score: Math.max(...[section.label, ...section.words].map((words) => fuzzyScore(query, words))),
+  }))
+    // From the start of a word: "art" is not asking for "start page".
+    .filter((found) => found.score >= 70)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map(({ section }) => ({ key: `settings:${section.id}`, label: `Settings: ${section.label}`, icon: SlidersHorizontal, to: settingsPath(section.id) }));
+}
+
+/** "Fri, Dec 18", with the year when it isn't this one. */
+const dayFinished = (at) => {
+  const day = new Date(at);
+  if (Number.isNaN(day.getTime())) return "";
+  return format(day, day.getFullYear() === new Date().getFullYear() ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+};
+
+/** Coming events first, the nearest first; then the ones gone by, the latest first. */
+function byComing(today) {
+  return (a, b) => {
+    const [x, y] = [a.due_date || "", b.due_date || ""];
+    if ((x >= today) !== (y >= today)) return x >= today ? -1 : 1;
+    return x >= today ? x.localeCompare(y) : y.localeCompare(x);
+  };
+}
 
 function loadRecents() {
   try {
@@ -185,12 +231,25 @@ export default function CommandPalette({ open, onOpenChange }) {
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
+  // Asked for from a page whose own search found nothing: open with its words.
+  const asked = useRef("");
+  useEffect(() => onSearchEverything((words) => { asked.current = words; onOpenChange(true); }), [onOpenChange]);
+
+  const closedAt = useRef(0);
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 30);
+    if (!open) {
+      if (wasOpen.current) closedAt.current = Date.now();
+      wasOpen.current = false;
+      return;
     }
+    wasOpen.current = true;
+    if (asked.current) setQuery(asked.current);
+    else if (Date.now() - closedAt.current > WORDS_KEPT_MS) setQuery("");
+    asked.current = "";
+    setActiveIndex(0);
+    // Selected, so typing replaces what was there.
+    setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 30);
   }, [open]);
 
   const path = location.pathname;
@@ -200,6 +259,28 @@ export default function CommandPalette({ open, onOpenChange }) {
     queryFn: () => apiClient.entities.Note.list("-updated_date", 500),
     enabled: open && notesShown,
   });
+  const { data: allTasks } = useQuery({
+    queryKey: ["tasks"],
+    queryFn: () => apiClient.entities.Task.list("-created_date", 5000),
+    enabled: open,
+  });
+  const { tags } = useNavCounts();
+  const { hidden: hiddenCalendars } = useCalendarOrderState();
+  const todayStart = useTodayStart();
+
+  /** What the dog would have brought, opened straight away. */
+  const pickNext = () => {
+    const [first] = findsFor({
+      tasks: excludeExternalEvents(queryClient.getQueryData(["tasks"]) || []),
+      priorities: queryClient.getQueryData(["priorities"]) || [],
+      hiddenCalendars,
+      todayStart,
+      minutes: skyNow().real,
+      skip: notToday(toDateStr(todayStart)),
+    });
+    if (first) openTask(first.task.id);
+    else showDeleteToast({ label: "Nothing left to pick. You're all done." });
+  };
 
   const sections = useMemo(() => {
     const actionsHere = ACTION_COMMANDS.filter((a) => (a.routes ? a.routes.includes(path) : a.shown()));
@@ -220,16 +301,36 @@ export default function CommandPalette({ open, onOpenChange }) {
       ].filter(Boolean);
     }
 
-    const commandMatches = fuzzyFilter(q, [...actionsHere, ...goTo], (c) => c.label, 6);
-    const tasks = excludeExternalEvents(queryClient.getQueryData(["tasks"]) || []).filter(
-      (t) => !t.parent_id && t.status !== "done"
-    );
-    const taskMatches = fuzzyFilter(q, tasks, (t) => t.title || "", 8).map((t) => ({
-      key: `task:${t.id}`,
-      label: t.title,
-      icon: Circle,
-      task: t,
+    const records = allTasks || [];
+    const tasks = excludeExternalEvents(records);
+    const asTask = (task) => ({ key: `task:${task.id}`, label: task.title, icon: Circle, task });
+    const stillOpen = tasks.filter((t) => !t.parent_id && t.status !== "done");
+    // Titles first, then what is found in their words, tags and parts.
+    const byTitle = fuzzyFilter(q, stillOpen, (t) => t.title || "", 8);
+    const within = searchTasks(tasks, q).filter((t) => stillOpen.includes(t) && !byTitle.includes(t));
+    const taskMatches = [...byTitle, ...within].slice(0, 8).map(asTask);
+    const finished = tasks
+      .filter((t) => !t.parent_id && t.status === "done")
+      .sort((a, b) => String(b.completed_at || "").localeCompare(String(a.completed_at || "")));
+    const finishedMatches = fuzzyFilter(q, finished, (t) => t.title || "", 5).map((task) => ({
+      ...asTask(task),
+      icon: CheckCircle2,
+      note_end: task.completed_at ? `Done ${dayFinished(task.completed_at)}` : "Done",
     }));
+    const events = records.filter(isExternalEvent);
+    const eventMatches = fuzzyFilter(q, events, (t) => t.title || "", events.length)
+      .sort(byComing(toDateStr(new Date())))
+      .slice(0, 5)
+      .map((event) => ({
+        key: `event:${event.id}`,
+        label: event.title,
+        icon: CalendarRange,
+        note_end: dayLabel(event.due_date),
+        to: event.due_date ? `/Calendar?date=${event.due_date}&view=day` : "/Calendar",
+      }));
+    const tagMatches = tagsShown()
+      ? fuzzyFilter(q.replace(/^#/, ""), tags, (t) => t.tag, 5).map(({ tag }) => ({ key: `tag:${tag}`, label: tag, icon: Hash, to: taskPagePath(tagsPath(), tag) }))
+      : [];
     const noteMatches = fuzzyFilter(q, notesShown ? notes || [] : [], (n) => `${n.title || ""} ${n.content_text || ""}`, 5).map((n) => ({
       key: `note:${n.id}`,
       label: n.title || "Untitled",
@@ -237,12 +338,24 @@ export default function CommandPalette({ open, onOpenChange }) {
       note: n,
       says: around(n, q),
     }));
-    return [
-      taskMatches.length && { title: "Tasks", items: taskMatches },
-      noteMatches.length && { title: "Notes", items: noteMatches },
-      commandMatches.length && { title: "Do or go", items: commandMatches },
+    const settingsMatches = settingsFor(q);
+    const commandMatches = fuzzyFilter(q, [...actionsHere, ...goTo], (c) => c.label, 6);
+    // Always last: whatever was typed can be kept.
+    const make = [
+      { key: "make:task", label: `New task “${q}”`, icon: Plus, run: () => openNewTask({ title: q }) },
+      notesShown && { key: "make:note", label: `New note “${q}”`, icon: NotebookPen, run: () => newNote(navigate, path, q) },
     ].filter(Boolean);
-  }, [query, path, queryClient, open, notes, notesShown]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [
+      { title: "Tasks", items: taskMatches },
+      { title: "Finished", items: finishedMatches },
+      { title: "Events", items: eventMatches },
+      { title: "Tags", items: tagMatches },
+      { title: "Notes", items: noteMatches },
+      { title: "Settings", items: settingsMatches },
+      { title: "Do or go", items: commandMatches },
+      { title: "Make", items: make },
+    ].filter((section) => section.items.length);
+  }, [query, path, open, notes, notesShown, allTasks, tags]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const clampedIndex = Math.min(activeIndex, Math.max(flat.length - 1, 0));
@@ -257,16 +370,19 @@ export default function CommandPalette({ open, onOpenChange }) {
     onOpenChange(false);
     if (!command) return;
     if (command.task) {
-      if (path === "/Active") {
-        emitShortcut(SHORTCUT_EVENTS.editTask, { id: command.task.id });
-      } else {
-        sessionStorage.setItem("paletteOpenTask", command.task.id);
-        navigate("/Active");
-      }
+      openTask(command.task.id);
       return;
     }
     if (command.note) {
       navigate(`/Notes?note=${encodeURIComponent(command.note.id)}`);
+      return;
+    }
+    if (command.to) {
+      navigate(command.to);
+      return;
+    }
+    if (command.key.startsWith("make:")) {
+      command.run();
       return;
     }
     pushRecent(command.key);
@@ -277,7 +393,7 @@ export default function CommandPalette({ open, onOpenChange }) {
     }
     // Defer action events one tick so the dialog's close (and its focus
     // restoration) never races the handler opening another dialog.
-    setTimeout(() => command.run?.(), 50);
+    setTimeout(() => command.run?.({ navigate, path, pickNext }), 50);
   };
 
   const today = toDateStr(new Date());
@@ -342,10 +458,7 @@ export default function CommandPalette({ open, onOpenChange }) {
             </DialogClose>
           </div>
           <div ref={listRef} className="-mx-3 min-h-0 overflow-y-auto pt-3 [scrollbar-width:thin] sm:-mx-4">
-            {flat.length === 0 ? (
-              <p className="px-4 py-6 text-[17px] text-ink-200">Nothing out there matches.</p>
-            ) : (
-              sections.map((section) => (
+            {sections.map((section) => (
                 <div key={section.title} className="pb-2">
                   <p className="px-3 pb-1 pt-2 text-[15px] font-medium text-ink-300 sm:px-4">{section.title}</p>
                   {section.items.map((command) => {
@@ -373,14 +486,18 @@ export default function CommandPalette({ open, onOpenChange }) {
                           {command.says && <span className="opacity-75">, “<Found text={command.says} query={query.trim()} />”</span>}
                           {command.task && <Flag priority={priorityOf(command.task)} className="ml-1.5" />}
                         </span>
-                        {due && <span className={cn("ml-auto shrink-0 text-sm", !on && (late ? "text-sun-300" : "text-ink-300"))}>{late ? lateLabel(due) : dayLabel(due)}</span>}
+                        {command.note_end && <span className={cn("ml-auto shrink-0 text-sm", !on && "text-ink-300")}>{command.note_end}</span>}
+                        {due && !command.note_end && <span className={cn("ml-auto shrink-0 text-sm", !on && (late ? "text-sun-300" : "text-ink-300"))}>{late ? lateLabel(due) : dayLabel(due)}</span>}
                       </button>
                     );
                   })}
                 </div>
-              ))
-            )}
+            ))}
           </div>
+          {/* Where there is a keyboard to do it with. */}
+          <p className="mt-auto hidden shrink-0 pt-3 text-center text-[13px] text-ink-300 [@media(hover:hover)_and_(pointer:fine)]:block" data-testid="palette-keys">
+            ↑↓ to move, Enter to open, Esc to close
+          </p>
         </div>
       </DialogContent>
     </Dialog>

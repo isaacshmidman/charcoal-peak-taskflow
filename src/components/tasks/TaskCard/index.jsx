@@ -4,19 +4,26 @@
  * button, date popover, recurrence badge, edit/delete. Two children
  * sub-components: TagsRow (desktop tag chips) and SubtaskList
  * (expandable subtask checklist with its own state).
+ *
+ * A press anywhere that isn't a control opens the task. On a touch screen a
+ * swipe right finishes and left deletes; with a mouse there is a Delete
+ * button. `onChoose` lets the row be picked along with others: Shift-press,
+ * a hold on a phone, or Shift+X with the keyboard (lib/row-keys.js).
  */
 import React, { forwardRef, useEffect, useRef, useState } from "react";
 import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
 import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AlignLeft, Calendar, Paperclip, Repeat, Trash2 } from "lucide-react";
+import { AlignLeft, Calendar, Check, Paperclip, Repeat, Trash2 } from "lucide-react";
+import RowDatePopover from "@/components/tasks/RowDatePopover";
+import { useHold } from "@/hooks/useHold";
+import { usePref } from "@/lib/device-prefs";
+import { CHOOSE_EVENT } from "@/lib/row-keys";
 import { cn } from "@/lib/utils";
 import ClimbIt from "@/components/tasks/ClimbIt";
 import Flag from "@/components/tasks/Flag";
-import { dayTimeLabel, fromDateStr, lateLabel, toDateStr } from "@/lib/dates";
+import { Found } from "@/components/search/Found";
+import { dayTimeLabel, lateLabel } from "@/lib/dates";
 import TagsRow from "./TagsRow.jsx";
 import SubtaskList from "./SubtaskList.jsx";
 import TrailLine, { swayAt } from "./TrailLine.jsx";
@@ -61,23 +68,15 @@ const TaskCard = forwardRef(function TaskCard({
   onUpdate, onEditSubtask, onReorderSubtasks,
   // On a page of finished tasks, being finished is not worth striking out.
   settled = false,
+  // There the date is the day it was finished: { label, title }.
+  finished,
   // Its place on the path, in a list that is one (TrailLine.jsx).
   trail,
+  onAddPart, onChoose, choosing = false, chosen = false,
 }, ref) {
-  const [dateOpen, setDateOpen] = useState(false);
+  const close = usePref("rows") === "close";
   const [optimisticDone, setOptimisticDone] = useState(false);
   const [optimisticUndone, setOptimisticUndone] = useState(false);
-  // Swipe-to-delete lives in useSwipeToDelete so the note rows use the
-  // very same gesture — direction lock, thresholds and all — rather than
-  // a second copy of it.
-  const {
-    ref: cardRef,
-    swipeX,
-    swiping,
-    willDelete,
-    didSwipeRef: didSwipe,
-  } = useSwipeToDelete({ onDelete: () => onDelete(task) });
-
   // Reset optimistic state whenever the server/cache status changes
   useEffect(() => {
     setOptimisticDone(false);
@@ -88,10 +87,52 @@ const TaskCard = forwardRef(function TaskCard({
   const priority = priorities.find((p) => p.id === task.priority_id);
   const preview = descriptionPreview(task.description);
 
+  // A second press within a ticked row's beat takes the tick back.
   const handleToggle = () => {
-    if (task.status !== "done") setOptimisticDone(true);
-    else setOptimisticUndone(true);
+    if (task.status !== "done") setOptimisticDone((was) => !was);
+    else setOptimisticUndone((was) => !was);
     onToggleDone(task);
+  };
+
+  // Swipe-to-delete lives in useSwipeToDelete so the note rows use the
+  // very same gesture — direction lock, thresholds and all — rather than
+  // a second copy of it.
+  const {
+    ref: cardRef,
+    swipeX,
+    swiping,
+    willDelete,
+    didSwipeRef: didSwipe,
+  } = useSwipeToDelete({ onDelete: () => onDelete(task), onRight: () => { if (!isDone) handleToggle(); }, mouse: false, enabled: !choosing });
+
+  const hold = useHold(onChoose && !choosing ? () => { if (!didSwipe.current) onChoose(task); } : null);
+
+  // Shift+X on the focused row (lib/row-keys.js).
+  const chooseRef = useRef(null);
+  chooseRef.current = onChoose ? () => onChoose(task) : null;
+  useEffect(() => {
+    const el = cardRef.current;
+    const heard = () => chooseRef.current?.();
+    el?.addEventListener(CHOOSE_EVENT, heard);
+    return () => el?.removeEventListener(CHOOSE_EVENT, heard);
+  }, [cardRef]);
+
+  // Choosing, any press on the row picks it; so does a Shift-press at any time.
+  const pickInstead = (e) => {
+    // Pop-ups are not inside the row, though their presses pass through here.
+    if (!e.currentTarget.contains(e.target)) return;
+    // The press that ends a hold has already had its say.
+    const held = hold.swallow();
+    if (!held && !(onChoose && (choosing || e.shiftKey))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!held) onChoose(task);
+  };
+
+  const openFromRow = (e) => {
+    if (!e.currentTarget.contains(e.target) || didSwipe.current) return;
+    if (e.target.closest("button, a, input, textarea, select, label")) return;
+    onEdit(task);
   };
 
   const recurrenceLabel = buildRecurrenceShortLabel(task);
@@ -125,31 +166,45 @@ const TaskCard = forwardRef(function TaskCard({
       data-testid={`task-card-${task.id}`}
       data-task-title={task.title || ""}
     >
-      {/* Swipe delete background */}
-      {swiping && Math.abs(swipeX) > 20 && (() => {
-        return (
-          <div className={cn(
+      {/* What letting go will do, seen behind the row as it is pulled. */}
+      {swiping && Math.abs(swipeX) > 20 && (swipeX < 0 || !isDone) && (
+        <div
+          data-testid={swipeX > 0 ? "swipe-done" : "swipe-delete"}
+          className={cn(
             "absolute inset-0 flex items-center px-5 pointer-events-none z-0 transition-colors duration-100",
-            willDelete ? "bg-red-500" : "bg-red-100 dark:bg-night-danger",
-            swipeX > 0 ? "justify-start" : "justify-end"
-          )}>
-            <Trash2 className={cn("w-5 h-5 transition-colors duration-100", willDelete ? "text-white" : "text-red-400")} />
-          </div>
-        );
-      })()}
+            swipeX > 0
+              ? cn("justify-start", willDelete ? "bg-sun-400 text-ink-900" : "bg-sun-100 text-sun-700 dark:bg-night-high dark:text-sun-300")
+              : cn("justify-end", willDelete ? "bg-red-500 text-white" : "bg-red-100 text-red-400 dark:bg-night-danger")
+          )}
+        >
+          {swipeX > 0 ? <Check className="w-5 h-5" strokeWidth={3} /> : <Trash2 className="w-5 h-5" />}
+        </div>
+      )}
       <div
         ref={cardRef}
         className={cn(
           // A row in a .ds-list: the list draws the frame and the dividers.
-          "group bg-surface-card transition-colors hover:bg-ink-50 dark:hover:bg-night-raised flex overflow-hidden relative z-10 select-none",
-          isDone && !settled && "opacity-60",
-          swiping ? "cursor-grabbing" : "cursor-grab"
+          "group bg-surface-card transition-colors hover:bg-ink-50 dark:hover:bg-night-raised flex overflow-hidden relative z-10 select-none cursor-pointer",
+          "[&:has([data-row-title]:focus-visible)]:ring-2 [&:has([data-row-title]:focus-visible)]:ring-inset [&:has([data-row-title]:focus-visible)]:ring-ring",
+          chosen && "!bg-selected",
+          isDone && !settled && "opacity-60"
         )}
         style={swiping ? { transform: `translateX(${swipeX}px)`, transition: "none" } : { transform: "translateX(0)", transition: "transform 0.2s ease" }}
+        data-row-id={task.id}
+        data-chosen={chosen || undefined}
+        onClickCapture={pickInstead}
+        onClick={openFromRow}
+        onMouseDown={(e) => { if (e.shiftKey && onChoose) e.preventDefault(); }}
+        {...hold.handlers}
       >
         {trail !== undefined && <TrailLine index={trail} />}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 px-1 py-2 [.land_&]:px-0 sm:py-1.5">
+          <div className={cn(
+            "flex items-center gap-3 px-1 [.land_&]:px-0",
+            close ? "py-0.5" : "py-2 sm:py-1.5",
+            // Room beside the box for a finger. Not on the path, which is drawn to the box.
+            trail === undefined && "[@media(pointer:coarse)]:!pl-2.5"
+          )}>
             {/* Completion button — the origin of the DS ink-fill Checkbox,
                 now rendered through it. onClick's stopPropagation +
                 preventDefault run BEFORE the toggle (swipe-row hygiene,
@@ -161,6 +216,8 @@ const TaskCard = forwardRef(function TaskCard({
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
               onCheckedChange={handleToggle}
               data-testid={`task-toggle-${task.id}`}
+              data-row-check
+              aria-label={isDone ? `Mark ${task.title} not done` : `Mark ${task.title} done`}
               {...(trail !== undefined && {
                 // The titles keep to one line down the page; only the boxes wander.
                 className: cn("max-lg:ml-[var(--sway)] max-lg:mr-[calc(16px-var(--sway))]", !(isDone && !optimisticUndone) && "max-lg:bg-surface-card"),
@@ -168,17 +225,24 @@ const TaskCard = forwardRef(function TaskCard({
               })}
             />
 
-            {/* Title — clickable to edit */}
-            <div
-              className="flex flex-1 min-w-0 cursor-pointer items-center gap-2 py-1"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); if (didSwipe.current) return; onEdit(task); }}
-            >
+            {/* Title: a button, so the keyboard can open the task too. */}
+            <div className={cn("flex flex-1 min-w-0 items-center gap-2", close ? "py-0.5" : "py-1")}>
               <h3 className={cn(
-                "text-[16px] sm:text-[15px] font-medium truncate text-ink-900 dark:text-ink-100 [.land_&]:text-[17px]",
+                "min-w-0 text-[16px] sm:text-[15px] font-medium text-ink-900 dark:text-ink-100 [.land_&]:text-[17px]",
                 isDone && !settled && "line-through opacity-50"
               )}>
-                {task.title}
+                <button
+                  type="button"
+                  data-row-title
+                  title={task.title}
+                  aria-label={`${choosing ? "Choose" : "Edit"} ${task.title}`}
+                  aria-pressed={choosing ? chosen : undefined}
+                  onClick={(e) => { e.stopPropagation(); if (didSwipe.current) return; onEdit(task); }}
+                  // Two lines on a phone, one from there up; the whole of it on hover.
+                  className="line-clamp-2 max-w-full rounded text-left outline-none [overflow-wrap:anywhere] sm:line-clamp-1"
+                >
+                  <Found text={task.title || ""} />
+                </button>
               </h3>
               <Flag priority={priority} className={isDone && !settled ? "opacity-50" : undefined} />
             </div>
@@ -224,51 +288,42 @@ const TaskCard = forwardRef(function TaskCard({
               )}
 
               {/* Due date — inline popover */}
-              <Popover open={dateOpen} onOpenChange={setDateOpen}>
-                <PopoverTrigger asChild>
-                  {task.due_date ? (
-                    <button
-                      onClick={(e) => e.stopPropagation()}
-                      className={cn(
-                        "text-xs tabular-nums flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors hover:bg-selected",
-                        isOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300" : "text-ink-500 dark:text-ink-400"
-                      )}
-                    >
-                      {isOverdue ? lateLabel(task.due_date) : dateDisplay}
-                    </button>
-                  ) : (
-                    <button aria-label="Set a date"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-xs text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-300 hover:bg-selected px-1.5 py-0.5 rounded-md transition-colors"
-                    >
-                      <Calendar className="w-3 h-3" />
-                    </button>
-                  )}
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end" onClick={(e) => e.stopPropagation()}>
-                  <CalendarPicker
-                    mode="single"
-                    selected={task.due_date ? fromDateStr(task.due_date) : undefined}
-                    onSelect={(date) => {
-                      onUpdate && onUpdate(task, { due_date: date ? toDateStr(date) : "" });
-                      setDateOpen(false);
-                    }}
-                    showOutsideDays fixedWeeks
-                  />
-                  {task.due_date && (
-                    <div className="p-2 border-t">
-                      <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => {
-                        onUpdate && onUpdate(task, { due_date: "" });
-                        setDateOpen(false);
-                      }}>
-                        Clear date
-                      </Button>
-                    </div>
-                  )}
-                </PopoverContent>
-              </Popover>
+              {finished ? (
+                <span className="px-1.5 py-0.5 text-xs tabular-nums text-ink-500 dark:text-ink-400" title={finished.title}>{finished.label}</span>
+              ) : <RowDatePopover value={task.due_date || ""} onChange={(next) => onUpdate?.(task, { due_date: next })}>
+                {task.due_date ? (
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    className={cn(
+                      "text-xs tabular-nums flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors hover:bg-selected",
+                      isOverdue ? "font-medium text-red-600 dark:text-red-400 [.land.dark_&]:text-sun-300" : "text-ink-500 dark:text-ink-400"
+                    )}
+                  >
+                    {isOverdue ? lateLabel(task.due_date) : dateDisplay}
+                  </button>
+                ) : (
+                  <button type="button" aria-label="Set a date"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs text-ink-300 dark:text-ink-600 hover:text-ink-500 dark:hover:text-ink-300 hover:bg-selected px-1.5 py-0.5 rounded-md transition-colors"
+                  >
+                    <Calendar className="w-3 h-3" />
+                  </button>
+                )}
+              </RowDatePopover>}
 
-
+              {/* A finger swipes; a pointer or the keyboard has this. */}
+              {onDelete && (
+                <button
+                  type="button"
+                  aria-label={`Delete ${task.title}`}
+                  title="Delete"
+                  onClick={(e) => { e.stopPropagation(); onDelete(task); }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 opacity-0 transition-opacity hover:bg-selected hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-ink-300 dark:hover:text-red-300 [@media(hover:none)]:hidden"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -283,6 +338,7 @@ const TaskCard = forwardRef(function TaskCard({
             onDelete={onDelete}
             onReorderSubtasks={onReorderSubtasks}
             onAddSubtask={onAddSubtask}
+            onAddPart={onAddPart}
           />
         </div>
       </div>

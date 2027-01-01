@@ -13,11 +13,15 @@
  *   - a mouse drag that became a scroll.
  * Touch scrolls never produce a click at all.
  *
+ * With `onDraw` as well, a mouse or pen dragged down empty hours draws a
+ * stretch of time (`drawn`), which letting go hands over and Escape drops.
+ * A finger does not: there a drag scrolls.
+ *
  * With a mouse, hovering shows where the task would go ("+ 9:15 AM"). Not
  * on touch: there's no hover, and a stale ghost left behind by a tap would
  * be noise.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Grid resolution for clicks: times snap down to the quarter hour. */
 export const SLOT_MINUTES = 15;
@@ -81,27 +85,61 @@ const startsOnSomethingClickable = (target) =>
  * 24-hour grid and `onCreate` gets the minutes after midnight under the
  * click; without, it's an all-day area and `onCreate` gets null.
  *
- * @param {{ onCreate?: (minutes: number | null) => void, hourHeight?: number }} options
+ * @param {{ onCreate?: (minutes: number | null) => void, onDraw?: (start: number, end: number) => void, hourHeight?: number }} options
  */
-export function useEmptySlotClick({ onCreate, hourHeight }) {
+export function useEmptySlotClick({ onCreate, onDraw, hourHeight }) {
   /** @type {import("react").MutableRefObject<{ x: number, y: number } | null>} */
   const pressRef = useRef(null);
   const [hoverMinutes, setHoverMinutes] = useState(/** @type {number | null} */ (null));
+
+  /** @type {import("react").MutableRefObject<{ from: number, y: number, range: { start: number, end: number } | null } | null>} */
+  const drawRef = useRef(null);
+  const [drawn, setDrawn] = useState(/** @type {{ start: number, end: number } | null} */ (null));
+  const stopDrawing = () => {
+    drawRef.current = null;
+    setDrawn(null);
+  };
+  const drawing = drawn != null;
+  useEffect(() => {
+    if (!drawing) return undefined;
+    /** @param {KeyboardEvent} e */
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      stopDrawing();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [drawing]);
 
   /** @param {{ clientY: number, currentTarget: Element }} e */
   const minutesAt = (e) =>
     hourHeight ? minutesAtOffset(e.clientY - e.currentTarget.getBoundingClientRect().top, hourHeight) : null;
 
-  if (!onCreate) return { handlers: {}, hoverMinutes: null };
+  if (!onCreate) return { handlers: {}, hoverMinutes: null, drawn: null };
 
   return {
     hoverMinutes,
+    drawn,
     handlers: {
       /** @param {import("react").PointerEvent<Element>} e */
       onPointerDown(e) {
         pressRef.current =
           e.button === 0 && !startsOnSomethingClickable(e.target) ? { x: e.clientX, y: e.clientY } : null;
+        drawRef.current =
+          onDraw && hourHeight && pressRef.current && e.pointerType !== "touch"
+            ? { from: /** @type {number} */ (minutesAt(e)), y: e.clientY, range: null }
+            : null;
       },
+      onPointerUp() {
+        const range = drawRef.current?.range;
+        stopDrawing();
+        if (!range) return;
+        // The click that follows belongs to the drawing.
+        pressRef.current = null;
+        onDraw?.(range.start, range.end);
+      },
+      onPointerCancel: stopDrawing,
       /** @param {import("react").MouseEvent<Element>} e */
       onClick(e) {
         const press = pressRef.current;
@@ -114,6 +152,15 @@ export function useEmptySlotClick({ onCreate, hourHeight }) {
       /** @param {import("react").PointerEvent<Element>} e */
       onPointerMove(e) {
         if (!hourHeight) return;
+        const draw = drawRef.current;
+        if (draw && e.buttons & 1 && (draw.range || Math.abs(e.clientY - draw.y) > MAX_CLICK_TRAVEL_PX)) {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          const to = /** @type {number} */ (minutesAt(e));
+          draw.range = { start: Math.min(draw.from, to), end: Math.min(24 * 60 - 1, Math.max(draw.from, to) + SLOT_MINUTES) };
+          setDrawn(draw.range);
+          setHoverMinutes(null);
+          return;
+        }
         const show = e.pointerType === "mouse" && e.buttons === 0 && !startsOnSomethingClickable(e.target);
         const next = show ? minutesAt(e) : null;
         setHoverMinutes((current) => (current === next ? current : next));

@@ -2,6 +2,16 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useIntegrations } from "@/hooks/useIntegrations";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Loader2, AlertTriangle } from "lucide-react";
@@ -159,6 +169,7 @@ export default function IntegrationsPanel() {
     settingDefault,
   } = useIntegrations();
   const [pendingDisconnectId, setPendingDisconnectId] = useState(null);
+  const [asking, setAsking] = useState(/** @type {any} */ (null));
   const [configuring, setConfiguring] = useState(/** @type {any} */ (null));
   const [showAppleConnect, setShowAppleConnect] = useState(false);
   const location = useLocation();
@@ -189,7 +200,6 @@ export default function IntegrationsPanel() {
   };
 
   const handleDisconnect = async (id) => {
-    if (!window.confirm("Disconnect this calendar? Imported calendar events will be removed from Zephyrly. Zephyrly tasks will remain.")) return;
     setPendingDisconnectId(id);
     try {
       await disconnect(id);
@@ -197,6 +207,7 @@ export default function IntegrationsPanel() {
       setPendingDisconnectId(null);
     }
   };
+  const askToDisconnect = (id) => setAsking(integrations.find((i) => i.id === id) || null);
 
   return (
     <SettingsSection
@@ -234,7 +245,7 @@ export default function IntegrationsPanel() {
               onConfigure={setConfiguring}
               onReconnect={handleConnect}
               canReconnect={!isBasic}
-              onDisconnect={handleDisconnect}
+              onDisconnect={askToDisconnect}
               isDisconnecting={disconnecting && pendingDisconnectId === googleRow.id}
               showDefaultControl={showDefaultControl}
               onMakeDefault={setDefault}
@@ -255,7 +266,7 @@ export default function IntegrationsPanel() {
               onConfigure={setConfiguring}
               onReconnect={handleConnect}
               canReconnect={!isBasic}
-              onDisconnect={handleDisconnect}
+              onDisconnect={askToDisconnect}
               isDisconnecting={disconnecting && pendingDisconnectId === appleRow.id}
               showDefaultControl={showDefaultControl}
               onMakeDefault={setDefault}
@@ -273,6 +284,20 @@ export default function IntegrationsPanel() {
         </div>
       )}
       </div>
+      <AlertDialog open={!!asking} onOpenChange={(open) => { if (!open) setAsking(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect {asking ? providerLabel(asking.provider) : ""}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Events from this calendar leave Zephyrly. Your Zephyrly tasks stay, and nothing is deleted from the calendar itself.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleDisconnect(asking.id)}>Disconnect</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <ConfigureCalendarsModal
         open={!!configuring}
         onOpenChange={(open) => { if (!open) setConfiguring(null); }}

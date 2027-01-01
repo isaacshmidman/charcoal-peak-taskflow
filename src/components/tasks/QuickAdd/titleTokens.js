@@ -7,8 +7,8 @@
  * Natural-language scheduling — "thursday at 7pm", "tomorrow", "every
  * monday" — used to be parsed out of titles too, and was removed on
  * purpose: a title that happened to mention a day or a time silently
- * rescheduled its task. Dates, times and recurrence are set with their own
- * controls and nowhere else. Do not reintroduce them here.
+ * rescheduled its task. Do not reintroduce it here. A day or time at the end
+ * of a title is only ever offered, and taken by the person (lib/title-when.js).
  */
 
 /** Levenshtein distance, bailing out early past the threshold we use. */

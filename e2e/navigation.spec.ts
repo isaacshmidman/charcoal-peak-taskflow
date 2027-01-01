@@ -149,16 +149,16 @@ test("phone: tabs have words, + adds from anywhere, and More holds the rest", as
   await expect(page.getByRole("dialog")).toBeVisible();
   await closeDialogWithEscape(page);
 
-  // …and from a page without one, it goes to Today and opens there, once.
+  // …and from a page without one, it opens over that page, once.
   await tabs.getByRole("button", { name: "More" }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/Settings$/);
   await tabs.getByRole("button", { name: "New task" }).click();
-  await expect(page).toHaveURL(/\/Today$/);
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(/\/Settings$/);
   await closeDialogWithEscape(page);
   await page.reload();
-  await expect(card(page, "Send the invoice")).toBeVisible();
+  await expect(page).toHaveURL(/\/Settings$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // More: the places that didn't fit, tags, Recently deleted, Settings.

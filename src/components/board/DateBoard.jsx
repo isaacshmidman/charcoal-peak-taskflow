@@ -4,50 +4,29 @@
  * when: the farthest and palest is Later, Today is close by, what is late
  * is the ground underfoot, and what has no date drifts over it all as
  * clouds. Picking a task up and setting it down on another hill (or in
- * the sky) gives it that date.
+ * the sky) gives it that date. The plus by a hill's name starts a task there.
  *
  * What is far off shows its first few and a button for the rest, so Today
  * is never far down the page.
  */
-import { forwardRef, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RowPresence } from "@/components/ui/row-presence";
-import { DndContext, DragOverlay, PointerSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import { DndContext, pointerWithin, useDroppable } from "@dnd-kit/core";
+import { ChevronUp } from "lucide-react";
 import HillSection from "@/components/sky/HillSection";
 import { Ridge } from "@/components/sky/Scene";
 import SunMoon from "@/components/sky/SunMoon";
-import CompactTaskCard from "@/components/tasks/CompactTaskCard";
 import { Button } from "@/components/ui/button";
 import { useGrowingList } from "@/hooks/useGrowingList";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSky } from "@/hooks/useSky";
 import { cn } from "@/lib/utils";
 import { useSorted } from "./useSorted";
+import AddHere from "./AddHere";
+import { InHand, landing, Movable, useBoardSensors } from "./Movable";
 
 /** How many a far hill shows before "and N more", on a phone and on anything wider. */
 const FEW = [3, 8];
-
-/**
- * A task that can be picked up. The card stays where it is, faint, while a
- * copy is in the hand. (forwardRef: AnimatePresence measures a leaving
- * one, as in TaskCard.)
- */
-const Movable = forwardRef(function Movable({ task, place, cloud, ...card }, ref) {
-  // Named for where it is too: for a moment after a move the same task is
-  // in both places, and with one name between them the one that leaves
-  // (or, after a quick Undo, the one that stays) could not be picked up.
-  const { listeners, setNodeRef, isDragging } = useDraggable({ id: `${place}:${task.id}`, data: { task } });
-  const setRefs = (node) => {
-    setNodeRef(node);
-    if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
-  };
-  return (
-    <div ref={setRefs} {...listeners} className={cn("min-w-0 cursor-grab touch-manipulation select-none", isDragging && "opacity-35", cloud && "cloud relative isolate max-w-[19rem] rounded-[1.5rem] px-4 pb-0.5 pt-0.5")}>
-      <CompactTaskCard task={task} standing noDate={cloud ? "Set a date" : undefined} {...card} />
-    </div>
-  );
-});
 
 /** A group's tasks: all of a near one, the first few of a far one. */
 function Standing({ group, className, sorting, cloud = false, ...card }) {
@@ -81,10 +60,7 @@ function Standing({ group, className, sorting, cloud = false, ...card }) {
   );
 }
 
-/** "Set down here": shown on the hill a task in the hand is over. */
-const landing = "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-3 after:top-1 after:rounded-2xl after:border-2 after:border-dashed after:border-ink-900 dark:after:border-sun-300";
-
-function DateHill({ group, first, last, todayRef, sorting, onBring, ...card }) {
+function DateHill({ group, first, last, todayRef, sorting, onBring, onAdd, ...card }) {
   const { setNodeRef, isOver } = useDroppable({ id: group.key, disabled: !group.moveTo });
   const { up } = useSky();
   return (
@@ -102,6 +78,8 @@ function DateHill({ group, first, last, todayRef, sorting, onBring, ...card }) {
       doing={group.today ? "sign" : undefined}
       spot={0.72}
       last={last}
+      stickyName
+      beside={group.day && <AddHere label={`Add a task: ${group.title}`} onClick={() => onAdd(group.day)} />}
       aside={group.late && (
         <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onBring(group.tasks)}>
           Bring to today
@@ -148,29 +126,51 @@ function Clouds({ group, sorting, ...card }) {
 
 /**
  * @param {{
- *   groups: Array<{ key: string, title: string, subtitle?: string, tasks: any[], land: any, seed?: number, far?: boolean, late?: boolean, today?: boolean, meta?: string, moveTo?: boolean }>,
+ *   groups: Array<{ key: string, title: string, subtitle?: string, tasks: any[], land: any, seed?: number, far?: boolean, late?: boolean, today?: boolean, meta?: string, moveTo?: boolean, day?: string }>,
  *   sorting: any, onMove: (task: any, key: string) => void, onBring: (tasks: any[]) => void, ready: boolean,
+ *   onAdd: (day: string) => void, onDrag: () => void,
  * } & Record<string, any>} props  `groups` from the farthest to the nearest. `ready`: the tasks have arrived.
+ * `day`: what a task made on that hill is dated. `onDrag`: something was picked up.
  */
-export default function DateBoard({ groups, sorting, onMove, onBring, ready, priorities, ...card }) {
+export default function DateBoard({ groups, sorting, onMove, onBring, onAdd, onDrag, ready, priorities, ...card }) {
   const phone = useIsMobile();
   const todayRef = useRef(null);
   const [held, setHeld] = useState(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    // A short hold on a touch screen, so the page still scrolls under a finger.
-    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
-  );
+  const sensors = useBoardSensors();
+  const boardRef = useRef(null);
 
   // On arrival, once: when what is far off fills the screen, start a little
-  // way down, where Today is in sight.
+  // way down, where Today is in sight. `above` is then where the page was
+  // left, under which header, until it is scrolled.
   const placed = useRef(false);
+  const [above, setAbove] = useState(null);
   useLayoutEffect(() => {
     if (!ready || placed.current || !todayRef.current) return;
     placed.current = true;
     const top = todayRef.current.getBoundingClientRect().top;
-    if (top > window.innerHeight * 0.82 && window.scrollY === 0) window.scrollTo(0, top - window.innerHeight * 0.55);
+    if (top > window.innerHeight * 0.82 && window.scrollY === 0) {
+      window.scrollTo(0, top - window.innerHeight * 0.55);
+      const head = document.querySelector('[data-testid="groupings-page"] .ds-page-head');
+      if (window.scrollY > 0) setAbove({ at: window.scrollY, edge: head?.getBoundingClientRect().bottom ?? 0 });
+    }
   }, [ready]);
+  useEffect(() => {
+    if (!above) return undefined;
+    const onScroll = () => { if (Math.abs(window.scrollY - above.at) > 4) setAbove(null); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [above]);
+
+  // A hill's name stays in view just under the header, however tall that is.
+  useLayoutEffect(() => {
+    const head = document.querySelector('[data-testid="groupings-page"] .ds-page-head');
+    if (!head || typeof ResizeObserver === "undefined") return undefined;
+    const size = new ResizeObserver(() => boardRef.current?.style.setProperty("--stick-top", `calc(var(--header-height) + ${head.offsetHeight}px)`));
+    size.observe(head);
+    return () => size.disconnect();
+  }, []);
+
+  const later = groups.some((group) => (group.key === "future" || group.key === "noDue") && group.tasks.length);
 
   const clouds = groups.find((group) => group.land === "cloud");
   const hills = groups.filter((group) => group.land !== "cloud");
@@ -181,14 +181,26 @@ export default function DateBoard({ groups, sorting, onMove, onBring, ready, pri
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
-      onDragStart={({ active }) => setHeld(active.data.current?.task || null)}
+      onDragStart={({ active }) => { setHeld(active.data.current?.task || null); onDrag(); }}
       onDragCancel={() => setHeld(null)}
       onDragEnd={({ active, over }) => {
         setHeld(null);
         if (over) onMove(active.data.current.task, String(over.id));
       }}
     >
-      <div className="relative -mx-[var(--gutter)] flex flex-1 flex-col" data-testid="groupings-board">
+      {above && later && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="fixed left-1/2 z-30 h-8 -translate-x-1/2 rounded-full bg-surface-card shadow-pop"
+          style={{ top: above.edge - 4 }}
+          onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+        >
+          <ChevronUp className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Later, further up
+        </Button>
+      )}
+      <div ref={boardRef} className="relative -mx-[var(--gutter)] flex flex-1 flex-col" data-testid="groupings-board">
         {sky && <Clouds group={sky} sorting={sorting} priorities={priorities} {...card} />}
         <div className={cn("relative flex flex-1 flex-col", sky ? "mt-20 sm:mt-24" : "mt-24 sm:mt-36")}>
           <Ridge behind on={0} seed={11} height={phone ? 66 : 118} />
@@ -201,22 +213,14 @@ export default function DateBoard({ groups, sorting, onMove, onBring, ready, pri
               todayRef={todayRef}
               sorting={sorting}
               onBring={onBring}
+              onAdd={onAdd}
               priorities={priorities}
               {...card}
             />
           ))}
         </div>
       </div>
-      {createPortal(
-        <DragOverlay dropAnimation={null}>
-          {held && (
-            <div className="cloud relative isolate w-max max-w-[18rem] cursor-grabbing rounded-[1.4rem] px-5 py-2.5 text-base font-medium shadow-pop">
-              <span className="line-clamp-2">{held.title}</span>
-            </div>
-          )}
-        </DragOverlay>,
-        document.body,
-      )}
+      <InHand task={held} />
     </DndContext>
   );
 }

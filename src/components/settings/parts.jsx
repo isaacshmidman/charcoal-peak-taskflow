@@ -67,7 +67,7 @@ export function SettingsLink({ icon: Icon, label, subtitle, onClick }) {
       {Icon ? <Icon className="h-5 w-5 shrink-0 text-ink-500 dark:text-ink-400" /> : null}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{label}</p>
-        {subtitle ? <p className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-0.5 truncate text-[13px] text-ink-500 dark:text-ink-400">{subtitle}</p> : null}
       </div>
       <ChevronRight className="h-4 w-4 shrink-0 text-ink-300 dark:text-ink-600 [.land_&]:text-current [.land_&]:opacity-60" />
     </button>

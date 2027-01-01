@@ -11,7 +11,7 @@ import { lazyPage } from "@/lib/lazy-page";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import Trouble from "@/components/Trouble";
-import { Waking } from "@/components/sky/Outdoors";
+import SlowStart from "@/components/SlowStart";
 import PageNotFound from "./lib/PageNotFound";
 
 // Each page's code is fetched when the page is first opened (lib/lazy-page.js),
@@ -113,7 +113,7 @@ const AuthenticatedApp = () => {
   }, [authError, isAuthRoute, isOffline, navigateToLogin]);
 
   if ((isLoadingPublicSettings || isLoadingAuth) && !(isOffline && hasCachedData) && !isLegalRoute) {
-    return <Waking />;
+    return <SlowStart />;
   }
 
   if (authError && !isLegalRoute) {
@@ -130,7 +130,7 @@ const AuthenticatedApp = () => {
   return (
     // Pages inside the app's frame wait behind Layout's own outline; this
     // one is for the pages outside it (sign-in, Terms, an AI app connecting).
-    <Suspense fallback={<Waking />}>
+    <Suspense fallback={<SlowStart />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />

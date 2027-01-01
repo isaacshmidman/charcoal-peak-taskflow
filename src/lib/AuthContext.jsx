@@ -1,9 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiClient } from "@/api/apiClient";
 import { appConfig, getStoredAccessToken, getStoredLocalSession, removeAccessToken, removeLocalSession, saveLocalSession } from "@/lib/app-config";
-import { syncOfflineQueryCache } from "@/lib/query-client";
+import { queryClientInstance, syncOfflineQueryCache } from "@/lib/query-client";
 import { isRecoverableConnectionError } from "@/lib/network";
 import { logger } from "@/lib/logger";
+// Both must be listening from the first moment: this device's choices go on
+// the page, and the browser offers installing only once.
+import "@/lib/device-prefs";
+import "@/lib/install";
 
 /**
  * @typedef {{
@@ -51,6 +55,21 @@ import { logger } from "@/lib/logger";
  * }} ApiError
  */
 
+/** Set when a session ends by itself, so the sign-in page can say so. For this tab only. */
+const SIGNED_OUT_KEY = "signedOut";
+
+export function wasSignedOut() {
+  try { return window.sessionStorage.getItem(SIGNED_OUT_KEY) === "1"; } catch { return false; }
+}
+
+/** @param {boolean} ended */
+function noteSignedOut(ended) {
+  try {
+    if (ended) window.sessionStorage.setItem(SIGNED_OUT_KEY, "1");
+    else window.sessionStorage.removeItem(SIGNED_OUT_KEY);
+  } catch { /* the page just greets them as usual */ }
+}
+
 const AuthContext = createContext(/** @type {AuthContextValue | undefined} */ (undefined));
 
 /** @param {{ children: import("react").ReactNode }} props */
@@ -78,6 +97,7 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthError(null);
+      noteSignedOut(false);
       saveLocalSession(currentUser);
       syncOfflineQueryCache();
       return { currentUser, errorType: null };
@@ -89,6 +109,7 @@ export const AuthProvider = ({ children }) => {
 
       if (authCheckError.status === 401 || authCheckError.status === 403) {
         if (navigator.onLine) {
+          if (getStoredLocalSession()) noteSignedOut(true);
           apiClient.setToken(null, false);
           removeAccessToken();
           removeLocalSession();
@@ -238,11 +259,29 @@ export const AuthProvider = ({ children }) => {
     checkAppState();
   }, [checkAppState]);
 
+  // Signed out while the app is open: the first thing refused asks who we
+  // are, and if nobody, the app goes to sign in and comes back here after.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let asking = false;
+    return queryClientInstance.getQueryCache().subscribe(async (event) => {
+      if (asking || event.type !== "updated" || /** @type {any} */ (event.action).error?.status !== 401) return;
+      asking = true;
+      try {
+        await apiClient.auth.me();
+      } catch (error) {
+        if (/** @type {ApiError} */ (error).status === 401) await checkUserAuth({ manageLoading: false });
+      }
+      asking = false;
+    });
+  }, [isAuthenticated, checkUserAuth]);
+
   /** @param {boolean} [shouldRedirect] */
   const logout = async (shouldRedirect = true) => {
     setUser(null);
     setIsAuthenticated(false);
     setAuthError(null);
+    noteSignedOut(false);
     removeLocalSession();
     syncOfflineQueryCache();
 

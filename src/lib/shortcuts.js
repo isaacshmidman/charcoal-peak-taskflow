@@ -21,7 +21,6 @@ import { readNavOrder, shownPlaces } from "@/lib/navigation";
 /** Semantic events pages can subscribe to (via useShortcutEvent). */
 export const SHORTCUT_EVENTS = {
   newTask: "shortcut:new-task",
-  editTask: "shortcut:edit-task", // detail: { id } — palette → page TaskForm
   review: "shortcut:review",
   search: "shortcut:search",
   undoDelete: "shortcut:undo-delete",

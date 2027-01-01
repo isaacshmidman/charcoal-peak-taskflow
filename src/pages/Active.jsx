@@ -1,13 +1,17 @@
 // @ts-nocheck
-import { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useMemo } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/apiClient";
 import { useQuery } from "@tanstack/react-query";
 import { useGrowingList } from "@/hooks/useGrowingList";
-import { useOfflineMutation } from "@/hooks/useOfflineMutation";
-import { formatDeleteLabel, useDeleteWithUndo } from "@/hooks/useDeleteWithUndo";
-import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { useTaskActions } from "@/hooks/useTaskActions";
+import { useChoosing } from "@/hooks/useChoosing";
+import ChooseBar from "@/components/tasks/ChooseBar";
+import { useHeld } from "@/lib/held-rows";
 import { Button } from "@/components/ui/button";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { searchTasks } from "@/lib/search-tasks";
+import { SearchEverything, SearchWords } from "@/components/search/Found";
 import PageHeader, { PageSearch } from "@/components/PageHeader";
 import { Plus } from "lucide-react";
 import { RowPresence } from "@/components/ui/row-presence";
@@ -23,11 +27,14 @@ import { finishedThisWeek } from "@/lib/home-blocks";
 import { useTodayStart } from "@/hooks/useTodayStart";
 import TrailPicture, { TrailBand } from "@/components/sky/TrailPicture";
 import EmptyScene from "@/components/sky/EmptyScene";
-import RecurringDeleteDialog from "@/components/tasks/RecurringDeleteDialog";
 import { compareTasks } from "@/lib/task-sort";
-import { excludeExternalEvents, taskMatchesSearch } from "@/lib/task-filters";
+import { excludeExternalEvents } from "@/lib/task-filters";
 import { useCalendarOrderState } from "@/hooks/useCalendarOrder";
 import { calendarKeyForTask } from "@/lib/calendar-order";
+import { RenameTag, CopyAsText } from "@/components/tasks/TagPageExtras";
+import { headingFor } from "@/lib/task-headings";
+import { useWeekStart } from "@/lib/device-prefs";
+import { settingsPath } from "@/lib/settings-sections";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
@@ -45,7 +52,7 @@ export default function Active() {
   const [addSubtaskParent, setAddSubtaskParent] = useState(null);
   const [editingSubtask, setEditingSubtask] = useState(null);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePageSearch();
   const [showSearch, setShowSearch] = useState(false);
 
   // Keyboard shortcuts (parsed centrally in useGlobalShortcuts).
@@ -53,7 +60,6 @@ export default function Active() {
     setEditingTask(null); setAddSubtaskParent(null); setShowForm(true);
   });
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
-  const [recurringDeleteTask, setRecurringDeleteTask] = useState(null);
   const [sorts, setSorts] = useState(() => {
     try {
       const saved = localStorage.getItem("sorts_active");
@@ -69,8 +75,8 @@ export default function Active() {
     localStorage.setItem("sorts_active", JSON.stringify(newSorts));
   };
 
-  const { createTask, updateTask, deleteTask, completeRecurringTask, skipRecurringTask } = useOfflineMutation();
-  const deleteWithUndo = useDeleteWithUndo(deleteTask, createTask);
+  const actions = useTaskActions();
+  const { createTask, updateTask, deleteWithUndo } = actions;
 
   const tasksQuery = useQuery({
     queryKey: ["tasks"],
@@ -78,28 +84,14 @@ export default function Active() {
     // Calendar-imported events live only on /Calendar.
     select: excludeExternalEvents,
   });
-  const tasks = tasksQuery.data || NO_TASKS;
+  // A just-ticked row is still drawn as it was, for a beat.
+  const tasks = useHeld(tasksQuery.data || NO_TASKS);
   const isLoading = awaitingFirstAnswer(tasksQuery);
 
   const { data: priorities = [] } = useQuery({
     queryKey: ["priorities"],
     queryFn: () => apiClient.entities.Priority.list("order", 50),
   });
-
-  // Command palette task-open handoff. In place when already here; via
-  // sessionStorage when the palette navigated from another page (the key
-  // is consumed once tasks are loaded, so a slow query still resolves).
-  useShortcutEvent(SHORTCUT_EVENTS.editTask, ({ id } = {}) => {
-    const task = tasks.find((t) => t.id === id);
-    if (task) { setEditingTask(task); setShowForm(true); }
-  });
-  useEffect(() => {
-    const id = sessionStorage.getItem("paletteOpenTask");
-    if (!id || !tasks.length) return;
-    sessionStorage.removeItem("paletteOpenTask");
-    const task = tasks.find((t) => t.id === id);
-    if (task) { setEditingTask(task); setShowForm(true); }
-  }, [tasks]);
 
   // Upsert used by TaskForm's autosave: `existingId` is the id TaskForm
   // is tracking for a not-yet-in-editingTask new task. Editing-state resets
@@ -122,25 +114,8 @@ export default function Active() {
     return created;
   };
 
-  const handleToggleDone = (task) => {
-    const isDone = task.status === "done";
-    if (!isDone && task.task_type === "recurring") {
-      completeRecurringTask(task);
-      return;
-    }
-    updateTask(task.id, { status: isDone ? "todo" : "done", completed_at: isDone ? "" : new Date().toISOString() });
-  };
-
   const handleEdit = (task) => { setEditingTask(task); setAddSubtaskParent(null); setShowForm(true); };
-  const handleDelete = (task) => {
-    if (task.task_type === "recurring" && !task.parent_id) {
-      setRecurringDeleteTask(task);
-    } else {
-      deleteWithUndo(task, { isSubtask: !!task.parent_id });
-    }
-  };
   const handleAddSubtask = (parent) => { setAddSubtaskParent(parent); setEditingSubtask(null); setShowSubtaskForm(true); };
-  const handleUpdate = (task, changes) => updateTask(task.id, changes);
   const handleEditSubtask = (sub) => { setEditingSubtask(sub); setShowSubtaskForm(true); };
   const handleReorderSubtasks = (reordered) => {
     reordered.forEach((sub, i) => updateTask(sub.id, { order: i }));
@@ -173,25 +148,39 @@ export default function Active() {
 
     compareTasks(a, b, sortValue, { priorityOrderMap, calendarIndexByKey });
 
-  const activeTasks = useMemo(() => {
-    const filtered = topLevelTasks.filter(t => {
+  /** Everything open here, before any search. */
+  const open = useMemo(
+    () => topLevelTasks.filter(t => {
       if (t.status === "done") return false;
       // Drop tasks belonging to a calendar the user has hidden in
       // Settings → Calendar order.
       if (hiddenCalendars.has(calendarKeyForTask(t))) return false;
-      if (tag && !hasTag(t, tag)) return false;
-      return taskMatchesSearch(t, search);
-    });
-    return filtered.sort((a, b) => {
+      return !tag || hasTag(t, tag);
+    }),
+    [topLevelTasks, hiddenCalendars, tag],
+  );
+  const activeTasks = useMemo(() => {
+    const found = new Set(searchTasks(tasks, search));
+    return open.filter((t) => found.has(t)).sort((a, b) => {
       for (const sortValue of sorts) {
         const result = compareFn(a, b, sortValue);
         if (result !== 0) return result;
       }
       return 0;
     });
-  }, [topLevelTasks, sorts, priorityOrderMap, search, hiddenCalendars, calendarIndexByKey, tag]);
+  }, [open, tasks, sorts, priorityOrderMap, search, calendarIndexByKey]);
   // Drawn a couple of screens at a time; the rest as the page is scrolled.
   const list = useGrowingList(activeTasks);
+  const picked = useChoosing(activeTasks);
+
+  // Sorted by date, the list says where each stretch of it is.
+  const weekStart = useWeekStart();
+  const byDate = sorts[0] === "date_asc" || sorts[0] === "date_desc";
+  // Everything open that a hidden calendar keeps off this page.
+  const hiddenCount = useMemo(
+    () => topLevelTasks.filter((t) => t.status !== "done" && hiddenCalendars.has(calendarKeyForTask(t)) && (!tag || hasTag(t, tag))).length,
+    [topLevelTasks, hiddenCalendars, tag],
+  );
 
   // The picture beside the list: the way up, and how much is behind you.
   const todayStart = useTodayStart();
@@ -202,13 +191,16 @@ export default function Active() {
       {/* Header */}
       <PageHeader
         title={tag || "Tasks"}
-        sub={isLoading ? NO_COUNT_YET : <>{activeTasks.length} task{activeTasks.length !== 1 ? "s" : ""}{tag ? " with this tag" : ""}</>}
+        sub={isLoading ? NO_COUNT_YET
+          : search.trim() ? `${activeTasks.length} of ${open.length} task${open.length !== 1 ? "s" : ""}`
+          : <>{activeTasks.length} task{activeTasks.length !== 1 ? "s" : ""}{tag ? " with this tag" : ""}</>}
         back={tag ? () => navigate("/Active") : undefined}
         backLabel="All tasks"
+        titleAfter={tag ? <RenameTag tag={tag} /> : undefined}
         band={isLoading || activeTasks.length ? <TrailBand /> : undefined}
-        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" />{tag && <ExpeditionDoor tag={tag} />}</div>}
+        below={<div className="mt-3 flex flex-wrap items-center gap-2"><TasksViewSwitch className="flex-1 basis-full sm:flex-none sm:basis-auto" />{tag && <ExpeditionDoor tag={tag} />}{tag && <CopyAsText tasks={activeTasks} />}</div>}
       >
-        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} />
+        <PageSearch open={showSearch} onOpenChange={setShowSearch} value={search} onChange={setSearch} placeholder="Search tasks" />
         <MultiSortPanel sorts={sorts} onSortsChange={handleSortsChange} page="active" />
       </PageHeader>
 
@@ -217,37 +209,61 @@ export default function Active() {
         <TaskRowsPlaceholder />
       ) : activeTasks.length === 0 ? (
         search ? (
-          <EmptyScene kind="clouds" title="Nothing by that name">Try another word, or clear the search.</EmptyScene>
+          <EmptyScene kind="clouds" title="Nothing by that name">
+            Try another word, or clear the search.
+            <br />
+            <SearchEverything words={search} />
+          </EmptyScene>
         ) : tag ? (
           <EmptyScene title="Nothing open with this tag">You're at the top of this one.</EmptyScene>
         ) : topLevelTasks.length === 0 ? (
           <EmptyScene title="Clear skies">Add something when you're ready.</EmptyScene>
         ) : (
-          <EmptyScene title="You're at the top">Everything's in flow. Enjoy the stillness.</EmptyScene>
+          <EmptyScene title="You're at the top">
+            {doneThisWeek ? `${doneThisWeek} finished this week.` : "Nothing finished yet this week."}
+          </EmptyScene>
         )
       ) : (
         <div className="ds-list max-lg:!mt-0 max-lg:!border-t-0">
-          <RowPresence mode="popLayout">
-            {list.shown.map((task, i) => (
+          <SearchWords words={search}><RowPresence mode="popLayout">
+            {list.shown.flatMap((task, i) => {
+              const row = (
               <TaskCard
                 key={task.id}
                 task={task}
                 priorities={priorities}
                 subtasks={subtaskMap[task.id] || []}
-                onToggleDone={handleToggleDone}
+                onToggleDone={actions.toggleDone}
                 onEdit={handleEdit}
-                onDelete={handleDelete}
+                onDelete={actions.remove}
                 onAddSubtask={handleAddSubtask}
-                onUpdate={handleUpdate}
+            onAddPart={actions.addPart}
+                onUpdate={actions.update}
                 onEditSubtask={handleEditSubtask}
                 onReorderSubtasks={handleReorderSubtasks}
                 hideMenu
+                {...picked.rowProps(task)}
                 trail={i}
               />
-            ))}
-          </RowPresence>
+              );
+              if (!byDate) return row;
+              const heading = headingFor(task, todayStart, weekStart);
+              if (i > 0 && heading === headingFor(list.shown[i - 1], todayStart, weekStart)) return row;
+              return [
+                <h2 key={`heading-${heading}`} className="!border-t-0 px-1 pb-1 pt-4 text-[13px] font-medium text-ink-500 dark:text-ink-400">{heading}</h2>,
+                row,
+              ];
+            })}
+          </RowPresence></SearchWords>
           {list.more && <div ref={list.markerRef} aria-hidden="true" className="h-px" data-testid="list-more" />}
         </div>
+      )}
+
+      {hiddenCount > 0 && !isLoading && (
+        <p className="text-sm text-ink-500 dark:text-ink-400">
+          {hiddenCount} task{hiddenCount !== 1 ? "s are" : " is"} on calendars you've hidden.{" "}
+          <Link to={settingsPath("calendars")} className="underline underline-offset-2">Calendar settings</Link>
+        </p>
       )}
 
       <TrailPicture tasks={activeTasks} done={doneThisWeek} isLate={(task) => isOverdue(task, todayStart)} onOpen={handleEdit} />
@@ -256,10 +272,12 @@ export default function Active() {
         open={showForm}
         onOpenChange={(o) => { setShowForm(o); if (!o) setEditingTask(null); }}
         task={editingTask}
+        // A task made on a tag's page wears the tag.
+        initialDraft={tag ? { tags: [tag] } : undefined}
         existingSubtasks={editingTask ? (subtaskMap[editingTask.id] || []) : []}
         onSubmit={handleSubmit}
-        onDelete={handleDelete}
-        onToggleSubtask={handleToggleDone}
+        onDelete={actions.remove}
+        onToggleSubtask={actions.toggleDone}
         onDeleteSubtask={(sub) => deleteWithUndo(sub, { isSubtask: true })}
         onEditSubtask={(sub) => { setShowForm(false); setEditingSubtask(sub); setShowSubtaskForm(true); }}
       />
@@ -283,21 +301,8 @@ export default function Active() {
         onDelete={(sub) => { deleteWithUndo(sub, { isSubtask: true }); setEditingSubtask(null); }}
       />
 
-      <RecurringDeleteDialog
-        open={!!recurringDeleteTask}
-        onOpenChange={(o) => { if (!o) setRecurringDeleteTask(null); }}
-        task={recurringDeleteTask}
-        onDeleteThis={() => {
-          const target = recurringDeleteTask;
-          skipRecurringTask(target);
-          showDeleteToast({
-            label: formatDeleteLabel({ scenario: "recurring_instance", title: target?.title || "" }),
-            hideUndo: true,
-          });
-          setRecurringDeleteTask(null);
-        }}
-        onDeleteAll={() => { deleteWithUndo(recurringDeleteTask, {}); setRecurringDeleteTask(null); }}
-      />
+      {actions.dialogs}
+      <ChooseBar picked={picked} actions={actions} />
     </div>
   );
 }

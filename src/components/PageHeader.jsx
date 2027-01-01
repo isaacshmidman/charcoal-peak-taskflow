@@ -17,7 +17,8 @@
  * `below` is a second row for pages that need one (the calendar's range
  * and view switch). `back` puts a back arrow before the title.
  */
-import { ChevronLeft, Search } from "lucide-react";
+import { useEffect } from "react";
+import { ChevronLeft, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AnimatedSearchInput } from "@/components/ui/animated-search-input";
 import { SkyBand } from "@/components/sky/Scenery";
@@ -27,11 +28,11 @@ import { cn } from "@/lib/utils";
 export const headerIconButton =
   "h-9 w-9 text-ink-600 dark:text-ink-300 hover:text-ink-900 dark:hover:text-ink-100";
 
-export default function PageHeader({ title, sub, back, backLabel = "Back", children, below, className, band }) {
+export default function PageHeader({ title, sub, back, backLabel = "Back", titleAfter, children, below, className, band }) {
   return (
     <>
     <header className={cn("ds-page-head on-sky", className)}>
-      <div className="flex min-h-[2.75rem] items-center justify-between gap-3">
+      <div className="relative flex min-h-[2.75rem] items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1">
           {back && (
             <Button
@@ -41,16 +42,21 @@ export default function PageHeader({ title, sub, back, backLabel = "Back", child
               className={cn(headerIconButton, "-ml-2 shrink-0")}
               onClick={back}
               aria-label={backLabel}
+              title={backLabel}
             >
               <ChevronLeft className="h-5 w-5" />
             </Button>
           )}
           <div className="min-w-0">
-            <h1 className={cn("ds-page-title -mb-[0.12em] truncate pb-[0.12em]", String(title).length > 13 && "max-sm:text-[1.45rem] max-sm:leading-[1.4]")}>{title}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className={cn("ds-page-title -mb-[0.12em] truncate pb-[0.12em]", String(title).length > 13 && "max-sm:text-[1.45rem] max-sm:leading-[1.4]")}>{title}</h1>
+              {titleAfter}
+            </div>
             {sub != null && sub !== "" && <p className="ds-page-sub truncate">{sub}</p>}
           </div>
         </div>
-        {children && <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">{children}</div>}
+        {/* On a phone an open search box has the line to itself. */}
+        {children && <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 max-sm:[&:has([data-search-open])>:not([data-search-open])]:hidden">{children}</div>}
       </div>
       {below}
     </header>
@@ -61,25 +67,40 @@ export default function PageHeader({ title, sub, back, backLabel = "Back", child
 
 /**
  * The search box every list page has: a magnifier that opens a field
- * beside it. Closing it clears the search.
+ * beside it, and on a phone across the header's whole title line. Closing
+ * it clears the search; while it holds words it stays open.
  *
  * @param {{ open: boolean, onOpenChange: (open: boolean) => void, value: string,
  *   onChange: (value: string) => void, label?: string, placeholder?: string }} props
  */
 export function PageSearch({ open, onOpenChange, value, onChange, label = "Search", placeholder }) {
+  const isOpen = open || !!value;
+  // Words from the address open it for good, so emptying them doesn't shut it.
+  useEffect(() => { if (value) onOpenChange(true); }, [value, onOpenChange]);
+  const close = () => { onChange(""); onOpenChange(false); };
   return (
     <>
-      <AnimatedSearchInput open={open} value={value} onChange={onChange} onClose={() => onOpenChange(false)} placeholder={placeholder} />
+      <div
+        data-search-open={isOpen || undefined}
+        className={cn(isOpen && "max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-10 max-sm:flex max-sm:h-10 max-sm:items-center max-sm:gap-1 max-sm:bg-[var(--sky-top)] max-sm:[&>div]:!w-full max-sm:[&>div]:flex-1")}
+      >
+        <AnimatedSearchInput open={isOpen} value={value} onChange={onChange} onClose={() => onOpenChange(false)} placeholder={placeholder ?? (label === "Search" ? undefined : label)} />
+        {isOpen && (
+          <Button type="button" aria-label="Close search" variant="ghost" size="icon" className={cn(headerIconButton, "shrink-0 sm:hidden")} onClick={close}>
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
       <Button
-        aria-label={open ? "Close search" : label}
+        type="button"
+        aria-label={isOpen ? "Close search" : label}
         variant="ghost"
         size="icon"
         data-search-toggle
-        className={headerIconButton}
-        // Keep the field focused while this closes it, so its own blur
-        // handler doesn't close it first and this click re-open it.
-        onMouseDown={(event) => { if (open) event.preventDefault(); }}
-        onClick={() => { if (open) onChange(""); onOpenChange(!open); }}
+        className={cn(headerIconButton, isOpen && "max-sm:hidden")}
+        // Keep the field focused while this closes it.
+        onMouseDown={(event) => { if (isOpen) event.preventDefault(); }}
+        onClick={() => { if (isOpen) close(); else onOpenChange(true); }}
       >
         <Search className="h-4 w-4" />
       </Button>

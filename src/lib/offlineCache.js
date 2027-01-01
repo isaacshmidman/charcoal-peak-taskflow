@@ -126,6 +126,8 @@ export function saveToCache(key, data) {
   }
   if (write(storageKey, text)) {
     lastWritten.set(storageKey, data);
+    // So the offline sign's count follows what is queued.
+    if (key.startsWith("pending")) window.dispatchEvent(new Event(QUEUE_EVENT));
     return true;
   }
   for (const spare of SPARE_KEYS) {
@@ -142,6 +144,9 @@ export function saveToCache(key, data) {
   reportStorage({ key, kept: false });
   return false;
 }
+
+/** Fired on `window` when a queue of changes waiting to be sent is written. */
+export const QUEUE_EVENT = "zephyrly:queue-changed";
 
 /** What is given up first when the device's storage is full. */
 const SPARE_KEYS = ["deletedNotes", "deletedTasks"];

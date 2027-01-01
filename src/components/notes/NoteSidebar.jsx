@@ -1,32 +1,29 @@
 // @ts-nocheck
 /**
  * @file The left page of the journal: what is in it. Each page has its
- * stamp, its name as it was written, and how it begins. Pure presentation:
- * sorting, filtering and selection all live in pages/Notes.jsx.
- *
- * Notes carry no tags, priority or pin, so there is nothing to group by
- * and no sort to choose: most-recently-edited first is the whole
- * ordering. Search and New note live in the page header with every other
- * nav's, so this pane is only the list.
+ * stamp, its name as it was written, and how it begins; pinned ones come
+ * first, under their own heading. While searching, a row shows the words
+ * around what was found, marked. Pure presentation: ordering, filtering and
+ * selection all live in pages/Notes.jsx.
  */
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { CalendarClock, Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
 import { useSwipeToDelete } from "@/hooks/useSwipeToDelete";
 import { cn } from "@/lib/utils";
-import { activeSchedule, schedulePreview } from "@/lib/schedule";
+import { activeSchedule } from "@/lib/schedule";
+import { foundAround, previewOf } from "@/lib/note-list";
 import { NoteRowsPlaceholder } from "@/components/ui/placeholders";
 import { toDateStr } from "@/lib/dates";
 import Stamp from "./journal/Stamp";
 
-/** First non-empty line of the body, for the preview row — or, for a schedule, its first slots. */
-function previewOf(note) {
-  const schedule = activeSchedule(note);
-  if (schedule) return schedulePreview(schedule);
-  const text = (note.content_text || "").trim();
-  if (!text) return "No additional text";
-  const firstLine = text.split("\n").find((line) => line.trim());
-  return (firstLine || "").trim().slice(0, 120) || "No additional text";
+/** The text with what was searched for marked in it. */
+function Marked({ text, search }) {
+  const q = search?.trim();
+  if (!q) return text;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"));
+  // Split on a group, so every other part is a match.
+  return parts.map((part, i) => (i % 2 ? <mark key={i} className="rounded-sm bg-sun-400/35 text-inherit">{part}</mark> : part));
 }
 
 /**
@@ -34,7 +31,7 @@ function previewOf(note) {
  * hooks can't live in a loop — and because the swipe is the SAME hook
  * the task cards use, so the feel and the red reveal match exactly.
  */
-function NoteRow({ note, active, metres, onSelect, onDelete }) {
+function NoteRow({ note, active, metres, search, onSelect, onDelete }) {
   // One function for the row's life, so a drag isn't dropped when the list
   // is drawn again under it.
   const latest = useRef(() => {});
@@ -42,6 +39,7 @@ function NoteRow({ note, active, metres, onSelect, onDelete }) {
   const remove = useCallback(() => latest.current(), []);
   const { ref, swipeX, swiping, willDelete, didSwipeRef } = useSwipeToDelete({ onDelete: remove });
   const begun = useMemo(() => new Date(note.created_date || note.updated_date || Date.now()), [note.created_date, note.updated_date]);
+  const preview = foundAround(note, search || "") || previewOf(note);
 
   return (
     <li className="group relative border-b border-border-hairline">
@@ -95,12 +93,14 @@ function NoteRow({ note, active, metres, onSelect, onDelete }) {
               note.title?.trim() ? "text-ink-900 dark:text-ink-100" : "text-ink-400"
             )}
           >
-            {note.title?.trim() || "New note"}
+            {note.title?.trim() ? <Marked text={note.title.trim()} search={search} /> : "New note"}
           </span>
-          <span className="flex items-center gap-1 truncate text-[13px] leading-snug text-ink-500 dark:text-ink-400">
-            {activeSchedule(note) && <CalendarClock aria-label="Schedule" className="h-3 w-3 shrink-0" />}
-            <span className="truncate">{previewOf(note)}</span>
-          </span>
+          {(preview || activeSchedule(note)) && (
+            <span className="flex items-center gap-1 truncate text-[13px] leading-snug text-ink-500 dark:text-ink-400">
+              {activeSchedule(note) && <CalendarClock aria-label="Schedule" className="h-3 w-3 shrink-0" />}
+              <span className="truncate"><Marked text={preview} search={search} /></span>
+            </span>
+          )}
           <span className="mt-px block text-[11px] text-ink-400 dark:text-ink-500">
             {note.updated_date ? formatDistanceToNow(new Date(note.updated_date), { addSuffix: true }) : ""}
           </span>
@@ -124,6 +124,8 @@ function NoteRow({ note, active, metres, onSelect, onDelete }) {
   );
 }
 
+const heading = "px-2 pb-1 pt-2 text-[11px] font-medium text-ink-500 dark:text-ink-400";
+
 export default function NoteSidebar({
   notes = [],
   activeId,
@@ -132,29 +134,61 @@ export default function NoteSidebar({
   search,
   isLoading,
   metresOn,
+  shown = true,
 }) {
+  // A phone puts the list away while a note is open, and the browser forgets
+  // how far down it was: it is remembered here.
+  const scroller = useRef(null);
+  const at = useRef(0);
+  useLayoutEffect(() => {
+    if (shown && scroller.current) scroller.current.scrollTop = at.current;
+  }, [shown]);
+
+  const pinned = notes.filter((note) => note.pinned);
+  const others = notes.filter((note) => !note.pinned);
+  const list = (some, label) => (
+    <ul className="border-t border-border-hairline" aria-label={label}>
+      {some.map((note) => (
+        <NoteRow
+          key={note.id}
+          note={note}
+          active={note.id === activeId}
+          metres={metresOn?.(toDateStr(new Date(note.created_date || 0)))}
+          search={search}
+          onSelect={onSelect}
+          onDelete={onDelete}
+        />
+      ))}
+    </ul>
+  );
+
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-[var(--page-pad)] pb-24 pt-1 sm:pb-8">
+      <div
+        ref={scroller}
+        onScroll={(e) => { if (shown) at.current = e.currentTarget.scrollTop; }}
+        data-testid="note-list"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-[var(--page-pad)] pb-24 pt-1 sm:pb-8"
+      >
         {isLoading ? (
           <NoteRowsPlaceholder />
         ) : notes.length === 0 ? (
           <p className="by-hand px-2 pt-6 text-xl text-ink-500 dark:text-ink-400">
             {search ? "Nothing matches." : "Nothing in it yet."}
           </p>
+        ) : pinned.length === 0 ? (
+          list(others)
         ) : (
-          <ul className="border-t border-border-hairline">
-            {notes.map((note) => (
-              <NoteRow
-                key={note.id}
-                note={note}
-                active={note.id === activeId}
-                metres={metresOn?.(toDateStr(new Date(note.created_date || 0)))}
-                onSelect={onSelect}
-                onDelete={onDelete}
-              />
-            ))}
-          </ul>
+          <>
+            <h2 className={heading}>Pinned</h2>
+            {list(pinned, "Pinned")}
+            {others.length > 0 && (
+              <>
+                <h2 className={cn(heading, "pt-4")}>Others</h2>
+                {list(others, "Others")}
+              </>
+            )}
+          </>
         )}
       </div>
     </aside>

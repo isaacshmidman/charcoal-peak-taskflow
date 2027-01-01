@@ -78,8 +78,8 @@ test("a new note autosaves what you type and is still there after a reload", asy
 });
 
 test("New note gives you a real blank note straight away", async ({ page }) => {
-  // By design (Apple Notes style): the blank page is already a note, kept
-  // even if you leave without typing.
+  // By design (Apple Notes style): the blank page is already a note. It is
+  // still the open one after a reload; only going elsewhere throws it away.
   const api = await installMockBackend(page, { tasks: [], priorities: [defaultPriority] });
   await page.goto("/Notes");
   await page.getByTestId("new-note-button").click();

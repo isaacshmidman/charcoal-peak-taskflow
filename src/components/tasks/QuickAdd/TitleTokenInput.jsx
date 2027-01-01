@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import TokenAutocomplete from "./TokenAutocomplete";
 import { useTitleTokens } from "./useTitleTokens";
+import { sameTag } from "@/lib/task-form-words";
 
 export default function TitleTokenInput({
   form,
@@ -26,6 +27,9 @@ export default function TitleTokenInput({
   autoFocus = false,
   onEnter,
   inputClassName = "",
+  onFocusChange,
+  onPasteLines,
+  onTab,
 }) {
   const inputRef = useRef(null);
   const value = form[titleKey] || "";
@@ -36,7 +40,8 @@ export default function TitleTokenInput({
     setForm((f) => {
       const next = { ...f };
       for (const [k, v] of Object.entries(fields)) {
-        if (k === "tags") next.tags = [...new Set([...(f.tags || []), ...v])];
+        // A tag typed with other capitals is the tag that is there.
+        if (k === "tags") next.tags = [...new Set([...(f.tags || []), ...v.map((name) => sameTag(name, [...(f.tags || []), ...savedTags.map((t) => t.name)]))])];
         else next[k] = v;
       }
       return next;
@@ -77,12 +82,32 @@ export default function TitleTokenInput({
           if (/[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*[\r\n]+\s*/g, " ");
           tokens.onChange(e);
         }}
+        onFocus={() => onFocusChange?.(true)}
+        onBlur={() => onFocusChange?.(false)}
+        // Several lines pasted over the whole box may be several tasks; the
+        // form is told what they were and offers to make them.
+        onPaste={(e) => {
+          if (!onPasteLines) return;
+          const el = e.currentTarget;
+          if (value && !(el.selectionStart === 0 && el.selectionEnd === value.length)) return;
+          const text = e.clipboardData?.getData("text/plain") || "";
+          const lines = text
+            .split(/[\r\n]+/)
+            .map((line) => line.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[[ xX]?\]\s*)?/, "").trim())
+            .filter(Boolean);
+          if (lines.length > 1) onPasteLines(lines, text.replace(/\s*[\r\n]+\s*/g, " ").trim());
+        }}
         onKeyUp={tokens.trackCaret}
         onClick={tokens.trackCaret}
         onKeyDown={(e) => {
           // The token dropdown gets first refusal — while it's open, Enter
           // accepts the highlighted suggestion rather than finishing.
           if (tokens.handleKeyDown(e)) return;
+          // Tab takes what the form is offering, when it is offering.
+          if (e.key === "Tab" && !e.shiftKey && onTab?.()) {
+            e.preventDefault();
+            return;
+          }
           // A free Enter in this single-line field means "done" (the record
           // is already autosaved). Modified Enter is left alone so the
           // form's own Mod+Enter handler owns it — handling both here

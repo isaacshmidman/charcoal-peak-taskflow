@@ -13,11 +13,12 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { openDay } from "@/hooks/useSky";
 import { useOfflineData } from "@/hooks/useOfflineData";
 import { useAttachmentQueue } from "@/hooks/useAttachmentQueue";
+import { useIgnoreStrayDrops } from "@/hooks/useIgnoreStrayDrops";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import DeleteToast from "@/components/tasks/DeleteToast";
@@ -36,11 +37,19 @@ import { partOf } from "@/lib/world/parts";
 import { onAskDog } from "@/lib/climb/fetch";
 import { onUnfoldMap } from "@/lib/climb/unfold";
 import { emitShortcut, SHORTCUT_EVENTS } from "@/lib/shortcuts";
-import { isViewShown } from "@/lib/navigation";
+import { lazyPage } from "@/lib/lazy-page";
+import { searchEverything } from "@/lib/search-everything";
+import { newLabel, newNote, newTask } from "@/lib/new-thing";
+import { pageName } from "@/lib/page-name";
+import { useBackCloses } from "@/hooks/useBackCloses";
+import { useScrollMemory } from "@/hooks/useScrollMemory";
+import GoStrip from "@/components/nav/GoStrip";
 import { travel, wayFrom } from "@/lib/travel";
 
 const Fetch = lazy(() => import("@/components/company/Fetch"));
 const TrailMap = lazy(() => import("@/components/map/TrailMap"));
+// Like a page: fetched again once, in place, if an update took its code away.
+const TaskWindow = lazyPage(() => import("@/components/tasks/TaskWindow"));
 
 /** Pages that are all picture. The rest are paper with the picture beside them. */
 const WHOLE = new Set(["/Home", "/Groupings", "/Completed", "/Calendar", "/RecentlyDeleted"]);
@@ -61,18 +70,11 @@ const PAGE_WIDTH = {
   "/RecentlyDeleted": "max-w-none",
 };
 
-/** Pages that open their own "new" form when asked (the others hand over to Today). */
-const ADDS_HERE = new Set(["/Home", "/Today", "/Active", "/Groupings", "/Calendar", "/Notes", "/Mountain"]);
-
 export default function Layout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  // A place opens at its top. Going back leaves the browser to put it where it was.
-  const how = useNavigationType();
-  useLayoutEffect(() => {
-    if (how !== "POP") window.scrollTo(0, 0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  // A place opens at its top; going back comes to where it was left.
+  useScrollMemory();
   // And the land slides past on the way there (lib/travel.js).
   const cameFrom = useRef(null);
   useLayoutEffect(() => {
@@ -85,6 +87,7 @@ export default function Layout() {
   const online = useOnlineStatus();
   useOfflineData();
   useAttachmentQueue();
+  useIgnoreStrayDrops();
   // The first page of the day opens on the sunrise.
   useLayoutEffect(openDay, []);
   // How many times the dog has been sent for something to do; 0 when it is at home.
@@ -94,15 +97,39 @@ export default function Layout() {
   const [map, setMap] = useState(false);
   useEffect(() => onUnfoldMap(() => setMap(true)), []);
   const foldMap = useCallback(() => setMap(false), []);
-  const { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen } = useGlobalShortcuts();
+  useBackCloses(map, foldMap);
+  const { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen, goStrip } = useGlobalShortcuts();
 
-  // New task, at the top of the screen or in the phone's tab bar. A page with a form of its own opens it; from
-  // anywhere else (Settings, Completed) it goes to Today and opens there,
-  // or to Home for someone who turned Today off and kept Home.
+  // "New task" (or note), at the top of the screen or in the phone's tab bar.
   const add = () => {
-    if (ADDS_HERE.has(pathname)) emitShortcut(SHORTCUT_EVENTS.newTask);
-    else navigate(!isViewShown("/Today") && isViewShown("/Home") ? "/Home" : "/Today", { state: { newTask: true } });
+    if (pathname === "/Notes") emitShortcut(SHORTCUT_EVENTS.newTask);
+    else newTask(pathname);
   };
+  const addNote = () => newNote(navigate, pathname);
+  // "Search" on the lost-in-the-fog page arrives here asking for the search.
+  const { state } = useLocation();
+  useEffect(() => {
+    if (!state?.search) return;
+    searchEverything("");
+    navigate(`${pathname}${search}`, { replace: true, state: null });
+  }, [state, pathname, search, navigate]);
+
+  // The tab says where you are. While the climb's clock runs it sets its
+  // own title (components/world/parts/Climbing.jsx), which is left alone.
+  const name = pageName(pathname, search);
+  useEffect(() => {
+    if (/^(\d+:\d\d|Time) · /.test(document.title) && pathname === "/Mountain") return;
+    document.title = name ? `${name} · Zephyrly` : "Zephyrly";
+  }, [name, pathname]);
+  // And a change of page is said, without moving the caret.
+  const [arrived, setArrived] = useState("");
+  const firstName = useRef(name);
+  useEffect(() => {
+    if (name === firstName.current) return;
+    firstName.current = null;
+    setArrived(name);
+  }, [name]);
+  const main = useRef(null);
 
   const whole = WHOLE.has(pathname);
   // The mountain is a world of its own: the page draws the whole window.
@@ -111,11 +138,19 @@ export default function Layout() {
   const part = climb ? partOf(new URLSearchParams(search)).part : "";
   const alone = part === "climb";
   const frame = climb ? "climb" : whole ? "whole" : LAND.has(pathname) ? "land" : pathname === "/Notes" ? "book" : "paper";
-  const addLabel = pathname === "/Notes" ? "New note" : "New task";
+  const addLabel = newLabel(pathname);
 
   return (
     <ClimbProvider>
     <div className="min-h-screen" data-frame={frame} data-page={pathname.slice(1)}>
+      <a
+        href="#page"
+        className="sr-only z-[60] rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        onClick={(e) => { e.preventDefault(); main.current?.focus(); }}
+      >
+        Skip to the page
+      </a>
+      <p className="sr-only" aria-live="polite" data-testid="page-announcer">{arrived}</p>
       {!climb && <Scenery whole={whole || frame === "book"} bare={pathname === "/Home"} book={frame === "book"} />}
       {!alone && <TopNav
         mountain={mountain}
@@ -127,13 +162,14 @@ export default function Layout() {
         onSearch={() => setPaletteOpen(true)}
         onAdd={add}
         addLabel={addLabel}
+        onHelp={() => setHelpOpen(true)}
         online={online}
         paper={frame === "paper"}
         clear={climb}
         // At camp it is always night.
         night={part === "camp"}
       />}
-      {!alone && <PhoneTabs mountain={mountain} items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onSearch={() => setPaletteOpen(true)} />}
+      {!alone && <PhoneTabs mountain={mountain} items={items} counts={counts} tagsTo={tagsTo} showTags={showTags} onAdd={add} addLabel={addLabel} onAddNote={addNote} onSearch={() => setPaletteOpen(true)} />}
       {!online && (
         <OfflineStatus
           side="top"
@@ -142,10 +178,13 @@ export default function Layout() {
       )}
 
       <main
+        id="page"
+        ref={main}
+        tabIndex={-1}
         className={cn(
-          "relative min-w-0 pt-[var(--header-height)]",
+          "relative min-w-0 pt-[var(--header-height)] outline-none",
           frame === "land" && "sky lg:ml-[var(--picture)]",
-          frame !== "paper" ? "flex min-h-screen flex-col" : "min-h-screen bg-surface-page pb-28 sm:pb-12 lg:ml-[var(--picture)]",
+          frame !== "paper" ? "flex min-h-screen flex-col" : "min-h-screen bg-surface-page pb-32 sm:pb-12 lg:ml-[var(--picture)]",
         )}
       >
         <div className={cn("mx-auto w-full px-[var(--gutter)]", frame !== "paper" && "flex flex-1 flex-col", PAGE_WIDTH[pathname] || "max-w-4xl lg:mx-0 lg:max-w-[64rem]")}>
@@ -167,6 +206,10 @@ export default function Layout() {
       </AnimatePresence>
       {map && <Suspense fallback={null}><TrailMap onClose={foldMap} /></Suspense>}
       <DeleteToast />
+      <ErrorBoundary quiet resetKey={pathname}>
+        <Suspense fallback={null}><TaskWindow /></Suspense>
+      </ErrorBoundary>
+      {goStrip && <GoStrip />}
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>

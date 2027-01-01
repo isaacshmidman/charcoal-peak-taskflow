@@ -9,13 +9,17 @@
  *   1–5            → nav items in navigation order
  *   g then t/a/g/c/d/s/m → Today / All Tasks / Groupings / Calendar /
  *                        Completed / Settings / the climb
- *   n              → new task (page handles)
+ *   n              → new task (page handles, or the form opens over the page)
+ *   j k x Shift+X  → down and up a list of tasks, tick, choose (lib/row-keys.js)
  *   f              → fetch: the dog brings something to do (company/Fetch)
  *   u              → unfold the map (components/map)
  *   /              → open + focus search (page handles)
- *   ?              → shortcuts cheat-sheet overlay
- *   z or Mod+Z     → undo the visible delete toast (DeleteToast handles)
+ *   ?              → the list of shortcuts
+ *   z or Mod+Z     → undo what was just done, again for the one before (DeleteToast handles)
  *   Calendar page only: d/w/m/y views, t today, ←/→ step, r sync
+ *
+ * With single keys off (Settings → Appearance) no character does anything
+ * by itself; Mod+K, Mod+Z, Escape and the arrows still do.
  */
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -23,6 +27,9 @@ import { askDog } from "@/lib/climb/fetch";
 import { climbShown } from "@/lib/climb/shown";
 import { unfoldMap } from "@/lib/climb/unfold";
 import { isGoToShown, placePath } from "@/lib/navigation";
+import { readPref } from "@/lib/device-prefs";
+import { newTask } from "@/lib/new-thing";
+import { rowKey } from "@/lib/row-keys";
 import {
   SHORTCUT_EVENTS,
   G_SEQUENCES,
@@ -33,6 +40,10 @@ import {
   emitShortcut,
 } from "@/lib/shortcuts";
 
+/** How long after g before the strip of letters shows, and how long it then waits. */
+const STRIP_AFTER_MS = 500;
+const STRIP_FOR_MS = 5000;
+
 const CALENDAR_VIEW_KEYS = { d: "day", w: "week", m: "month", y: "year" };
 
 export function useGlobalShortcuts() {
@@ -42,11 +53,32 @@ export function useGlobalShortcuts() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Pending `g` prefix: { until: epochMs } or null.
   const pendingGRef = useRef(null);
+  const [goStrip, setGoStrip] = useState(false);
+  const stripTimers = useRef([]);
   // Track the route without re-binding the listener on every navigation.
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
 
   useEffect(() => {
+    const endG = () => {
+      pendingGRef.current = null;
+      stripTimers.current.forEach(clearTimeout);
+      stripTimers.current = [];
+      setGoStrip(false);
+    };
+    const startG = () => {
+      endG();
+      pendingGRef.current = { until: Date.now() + SEQUENCE_TIMEOUT_MS };
+      stripTimers.current = [
+        setTimeout(() => {
+          // Time to read it.
+          pendingGRef.current = { until: Date.now() + STRIP_FOR_MS };
+          setGoStrip(true);
+        }, STRIP_AFTER_MS),
+        setTimeout(endG, STRIP_AFTER_MS + STRIP_FOR_MS),
+      ];
+    };
+
     /** @param {KeyboardEvent} e */
     const onKeyDown = (e) => {
       if (e.defaultPrevented) return;
@@ -76,16 +108,17 @@ export function useGlobalShortcuts() {
       // All remaining bindings are bare keys — never with Mod held.
       if (mod) return;
       if (typing || modal) {
-        pendingGRef.current = null;
+        endG();
         return;
       }
 
       const key = e.key;
+      if (readPref("singleKeys") === "off" && key.length === 1) return;
 
       // ── pending g-sequence resolution ──
       const pending = pendingGRef.current;
       if (pending && Date.now() <= pending.until) {
-        pendingGRef.current = null;
+        endG();
         const path = G_SEQUENCES[key.toLowerCase()];
         // A page turned off in Settings has no "go to" key either.
         if (path && isGoToShown(path)) {
@@ -96,11 +129,11 @@ export function useGlobalShortcuts() {
         }
         // Unrecognized second key: fall through (the `g` is forgotten).
       } else if (pending) {
-        pendingGRef.current = null; // expired
+        endG(); // expired
       }
 
       if (key === "g" || key === "G") {
-        pendingGRef.current = { until: Date.now() + SEQUENCE_TIMEOUT_MS };
+        startG();
         return;
       }
 
@@ -128,9 +161,17 @@ export function useGlobalShortcuts() {
         return;
       }
 
+      // ── down a list of tasks: j, k, x, Shift+X ──
+      if (rowKey(key)) {
+        e.preventDefault();
+        return;
+      }
+
       // ── new task ──
       if (key === "n" || key === "N") {
-        emitShortcut(SHORTCUT_EVENTS.newTask);
+        e.preventDefault(); // or the n lands in the form's title
+        if (pathRef.current === "/Notes") emitShortcut(SHORTCUT_EVENTS.newTask);
+        else newTask(pathRef.current);
         return;
       }
 
@@ -191,8 +232,11 @@ export function useGlobalShortcuts() {
     };
 
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      endG();
+    };
   }, [navigate]);
 
-  return { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen };
+  return { helpOpen, setHelpOpen, paletteOpen, setPaletteOpen, goStrip };
 }

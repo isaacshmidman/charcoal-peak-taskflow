@@ -2,9 +2,10 @@
 /**
  * @file "Still with you": what was left behind on earlier days, and one
  * thing to do about it. Every late task is here, ticked, in the page's own
- * order; the ticked ones come along to today. Not now always closes.
+ * order; the ticked ones come along to today, or lose their date. What is
+ * unticked is remembered while the page is open. Not now always closes.
  */
-import { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { format } from "date-fns/format";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -26,25 +27,20 @@ function leftBehind(dateStr) {
   return `From ${format(fromDateStr(dateStr), parseInt(late, 10) < 7 ? "EEEE" : "MMM d")}, ${late}`;
 }
 
-export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], priorities = [], onMoveToToday }) {
-  const [checked, setChecked] = useState(() => new Set());
-
-  // Everything checked by default each time the dialog opens.
-  useEffect(() => {
-    if (open) setChecked(new Set(overdueTasks.map((t) => t.id)));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], priorities = [], onMoveToToday, onClearDate }) {
+  // Kept is what was unticked, so anything newly late arrives ticked.
+  const [unticked, setUnticked] = useState(() => new Set());
+  const checked = overdueTasks.filter((task) => !unticked.has(task.id)).map((task) => task.id);
 
   const toggle = (id) =>
-    setChecked((prev) => {
+    setUnticked((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
 
-  const moveChecked = () => {
-    onMoveToToday([...checked]);
+  const act = (run) => {
+    run(checked);
     onOpenChange(false);
   };
 
@@ -67,10 +63,16 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
 
         <div className="dark land land-4 relative flex min-h-0 flex-col">
           <Ridge on={4} seed={13} width={620} height={56} trees={18} treeHeight={38} />
+          {n > 1 && (
+            <div className="flex shrink-0 gap-1 px-4">
+              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => setUnticked(new Set(overdueTasks.map((task) => task.id)))} disabled={checked.length === 0}>Tick none</Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => setUnticked(new Set())} disabled={checked.length === n}>Tick all</Button>
+            </div>
+          )}
           <div className="min-h-0 overflow-y-auto px-3 pt-1">
             {overdueTasks.map((task) => (
               <label key={task.id} className="flex cursor-pointer items-start gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-white/[0.07]">
-                <Checkbox className="mt-1" checked={checked.has(task.id)} onCheckedChange={() => toggle(task.id)} />
+                <Checkbox className="mt-1" checked={!unticked.has(task.id)} onCheckedChange={() => toggle(task.id)} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-medium leading-6 text-ink-50 [overflow-wrap:anywhere]">
                     <FlaggedTitle title={task.title} priority={priorities.find((p) => p.id === task.priority_id)} />
@@ -81,9 +83,14 @@ export default function OverdueDialog({ open, onOpenChange, overdueTasks = [], p
             ))}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 px-6 pb-6 pt-4">
-            <Button onClick={moveChecked} disabled={checked.size === 0} data-testid="overdue-move-today">
-              Bring {checked.size > 0 ? `${checked.size} ` : ""}to today
+            <Button onClick={() => act(onMoveToToday)} disabled={checked.length === 0} data-testid="overdue-move-today">
+              Bring {checked.length > 0 ? `${checked.length} ` : ""}to today
             </Button>
+            {onClearDate && (
+              <Button variant="outline" className="border-ink-300 bg-transparent" onClick={() => act(onClearDate)} disabled={checked.length === 0}>
+                Clear date
+              </Button>
+            )}
             <Button variant="outline" className="border-ink-300 bg-transparent" onClick={() => onOpenChange(false)}>
               Not now
             </Button>

@@ -1,9 +1,12 @@
-import { useState, useEffect } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Check, CalendarDays, Repeat } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { colorBg, colorEdge, isDarkColor } from "@/lib/colors";
 import { isReadOnlyTask } from "@/lib/task-filters";
+import { cantMoveMessage } from "@/lib/calendar-move";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { ChipActions } from "./ChipActions";
 
 /** @typedef {import("@/types/tasks").TaskRecord & { source_kind?: string | null, source_color_hex?: string | null }} TaskRecord */
 /** @typedef {import("@/types/tasks").PriorityOption} PriorityOption */
@@ -56,6 +59,50 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
     disabled: readOnly || began,
   });
 
+  // Trying to drag one that can't be moved says why, instead of nothing. A
+  // finger that slides straight off is scrolling, so it has to hold first,
+  // as it does to drag.
+  const press = useRef(null);
+  const refused = useRef(false);
+  const refusal = readOnly ? {
+    onPointerDown: (e) => {
+      refused.current = false;
+      press.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, touch: e.pointerType === "touch" };
+    },
+    onPointerMove: (e) => {
+      const from = press.current;
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 8) return;
+      press.current = null;
+      if (from.touch && e.timeStamp - from.at < 150) return;
+      refused.current = true;
+      showDeleteToast({ label: cantMoveMessage(task), hideUndo: true });
+    },
+    onPointerUp: () => { press.current = null; },
+  } : null;
+
+  // The keyboard: Enter opens it, Alt and an arrow move it.
+  const nudge = useContext(ChipActions);
+  const handleKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onClick(task);
+      return;
+    }
+    const by = e.altKey && {
+      ArrowLeft: { days: -1 },
+      ArrowRight: { days: 1 },
+      // Up and down are times of day, so only for a block in the hours.
+      ArrowUp: fillHeight ? { minutes: -15 } : {},
+      ArrowDown: fillHeight ? { minutes: 15 } : {},
+    }[e.key];
+    if (!by || !nudge) return;
+    // Alt and left would otherwise be the browser's Back.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!began) nudge(task, by);
+  };
+
   const dark = sourceHex ? false : isDarkColor(colorKey);
   // A connected calendar's own colour, thinned into the surface it sits on
   // (paper, night paper, or the hill of its week) so it reads like the
@@ -68,9 +115,14 @@ export default function MiniMiniTaskCard({ task, priorities, onClick, onToggleDo
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      {...refusal}
+      data-chip={began ? undefined : task.id}
+      onKeyDown={handleKeyDown}
       onClick={(e) => {
         if (isDragging) return;
         e.stopPropagation();
+        // The end of a drag that was refused isn't a press.
+        if (refused.current) { refused.current = false; return; }
         onClick(task);
       }}
       className={cn(

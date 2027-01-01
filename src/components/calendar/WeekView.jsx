@@ -4,13 +4,14 @@ import { useDroppable } from "@dnd-kit/core";
 import { addDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { isSameDay } from "date-fns/isSameDay";
-import { startOfWeek } from "date-fns/startOfWeek";
 import { cn } from "@/lib/utils";
 import { CALENDAR_PANEL_HEIGHT } from "./panel";
 import Ground from "./Ground";
 import { parseTaskTime, compareTaskTime } from "@/lib/sort-helpers";
 import { layoutTimedTasks, runsOvernight } from "@/lib/calendar-layout";
 import { toDateStr } from "@/lib/dates";
+import { useWeekStart } from "@/lib/device-prefs";
+import { weekRange } from "@/lib/week";
 import { addDaysTo } from "../../../backend/lib/task-times.js";
 import { useEmptySlotClick } from "./useEmptySlotClick";
 import SlotGhost from "./SlotGhost";
@@ -31,9 +32,9 @@ const formatHour = (h) => {
   return `${h - 12} PM`;
 };
 
-function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, dropPreview, onResizeEnd }) {
+function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClick, onToggleDone, onCreate, onDraw, dropPreview, onResizeEnd, widenTo }) {
   const dateStr = toDateStr(date);
-  const slot = useEmptySlotClick({ onCreate, hourHeight: HOUR_HEIGHT });
+  const slot = useEmptySlotClick({ onCreate, onDraw, hourHeight: HOUR_HEIGHT });
   const { setNodeRef, isOver } = useDroppable({
     id: `timed-${dateStr}`,
     data: { kind: "timed", dateStr, hourHeight: HOUR_HEIGHT },
@@ -48,7 +49,7 @@ function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClic
       {...slot.handlers}
       data-testid={`calendar-timed-${dateStr}`}
       className={cn(
-        "relative min-w-0 flex-1 border-l",
+        "relative min-w-0 flex-1 select-none border-l",
         gridLine,
         // Today stands in its own light.
         isToday && "bg-white/25 dark:bg-white/[0.05]",
@@ -65,6 +66,7 @@ function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClic
       ))}
 
       <SlotGhost minutes={slot.hoverMinutes} hourHeight={HOUR_HEIGHT} />
+      {slot.drawn && <SlotGhost variant="draw" minutes={slot.drawn.start} endMinutes={slot.drawn.end} hourHeight={HOUR_HEIGHT} />}
       {dropPreview?.dateStr === dateStr && (
         <SlotGhost variant="drop" minutes={dropPreview.start} endMinutes={dropPreview.end} hourHeight={HOUR_HEIGHT} />
       )}
@@ -81,6 +83,7 @@ function TimedColumn({ date, timedTasks, fromNightBefore, priorities, onTaskClic
           onTaskClick={onTaskClick}
           onToggleDone={onToggleDone}
           onResize={onResizeEnd}
+          widenTo={widenTo}
         />
       ))}
     </div>
@@ -98,6 +101,7 @@ function DayHeader({ date, onClick }) {
     >
       <span className="text-[11px] leading-tight text-ink-700 dark:text-ink-300 sm:text-[15px]">{format(date, "EEE")}</span>
       <span
+        data-today-number={isToday ? "" : undefined}
         className={cn(
           "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[15px] font-semibold tabular-nums leading-none sm:h-9 sm:min-w-9 sm:text-xl",
           isToday && "bg-sun-400 text-ink-900 dark:text-ink-900"
@@ -123,18 +127,21 @@ export default function WeekView({
   onDayClick,
   // (dateStr, minutesAfterMidnight | null) — see DayView.
   onCreateAt,
+  // (dateStr, start, end) — a stretch of empty hours drawn by dragging.
+  onDrawAt,
   // { dateStr, start, end } while a task is dragged over a timed column.
   dropPreview,
   // (task, endMinutes) — see DayView.
   onResizeEnd,
 }) {
   const scrollRef = useRef(null);
+  const weekStartsOn = useWeekStart();
   // The middle of the week stands for all of it: the sun moves a minute or two a day.
-  const sky = useHourSky(addDays(startOfWeek(anchorDate, { weekStartsOn: 0 }), 3));
   const weekStart = useMemo(
-    () => startOfWeek(anchorDate, { weekStartsOn: 0 }),
-    [anchorDate]
+    () => weekRange(anchorDate, weekStartsOn).start,
+    [anchorDate, weekStartsOn]
   );
+  const sky = useHourSky(addDays(weekStart, 3));
   const days = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
     [weekStart]
@@ -202,6 +209,7 @@ export default function WeekView({
   return (
     <div
       ref={scrollRef}
+      data-print-scroll=""
       className={cn("-mx-[var(--gutter)] overflow-auto overscroll-contain", CALENDAR_PANEL_HEIGHT)}
     >
       <div className="min-w-full">
@@ -235,7 +243,7 @@ export default function WeekView({
               </div>
             ))}
           </div>
-          {days.map((d) => {
+          {days.map((d, column) => {
             const bucket = byDay.get(toDateStr(d));
             return (
               <TimedColumn
@@ -247,6 +255,9 @@ export default function WeekView({
                 onTaskClick={onTaskClick}
                 onToggleDone={onToggleDone}
                 onCreate={onCreateAt ? (minutes) => onCreateAt(toDateStr(d), minutes) : undefined}
+                onDraw={onDrawAt ? (start, end) => onDrawAt(toDateStr(d), start, end) : undefined}
+                // Toward the middle of the week, where there is room to grow.
+                widenTo={column > 3 ? "left" : "right"}
                 dropPreview={dropPreview}
                 onResizeEnd={onResizeEnd}
               />

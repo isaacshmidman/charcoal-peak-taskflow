@@ -10,7 +10,7 @@ import { useTheme } from "@/lib/ThemeProvider";
 import { colorAt, dayGradient, dayStops, isPale, sunTimes } from "@/lib/sun";
 
 /** The lines between hours and between days, faint on noon and midnight alike. */
-export const gridLine = "border-white/35 dark:border-white/[0.08]";
+export const gridLine = "cal-line border-white/35 dark:border-white/[0.08]";
 
 /** @param {Date} date */
 export function useHourSky(date) {

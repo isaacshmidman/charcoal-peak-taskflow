@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { KeyRound, Mail } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Mail } from "lucide-react";
 import Company from "@/components/company/Company";
 import { NEAREST, OpenSky, Wordmark } from "@/components/sky/Outdoors";
 import { Ridge } from "@/components/sky/Scene";
 import { useWide } from "@/hooks/useWide";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/api/apiClient";
-import { useAuth } from "@/lib/AuthContext";
+import { useAuth, wasSignedOut } from "@/lib/AuthContext";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { safeInAppPath, startPath } from "@/lib/navigation";
 
 const SIGN_IN_ERRORS = {
-  google_not_configured: "Google sign-in isn't set up on this server yet.",
+  google_not_configured: "Google sign-in isn't available here yet. Use your email and password.",
   google_sign_in_failed: "Google sign-in didn't complete. Please try again.",
   google_email_unverified: "Google hasn't confirmed this account's email address, so it can't be used to sign in.",
   google_account_mismatch: "This email address is already linked to a different Google account. Sign in with that one.",
@@ -46,18 +47,27 @@ function normalizeNextUrl(rawValue) {
 
 /** Where to go once signed in: the next= page, or the default one. */
 function afterSignIn(nextUrl) {
-  return safeInAppPath(new URL(nextUrl).pathname) || startPath();
+  // The whole address, its details included: ?tag=work is part of where they were.
+  return safeInAppPath(nextUrl) || startPath();
 }
 
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const wide = useWide();
-  const { loginWithEmailPassword, isAuthenticated, isLoadingAuth, appPublicSettings } = useAuth();
+  const { loginWithEmailPassword, isAuthenticated, isLoadingAuth, appPublicSettings, checkAppState } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-  const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+  const [shown, setShown] = useState(false);
+  /** The box the message is about, when it is about one. */
+  const [missing, setMissing] = useState(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+  const caret = useRef(null);
+  const isOffline = !useOnlineStatus();
+  const [signedOut] = useState(wasSignedOut);
+  const supportEmail = appPublicSettings?.support_email;
 
   const hasSession = Boolean(isAuthenticated);
   const googleEnabled = !isOffline && appPublicSettings?.auth_providers?.google === true;
@@ -86,12 +96,38 @@ export default function Login() {
     setLoginError(routeAuthError);
   }, [routeAuthError]);
 
+  // Opened offline, what the server offers isn't known yet: ask once it can be.
+  useEffect(() => {
+    if (appPublicSettings) return undefined;
+    const ask = () => checkAppState();
+    window.addEventListener("online", ask);
+    return () => window.removeEventListener("online", ask);
+  }, [appPublicSettings, checkAppState]);
+
+  // Changing the box's type can move the caret, so it is put back where it was.
+  useLayoutEffect(() => {
+    const input = passwordRef.current;
+    if (!caret.current || !input) return;
+    input.focus();
+    input.setSelectionRange(...caret.current);
+    caret.current = null;
+  }, [shown]);
+  const toggleShown = () => {
+    const input = passwordRef.current;
+    caret.current = [input.selectionStart ?? password.length, input.selectionEnd ?? password.length];
+    setShown((value) => !value);
+  };
+
   const handleEmailPasswordSignIn = async (event) => {
     event.preventDefault();
     setLoginError("");
+    setMissing(null);
 
-    if (!email.trim() || !password) {
-      setLoginError("Enter an email and password to sign in.");
+    const empty = !email.trim() ? "email" : !password ? "password" : null;
+    if (empty) {
+      setMissing(empty);
+      setLoginError(empty === "email" ? "Enter your email to sign in." : "Enter your password to sign in.");
+      (empty === "email" ? emailRef : passwordRef).current?.focus();
       return;
     }
 
@@ -100,13 +136,15 @@ export default function Login() {
       recordLastSignIn("email");
       navigate(afterSignIn(nextUrl), { replace: true });
     } catch (error) {
-      setLoginError(error.message || "Sign-in failed. Please try again.");
+      // The server's words are kept unless they are meant for whoever runs it.
+      const said = error.message || "";
+      setLoginError(said && !/backend|configur|administrator|environment/i.test(said) ? said : "That didn't work. Please try again.");
     }
   };
 
   const handleGoogleSignIn = () => {
     if (!googleEnabled) {
-      setLoginError("Google sign-in isn't configured for this local backend yet.");
+      setLoginError("Google sign-in isn't available here yet. Use your email and password.");
       return;
     }
 
@@ -126,6 +164,7 @@ export default function Login() {
           <h1 className="mt-7 text-[3.25rem] font-semibold leading-[1.02] tracking-[-0.04em] text-ink-900 dark:text-ink-100 sm:mt-10 sm:text-[4.5rem] xl:text-[5.5rem]">
             See what&apos;s<br />coming
           </h1>
+          <p className="mt-3 max-w-md text-base text-ink-700 dark:text-ink-200">Your tasks, calendar and notes, laid out as the day ahead.</p>
         </div>
       </div>
 
@@ -135,45 +174,70 @@ export default function Login() {
         <div className="relative mx-auto w-full max-w-sm">
         <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink-900 dark:text-ink-100">Welcome back</h2>
         <p className="mt-1.5 text-base text-ink-600 dark:text-ink-300">
-          Sign in to pick up where you left off.
+          {signedOut ? "You were signed out. Sign in to go back to where you were." : "Sign in to pick up where you left off."}
         </p>
 
         {emailPasswordEnabled ? (
           <>
-            <form className="mt-6 space-y-4" onSubmit={handleEmailPasswordSignIn}>
+            <form className="mt-6 space-y-4" onSubmit={handleEmailPasswordSignIn} noValidate>
               <label className="block">
                 <span className="text-sm font-medium text-ink-600 dark:text-ink-300">Email</span>
                 <div className="flex h-11 items-center gap-3 border-b-[1.5px] border-ink-900/50 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:shadow-[0_1.5px_0_var(--ink-900)] dark:border-white/45 dark:focus-within:border-sun-400 dark:focus-within:shadow-[0_1.5px_0_var(--sun-400)]">
                   <Mail className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
                   <input
+                    ref={emailRef}
                     data-testid="login-email"
                     type="text"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="Enter any email"
+                    placeholder="you@example.com"
+                    aria-invalid={missing === "email" || undefined}
+                    aria-describedby={missing === "email" ? "login-error" : undefined}
                     className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-500 dark:placeholder:text-ink-300/70"
                     autoComplete="username"
                   />
                 </div>
               </label>
 
-              <label className="block">
-                <span className="text-sm font-medium text-ink-600 dark:text-ink-300">Password</span>
+              <div>
+                <label htmlFor="login-password" className="text-sm font-medium text-ink-600 dark:text-ink-300">Password</label>
                 <div className="flex h-11 items-center gap-3 border-b-[1.5px] border-ink-900/50 transition-[border-color,box-shadow] focus-within:border-ink-900 focus-within:shadow-[0_1.5px_0_var(--ink-900)] dark:border-white/45 dark:focus-within:border-sun-400 dark:focus-within:shadow-[0_1.5px_0_var(--sun-400)]">
                   <KeyRound className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
                   <input
+                    ref={passwordRef}
+                    id="login-password"
                     data-testid="login-password"
-                    type="password"
+                    type={shown ? "text" : "password"}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Enter any password"
+                    aria-invalid={missing === "password" || undefined}
+                    aria-describedby={missing === "password" ? "login-error" : undefined}
                     className="w-full bg-transparent text-base md:text-sm text-ink-900 dark:text-ink-100 outline-none placeholder:text-ink-500 dark:placeholder:text-ink-300/70"
                     autoComplete="current-password"
                   />
+                  <button
+                    type="button"
+                    aria-label={shown ? "Hide password" : "Show password"}
+                    title={shown ? "Hide password" : "Show password"}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={toggleShown}
+                    className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-500 outline-none hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-ring dark:text-ink-300 dark:hover:text-ink-100"
+                  >
+                    {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
-              </label>
+              </div>
 
-              {loginError ? <p className="text-sm text-red-700 dark:text-red-200">{loginError}</p> : null}
+              <div role="alert" className="!mt-2">
+                {loginError ? <p id="login-error" className="pt-2 text-sm text-red-700 dark:text-red-200">{loginError}</p> : null}
+              </div>
 
               <button
                 type="submit"
@@ -192,7 +256,7 @@ export default function Login() {
             </div>
           </>
         ) : (
-          loginError ? <p className="mt-6 text-sm text-red-700 dark:text-red-200">{loginError}</p> : null
+          <div role="alert">{loginError ? <p className="mt-6 text-sm text-red-700 dark:text-red-200">{loginError}</p> : null}</div>
         )}
 
         <button
@@ -212,15 +276,28 @@ export default function Login() {
         <div className="mt-4">
           <p className="text-[13px] text-ink-500 dark:text-ink-300 leading-5 text-center">
             {googleEnabled
-              ? "Google sign-in will bring you right back to this app automatically."
+              ? "Google brings you straight back here."
               : isOffline
                 ? emailPasswordEnabled
-                  ? "Google sign-in needs an internet connection. Email and password login still works offline."
-                  : "Google sign-in needs an internet connection. Reconnect to sign in."
+                  ? "You're offline. Google sign-in needs a connection, but email and password may still work."
+                  : "You're offline. Connect to the internet to sign in."
                 : emailPasswordEnabled
-                  ? "Google sign-in is currently disabled on this backend. Email and password login still works."
-                  : "Google sign-in is currently disabled on this backend. Contact the administrator for access."}
+                  ? "Google sign-in isn't available here. Use your email and password."
+                  : "Sign-in isn't available right now. Try again in a little while."}
           </p>
+          {emailPasswordEnabled && (googleEnabled || supportEmail) && (
+            <p className="mt-2 text-center text-[13px] leading-5 text-ink-500 dark:text-ink-300">
+              Can&apos;t get in? {googleEnabled && "Try Sign in with Google"}
+              {googleEnabled && supportEmail && ", or "}
+              {supportEmail && (
+                <>
+                  {googleEnabled ? "write to " : "Write to "}
+                  <a href={`mailto:${supportEmail}`} className="underline underline-offset-2">{supportEmail}</a>
+                </>
+              )}
+              .
+            </p>
+          )}
         </div>
 
         <p className="mt-5 text-center text-xs text-ink-500 dark:text-ink-300">

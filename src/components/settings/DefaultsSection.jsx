@@ -37,7 +37,9 @@ import {
   shownPlaces,
   shownTaskViews,
 } from "@/lib/navigation";
+import { showDeleteToast } from "@/components/tasks/DeleteToast";
 import DesignSection from "./DesignSection";
+import ReadingSection from "./ReadingSection";
 import Switch from "./SettingsToggle";
 import ThemeCards from "./ThemeCards";
 import { useSky } from "@/hooks/useSky";
@@ -97,7 +99,15 @@ export default function DefaultsSection() {
   const setShown = (paths, on) => {
     const next = on ? hidden.filter((path) => !paths.includes(path)) : [...new Set([...hidden, ...paths])];
     if (allOff(next)) return;
+    const before = hidden;
     setHidden(saveHiddenViews(next));
+    if (!on) {
+      const path = paths.length === 1 ? paths[0] : "/Active";
+      showDeleteToast({
+        label: `“${NAV_LABELS[path]}” is only hidden, not deleted`,
+        onUndo: () => setHidden(saveHiddenViews(before)),
+      });
+    }
   };
   const canTurnOff = (paths) => !allOff([...new Set([...hidden, ...paths])]);
 
@@ -136,6 +146,8 @@ export default function DefaultsSection() {
       <SettingsSection label="Theme" footnote={sunSays(sun)}>
         <ThemeCards />
       </SettingsSection>
+
+      <ReadingSection />
 
       <SettingsSection
         label="Getting around"
@@ -203,6 +215,8 @@ export default function DefaultsSection() {
       </SettingsSection>
 
       <SettingsSection
+        id="places"
+        className="scroll-mt-24"
         label="Places and views"
         hint={`Turn off anything you don't use. It leaves the navigation, the phone's tabs, search and the go-to keys, but a link to it still works. What's on is listed in this order; on a phone the first ${PHONE_TABS === 3 ? "three" : PHONE_TABS} are the tabs along the bottom and the rest are under More.`}
       >

@@ -15,12 +15,16 @@
  *
  * The caller owns the visuals; this owns the gesture and the numbers.
  *
- * @param {{ onDelete: () => void, enabled?: boolean }} opts
+ * `onRight` gives the other way a meaning of its own (a task row finishes);
+ * without it both ways delete. `mouse: false` leaves a mouse out: a drag
+ * with one is selecting or a slip, and such a row has a button instead.
+ *
+ * @param {{ onDelete: () => void, onRight?: () => void, mouse?: boolean, enabled?: boolean }} opts
  * @returns {{ ref: import("react").RefObject<any>, swipeX: number, swiping: boolean, willDelete: boolean, didSwipeRef: import("react").RefObject<boolean> }}
  */
 import { useEffect, useRef, useState } from "react";
 
-export function useSwipeToDelete({ onDelete, enabled = true }) {
+export function useSwipeToDelete({ onDelete, onRight, mouse = true, enabled = true }) {
   const ref = useRef(null);
   const [swipeX, setSwipeX] = useState(0);
   const [swiping, setSwiping] = useState(false);
@@ -91,7 +95,7 @@ export function useSwipeToDelete({ onDelete, enabled = true }) {
 
     const onEnd = () => {
       if (startX.current === null) { setSwiping(false); setSwipeX(0); return; }
-      if (Math.abs(swipeXRef.current) >= getThreshold()) onDelete();
+      if (Math.abs(swipeXRef.current) >= getThreshold()) (swipeXRef.current > 0 && onRight ? onRight : onDelete)();
       setSwiping(false);
       setSwipeX(0);
       swipeXRef.current = 0;
@@ -102,7 +106,7 @@ export function useSwipeToDelete({ onDelete, enabled = true }) {
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
     el.addEventListener("touchend", onEnd, { passive: true });
-    el.addEventListener("mousedown", onStart);
+    if (mouse) el.addEventListener("mousedown", onStart);
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onEnd);
     window.addEventListener("blur", onEnd);
@@ -118,7 +122,7 @@ export function useSwipeToDelete({ onDelete, enabled = true }) {
       window.removeEventListener("blur", onEnd);
       document.removeEventListener("mouseleave", onEnd);
     };
-  }, [enabled, onDelete]);
+  }, [enabled, mouse, onDelete, onRight]);
 
   const willDelete = Math.abs(swipeX) >= getThreshold();
 

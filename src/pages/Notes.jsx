@@ -20,11 +20,17 @@
  * cache/queue/replay ride the entity registry, no bespoke code here.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
-import { NotebookPen } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpDown, NotebookPen } from "lucide-react";
 import PageHeader, { headerIconButton, PageSearch } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useClimb } from "@/components/climb/ClimbContext";
 import { apiClient } from "@/api/apiClient";
 import { useOfflineEntityMutation } from "@/hooks/useOfflineEntityMutation";
@@ -32,13 +38,21 @@ import { useThrowAwayNote } from "@/hooks/useThrowAwayNote";
 import { useOfflineMutation } from "@/hooks/useOfflineMutation";
 import { useMedia } from "@/hooks/useMedia";
 import { useShortcutEvent } from "@/hooks/useShortcutEvent";
+import { usePageSearch } from "@/hooks/usePageSearch";
+import { useOpenNote } from "@/hooks/useOpenNote";
+import { useDiscardBlankNotes } from "@/hooks/useDiscardBlankNotes";
+import { useTaskActions } from "@/hooks/useTaskActions";
 import { SHORTCUT_EVENTS } from "@/lib/shortcuts";
 import { showDeleteToast } from "@/components/tasks/DeleteToast";
+import { cn } from "@/lib/utils";
 import TwoPane from "@/components/ui/two-pane";
 import TaskForm from "@/components/tasks/TaskForm";
 import NoteSidebar from "@/components/notes/NoteSidebar";
 import NoteCanvas from "@/components/notes/NoteCanvas";
-import { activeSchedule, scheduleSearchText } from "@/lib/schedule";
+import { NOTE_ORDERS, noteMatches, orderNotes, useNoteOrder } from "@/lib/note-list";
+import { madeBlank, notBlank } from "@/lib/blank-notes";
+import { sendDrafts } from "@/lib/note-drafts";
+import { relinkTask } from "@/lib/note-task-links";
 import { awaitingFirstAnswer, NO_COUNT_YET } from "@/lib/loading";
 import { newPage, pageOf } from "@/lib/climb/log";
 import { climbedDays } from "@/lib/climb/metres";
@@ -58,13 +72,15 @@ const startWidth = () => (typeof window === "undefined" ? 380 : Math.round(Math.
 const moveSpine = (px) => document.documentElement.style.setProperty("--spine", `${px + 15}px`);
 
 export default function Notes() {
-  const [search, setSearch] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
-  const [openNoteId, setOpenNoteId] = useState(null);
+  const [search, setSearch] = usePageSearch();
+  const [showSearch, setShowSearch] = useState(() => !!search);
+  const [order, setOrder] = useNoteOrder();
+  // The list folded away, so the page has the whole book.
+  const [folded, setFolded] = useState(false);
   // Below sm the two panes can't sit side by side, and stacking them
   // would bury the editor under the whole note list. Show one at a time
   // instead, the way Notes behaves on a phone.
-  const [mobilePane, setMobilePane] = useState("list");
+  const roomy = useMedia("(min-width: 640px)");
 
   // Task dialog state. `taskDraft` seeds a NEW task from a selection;
   // `editingTask` opens an existing one from its dot.
@@ -87,9 +103,16 @@ export default function Notes() {
   // Where to put the reader back afterwards: caret + scroll.
   const restoreRef = useRef(null);
 
+  const queryClient = useQueryClient();
   const noteMutation = useOfflineEntityMutation("Note");
   const { throwAway, bringBack } = useThrowAwayNote();
-  const { createTask, updateTask, deleteTask } = useOfflineMutation();
+  const { createTask, updateTask } = useOfflineMutation();
+  // Deleting a task here is as anywhere: the same question about repeats,
+  // the same message and Undo. One brought back has a new id, and the words
+  // that marked it follow it.
+  const actions = useTaskActions({
+    onRestored: (from, to) => relinkTask({ from, to, editor: editorRef.current, queryClient, update: noteMutation.update }),
+  });
 
   const notesQuery = useQuery({
     queryKey: ["notes"],
@@ -119,22 +142,40 @@ export default function Notes() {
     return map;
   }, [tasks]);
 
-  const sortedNotes = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matched = q
-      ? notes.filter(
-          (n) =>
-            (n.title || "").toLowerCase().includes(q) ||
-            (n.content_text || "").toLowerCase().includes(q) ||
-            scheduleSearchText(activeSchedule(n)).toLowerCase().includes(q)
-        )
-      : notes;
-    return [...matched].sort((a, b) =>
-      String(b.updated_date || "").localeCompare(String(a.updated_date || ""))
-    );
-  }, [notes, search]);
+  // The open note, as it was when it was opened: the list places it by that.
+  const [held, setHeld] = useState(null);
+  const sortedNotes = useMemo(
+    () => orderNotes(notes.filter((n) => noteMatches(n, search)), order, held),
+    [notes, search, order, held]
+  );
 
-  const openNote = notes.find((n) => n.id === openNoteId) || null;
+  const ready = !isLoading && !notesQuery.isFetching;
+  const { openNote, open, close } = useOpenNote({ notes, fallback: sortedNotes[0], ready, roomy });
+  const openNoteId = openNote?.id ?? null;
+  if (openNote && held?.id !== openNote.id) setHeld({ id: openNote.id, title: openNote.title, updated_date: openNote.updated_date });
+  // What comes later (a saved copy, an Undo) must use the address as it is then.
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  useDiscardBlankNotes(openNoteId, ready);
+
+  // Words left unsaved when the app was closed are sent once the list is in.
+  const heardFromServer = notesQuery.isFetchedAfterMount && !notesQuery.isError;
+  useEffect(() => {
+    if (heardFromServer) sendDrafts(queryClient.getQueryData(["notes"]) || [], noteMutation.update, openNoteId);
+  }, [heardFromServer]);
+
+  const alone = folded && roomy && !!openNote;
+  useEffect(() => {
+    if (!alone) return undefined;
+    const onKey = (e) => {
+      // A menu or a window that is open takes Escape first.
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
+      setFolded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [alone]);
 
   // What the pages are stamped with: how far up each day got.
   const climb = useClimb();
@@ -145,51 +186,43 @@ export default function Notes() {
   }, [climb?.shown, climb?.tasks, climb?.priorities]);
 
   // Every change of page is seen: turned on, turned back, or torn out.
-  const { book, lift } = usePageTurn(`${openNoteId} ${mobilePane}`);
+  const { book, lift } = usePageTurn(`${openNoteId} ${roomy}`);
   const wayTo = (id) => {
     const [from, to] = [openNoteId, id].map((one) => sortedNotes.findIndex((n) => n.id === one));
     return to >= 0 && to < from ? "back" : "on";
   };
 
-  // Land on the most recent note so the page is never an empty right pane.
-  useEffect(() => {
-    if (openNoteId && notes.some((n) => n.id === openNoteId)) return;
-    setOpenNoteId(sortedNotes[0]?.id || null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes.length, sortedNotes[0]?.id]);
-
-  // A link to one note (`/Notes?note=<id>`, from Home's pinned notes)
-  // opens it. The address is then tidied, so choosing another note isn't
-  // undone by a reload.
-  const [params, setParams] = useSearchParams();
-  const wanted = params.get("note");
-  useEffect(() => {
-    if (!wanted || isLoading) return;
-    if (notes.some((n) => n.id === wanted)) {
-      setOpenNoteId(wanted);
-      setMobilePane("editor");
-    }
-    setParams((current) => { const next = new URLSearchParams(current); next.delete("note"); return next; }, { replace: true });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, isLoading]);
-
   const saveNote = useCallback((id, data) => noteMutation.update(id, data), [noteMutation]);
 
-  // A blank note is created immediately and kept — pressing New note
-  // gives you a blank page that's already real, Apple Notes style.
+  // A blank note is created at once: pressing New note gives you a blank
+  // page that's already real. Left blank, it goes again (useDiscardBlankNotes).
   const newNote = async (page) => {
     const created = await noteMutation.create({ title: "", content_json: "", content_text: "", ...(page?.title ? page : null), schedule_json: "" });
     lift("on");
-    if (created?.id) setOpenNoteId(created.id);
-    setMobilePane("editor");
+    if (!created?.id) return;
+    if (!page?.title) madeBlank(created.id);
+    openRef.current(created.id);
   };
 
   const selectNote = (id) => {
-    if (id !== openNoteId || mobilePane === "list") lift(wayTo(id));
-    setOpenNoteId(id);
-    setMobilePane("editor");
+    if (id !== openNoteId) lift(wayTo(id));
+    open(id);
   };
-  const showList = () => { if (mobilePane !== "list") lift("back"); setMobilePane("list"); };
+  const showList = () => { lift("back"); close(); };
+
+  const pinNote = (note) => {
+    notBlank(note.id);
+    noteMutation.update(note.id, { pinned: !note.pinned }).catch(() => showDeleteToast({ label: "That couldn't be saved.", hideUndo: true }));
+  };
+
+  const copyNote = async (data) => {
+    const from = openNoteId;
+    const copy = await noteMutation.create(data);
+    if (!copy?.id) return;
+    lift("on");
+    openRef.current(copy.id);
+    showDeleteToast({ label: "Copy made", onUndo: async () => { openRef.current(from); await noteMutation.remove(copy.id); } });
+  };
 
   /** Today's page: opened if it is begun, and begun if it isn't, with what has been climbed so far on it. */
   const openToday = () => {
@@ -214,9 +247,10 @@ export default function Notes() {
     // The note being read stays open when it is another one that goes.
     if (listed.id === openNoteId) {
       lift("tear");
-      setOpenNoteId(next?.id || null);
-      setMobilePane("list");
+      if (!roomy) close();
+      else if (next) open(next.id);
     }
+    notBlank(listed.id);
 
     const gone = throwAway(note);
 
@@ -227,7 +261,7 @@ export default function Notes() {
         const record = await gone.catch(() => null);
         if (!record) return; // It never went: the note is already back.
         const restored = await bringBack(note, record);
-        if (restored?.id) setOpenNoteId(restored.id);
+        if (restored?.id && roomy) openRef.current(restored.id);
       },
     });
 
@@ -240,18 +274,9 @@ export default function Notes() {
     }
   };
 
-  useShortcutEvent(SHORTCUT_EVENTS.newTask, () => newNote());
+  // With words typed in Search everything, the note starts titled with them.
+  useShortcutEvent(SHORTCUT_EVENTS.newTask, (detail) => newNote(detail));
   useShortcutEvent(SHORTCUT_EVENTS.search, () => setShowSearch(true));
-
-  const showListRef = useRef(showList);
-  showListRef.current = showList;
-  // Tapping the Notes nav icon while a note is open returns to the list,
-  // mirroring how the Settings icon returns to the settings menu.
-  useEffect(() => {
-    const handler = () => showListRef.current();
-    window.addEventListener("navClicked:/Notes", handler);
-    return () => window.removeEventListener("navClicked:/Notes", handler);
-  }, []);
 
   // ── Selection ⇄ task ───────────────────────────────────────────────
   // Remember exactly where the writer was before the dialog takes over.
@@ -317,7 +342,6 @@ export default function Notes() {
     restorePlace();
   };
 
-  const roomy = useMedia("(min-width: 640px)");
   const count = awaitingFirstAnswer(notesQuery) ? NO_COUNT_YET : <>{notes.length} note{notes.length !== 1 ? "s" : ""}</>;
   const tools = (
     <>
@@ -327,6 +351,20 @@ export default function Notes() {
           <NotebookPen className="h-[18px] w-[18px]" />
         </Button>
       )}
+      {!showSearch && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" className={headerIconButton} aria-label="Order notes" title="Order notes" data-testid="note-order">
+              <ArrowUpDown className="h-[18px] w-[18px]" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={order} onValueChange={setOrder}>
+              {NOTE_ORDERS.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id}>{o.label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </>
   );
 
@@ -335,7 +373,7 @@ export default function Notes() {
       <Desk />
       {/* On a phone the list has the sky over it, as every page does; an
           open note has the screen to itself, with its own way back. */}
-      {!roomy && mobilePane !== "editor" && <div className="shrink-0 px-[var(--gutter)]"><PageHeader title="Notes" sub={count}>{tools}</PageHeader></div>}
+      {!roomy && !openNote && <div className="shrink-0 px-[var(--gutter)]"><PageHeader title="Notes" sub={count}>{tools}</PageHeader></div>}
 
       <div ref={book} className="journal relative z-[7] mx-auto flex min-h-0 w-full max-w-[96rem] flex-1 flex-col sm:mt-[5.4rem] sm:w-[calc(100%-3.75rem)] lg:w-[calc(100%-5.5rem)] [@media(max-height:700px)]:sm:mt-[3.4rem]">
         <OnTheEdge />
@@ -347,10 +385,10 @@ export default function Notes() {
             than half the book and drags freely; double-click parks it at a
             third. */}
         <TwoPane
-          className="relative flex-1"
+          className={cn("relative flex-1", alone && "journal-alone")}
           storageKey="journal_spine"
           sized="start"
-          narrow={mobilePane === "editor" ? "end" : "start"}
+          narrow={openNote ? "end" : "start"}
           minSize={256}
           defaultSize={startWidth()}
           maxFraction={0.5}
@@ -358,7 +396,7 @@ export default function Notes() {
           resetFraction={0.34}
           dividerTitle="Drag to resize. Double-click for a third and two thirds."
           onSize={moveSpine}
-          startClassName="journal-paper journal-page journal-page-start"
+          startClassName={cn("journal-paper journal-page journal-page-start", alone && "sm:hidden")}
           endClassName="journal-paper journal-page journal-page-end"
           start={
             <>
@@ -375,6 +413,7 @@ export default function Notes() {
               <NoteSidebar
                 notes={sortedNotes}
                 activeId={openNoteId}
+                shown={roomy ? !alone : !openNote}
                 onSelect={selectNote}
                 onDelete={deleteNote}
                 search={search}
@@ -384,7 +423,8 @@ export default function Notes() {
             </>
           }
           end={
-            openNote ? (
+            // On a phone there is no second page until a note is opened.
+            !roomy && !openNote ? null : openNote ? (
               <NoteCanvas
                 // Fresh editor + fresh autosave baseline per note. NOT keyed on
                 // anything that changes while the task dialog is open, so the
@@ -392,6 +432,10 @@ export default function Notes() {
                 key={openNote.id}
                 onBack={showList}
                 onDelete={() => deleteNote(openNote)}
+                onPin={() => pinNote(openNote)}
+                onCopy={copyNote}
+                alone={alone}
+                onAlone={() => setFolded((f) => !f)}
                 note={openNote}
                 onSave={saveNote}
                 taskStatusById={taskStatusById}
@@ -416,7 +460,7 @@ export default function Notes() {
             )
           }
         />
-        <span aria-hidden="true" className="journal-ribbon hidden sm:block" style={{ left: "calc(var(--spine) + 6px)" }} />
+        <span aria-hidden="true" className={cn("journal-ribbon hidden", !alone && "sm:block")} style={{ left: "calc(var(--spine) + 6px)" }} />
       </div>
 
       <TaskForm
@@ -451,10 +495,12 @@ export default function Notes() {
         onDelete={(task) => {
           // The task goes; the words stay. The mark is left in place and
           // simply stops painting, because its task is no longer found.
-          deleteTask(task.id);
+          actions.remove(task);
           closeTaskForm();
         }}
       />
+
+      {actions.dialogs}
     </div>
   );
 }

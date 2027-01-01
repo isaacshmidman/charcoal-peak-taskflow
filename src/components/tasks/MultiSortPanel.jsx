@@ -11,25 +11,25 @@ import { headerIconButton } from "@/components/PageHeader";
 
 /** @type {SortOption[]} */
 export const SORT_OPTIONS = [
-  { value: "none", label: "None" },
-  { value: "date_asc", label: "Date: Oldest → Newest", hideOnScope: ["calendar"], group: "date" },
-  { value: "date_desc", label: "Date: Newest → Oldest", hideOnScope: ["calendar"], group: "date" },
-  { value: "deleted_asc", label: "Deleted: Oldest → Newest", scope: "deleted", group: "deleted" },
-  { value: "deleted_desc", label: "Deleted: Newest → Oldest", scope: "deleted", group: "deleted" },
-  { value: "completed_first", label: "Completed first", hideOnScope: ["notes"], group: "completion" },
-  { value: "uncompleted_first", label: "Uncompleted first", hideOnScope: ["notes"], group: "completion" },
+  { value: "none", label: "Nothing" },
+  { value: "date_asc", label: "Date, soonest first", hideOnScope: ["calendar"], group: "date" },
+  { value: "date_desc", label: "Date, latest first", hideOnScope: ["calendar"], group: "date" },
+  { value: "deleted_asc", label: "Deleted, oldest first", scope: "deleted", group: "deleted" },
+  { value: "deleted_desc", label: "Deleted, newest first", scope: "deleted", group: "deleted" },
+  { value: "completed_first", label: "Finished first", hideOnScope: ["notes"], group: "completion" },
+  { value: "uncompleted_first", label: "Unfinished first", hideOnScope: ["notes"], group: "completion" },
   // All-day sort is calendar-only — on the timed grid the start time
   // already does the work. In Day/Week views it changes whether all-day
   // entries are listed before or after timed ones; in Month/Year cells
   // it changes where in the per-day stack they land.
-  { value: "all_day_first", label: "All-Day First", scope: "calendar", group: "all_day" },
-  { value: "all_day_last", label: "All-Day Last", scope: "calendar", group: "all_day" },
-  { value: "priority_asc", label: "Priority: Highest → Lowest", group: "priority" },
-  { value: "priority_desc", label: "Priority: Lowest → Highest", group: "priority" },
-  { value: "tag_az", label: "Tag: A → Z", group: "tag" },
+  { value: "all_day_first", label: "All-day first", scope: "calendar", group: "all_day" },
+  { value: "all_day_last", label: "All-day last", scope: "calendar", group: "all_day" },
+  { value: "priority_asc", label: "Priority, highest first", group: "priority" },
+  { value: "priority_desc", label: "Priority, lowest first", group: "priority" },
+  { value: "tag_az", label: "Tag, A to Z", group: "tag" },
   // Hidden on "deleted" too: trash rows are snapshots, and imported
   // calendar events never reach the trash — so neither sort can act there.
-  { value: "recurrence", label: "Recurrence type", hideOnScope: ["notes", "deleted"], group: "recurrence" },
+  { value: "recurrence", label: "How it repeats", hideOnScope: ["notes", "deleted"], group: "recurrence" },
   // Sorts by the user-configured calendar order (Settings → Calendar order).
   // Hidden on the calendar page itself — that page shows everything by
   // calendar already and has its own visibility dropdown.
@@ -41,17 +41,23 @@ const groupOf = (value) => SORT_OPTIONS.find((o) => o.value === value)?.group;
 
 const MAX_SORTS = 5;
 
-/** @param {number} n */
-function ordinal(n) {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1: return `${n}st`;
-    case 2: return `${n}nd`;
-    case 3: return `${n}rd`;
-    default: return `${n}th`;
-  }
-}
+/** The first order in a word or two, for the button's own name. */
+const SORTED_BY = { date: "date", deleted: "date deleted", completion: "what's finished", all_day: "all-day", priority: "priority", tag: "tag", recurrence: "how it repeats", calendar_order: "calendar" };
+
+/** Each page's own order, as its file starts it. */
+const USUAL = {
+  today: ["priority_asc"],
+  active: ["date_asc", "priority_asc"],
+  groupings: ["date_asc", "priority_asc"],
+  completed: ["date_desc"],
+  deleted: ["deleted_desc"],
+};
+
+/** What "date" means where it isn't the day a task is due. */
+const COMPLETED_LABELS = { date_asc: "Date finished, oldest first", date_desc: "Date finished, newest first" };
+
+/** @param {string[]} sorts */
+const chosen = (sorts) => sorts.filter((value) => value !== "none").join();
 
 /**
  * @param {{
@@ -68,7 +74,10 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
     (opt) => (!opt.scope || opt.scope === page) && (!opt.hideOnScope || !opt.hideOnScope.includes(page))
   );
   const labelFor = (value) =>
-    SORT_OPTIONS.find((o) => o.value === value)?.label || "None";
+    (page === "completed" && COMPLETED_LABELS[value]) || SORT_OPTIONS.find((o) => o.value === value)?.label || "Nothing";
+  const usual = USUAL[page];
+  const first = sorts.find((value) => value !== "none");
+  const ordered = first ? `Sorted by ${SORTED_BY[groupOf(first)]}` : "Not sorted";
 
   /**
    * @param {number} index
@@ -110,11 +119,11 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
       }}
     >
       <DropdownMenuTrigger asChild>
-        <Button aria-label="Multi-level sorting"
+        <Button aria-label={ordered}
           variant="ghost"
           size="icon"
           className={headerIconButton}
-          title="Multi-level sorting"
+          title={ordered}
         >
           <Sliders className="w-4 h-4" />
         </Button>
@@ -141,10 +150,11 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
                     onClick={() => toggleRow(index)}
                     className="flex-1 flex items-center gap-2 text-left min-w-0"
                   >
-                    <span className="text-xs font-semibold text-ink-900 dark:text-ink-100 shrink-0">
-                      {ordinal(index + 1)} Sort:
+                    {/* Read as a sentence: "First by date, soonest first", "then by …". */}
+                    <span className="flex-1 truncate text-xs text-ink-500 dark:text-ink-400">
+                      <span className="font-semibold text-ink-900 dark:text-ink-100">{index === 0 ? "First" : "then"} by </span>
+                      {value === "none" ? "nothing yet" : labelFor(value).charAt(0).toLowerCase() + labelFor(value).slice(1)}
                     </span>
-                    <span className="text-xs text-ink-500 dark:text-ink-400 truncate flex-1">{labelFor(value)}</span>
                     {isExpanded ? (
                       <ChevronDown className="w-4 h-4 text-ink-400 dark:text-ink-500 shrink-0" />
                     ) : (
@@ -183,7 +193,7 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
                                 : "text-ink-900 dark:text-ink-100 hover:bg-ink-100 dark:hover:bg-night-high"
                           )}
                         >
-                          {opt.label}
+                          {labelFor(opt.value)}
                         </button>
                       );
                     })}
@@ -200,6 +210,16 @@ export default function MultiSortPanel({ sorts, onSortsChange, page = "default" 
               className="w-full rounded-lg border border-border-hairline bg-surface-card px-2 py-1.5 text-xs font-semibold text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100 hover:border-ink-200 dark:hover:border-night-line-bold flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" /> Add sort
+            </button>
+          )}
+
+          {usual && chosen(sorts) !== chosen(usual) && (
+            <button
+              type="button"
+              onClick={() => { onSortsChange([...usual]); setExpandedIndex(-1); }}
+              className="w-full rounded-lg px-2 py-1.5 text-xs font-semibold text-ink-900 underline decoration-1 underline-offset-4 dark:text-ink-100"
+            >
+              Usual order
             </button>
           )}
         </div>

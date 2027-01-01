@@ -206,7 +206,7 @@ function Picker({ icon: Icon, title, open, setOpen, onOpenChange, children, open
   );
 }
 
-export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, onMakeTask, placement = "docked" }) {
+export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, onMakeTask, placement = "docked", sayLeft = false }) {
   // Everything below reads live editor state (active marks, the selection
   // for Make task, undo availability), so the bar re-renders on every
   // editor transaction itself. It used to rely on its host re-rendering —
@@ -514,12 +514,15 @@ export default function Toolbar({ editor, onPickerOpenChange, wordLimit = 500, o
 
       {/* Word counter — outside the row, so it stays put while the row scrolls. */}
       <span
+        data-testid="richtext-words"
         className={cn(
           "shrink-0 px-1 text-[11px] leading-7 tabular-nums",
-          words >= wordLimit ? "text-red-500 dark:text-red-400 font-semibold" : "text-ink-400 dark:text-ink-500"
+          // Where asked, the last tenth turns warm and counts down.
+          sayLeft && words >= wordLimit * 0.9 ? "font-semibold text-sun-700 dark:text-sun-300"
+            : words >= wordLimit ? "text-red-500 dark:text-red-400 font-semibold" : "text-ink-400 dark:text-ink-500"
         )}
       >
-        {words}/{wordLimit}
+        {sayLeft && words >= wordLimit * 0.9 ? `${Math.max(0, wordLimit - words).toLocaleString()} words left` : `${words}/${wordLimit}`}
       </span>
     </div>
   );
